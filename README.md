@@ -4,7 +4,7 @@
 
 Spokely turns any English monologue script into a **prosody score** you can read aloud: thought groups on separate lines, focus words with a pitch contour underneath, weak forms that recede, clitics displayed as one visual unit (`I'm a` → `I'm‿a`), linking arcs, and a boundary tone on the nucleus. **Not a word is rewritten.**
 
-[Live studio](https://spokely.vercel.app) · [Research notes](https://github.com/RomainCHEN/spokely/tree/main/research) · [Design principles](https://github.com/RomainCHEN/spokely/blob/main/research/04-recency-audit.md)
+[Live studio](https://spokely-studio.vercel.app) · [Research notes](https://github.com/RomainCHEN/spokely/tree/main/research) · [Design principles](https://github.com/RomainCHEN/spokely/blob/main/research/04-recency-audit.md)
 
 ---
 
