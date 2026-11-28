@@ -1,5 +1,18 @@
 # Changelog
 
+## v0.1.1 — 2026-11-29
+
+Chinese-language quality pass and UI polish.
+
+- Rewrote the Chinese interface as Chinese, not a translation of the English: "场合" instead of "房间", "生成韵律谱" instead of "打谱", "合读" instead of "贴合", "精读模式" instead of "深度阅读".
+- Standardized terms: 韵律谱 / 谱面 / 意群 / 调核 / 次峰 / 弱读 / 合读 / 连读 / 语调.
+- Rewrote the Chinese research page, FAQ, privacy page, preset descriptions, and sample hints; removed literal "承重证据", "可加性", "comprehensibility", "native-like" and similar calques from the Chinese prose.
+- Fixed the "精读模式" switch knob: it now has an explicit left inset and stays inside its track in both states.
+- Restored visibility of every citation row in the homepage "证据" cards (opacity 40% → 70%, 9px → 10px); the Sweller card no longer looks empty.
+- Added a compact mobile onboarding summary so the first score is visible without a clipped card.
+- Added a sticky mobile "生成韵律谱" action, with the duplicate desktop button hidden on small screens.
+- All 34 unit tests, 5 Playwright tests, and the production build pass.
+
 ## v0.1.0 — 2026-11-29
 
 First public beta.

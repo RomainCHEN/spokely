@@ -44,7 +44,7 @@ export default function ResearchPage() {
                 <p className="max-w-md text-[15px] leading-[1.8] text-ink-soft">{r.intro}</p>
                 <p className="mt-4 max-w-md text-[10px] leading-relaxed text-muted">
                   {lang === "zh"
-                    ? "证据等级：B = 相邻的对照证据 · C = 风格层 · D = 设计假设。"
+                    ? "证据等级：B = 有相邻的对照研究支持 · C = 语言学/理论基础（风格层，未直接验证）· D = 设计假设，尚未验证。"
                     : "Evidence: B = adjacent controlled evidence · C = style layer · D = design hypothesis."}
                 </p>
                 <div className="mt-4 flex flex-wrap gap-2">
@@ -130,16 +130,16 @@ export default function ResearchPage() {
               ))}
             </div>
             <p className="mt-8 font-mono text-[9px] uppercase tracking-[0.14em] text-paper/40">
-              {lang === "zh" ? "两条进一步的限制" : "Two further limits"}
+              {lang === "zh" ? "还有两条限制" : "Two further limits"}
             </p>
-            <div className="mt-3 grid gap-3 text-[11px] leading-relaxed text-paper/50 sm:grid-cols-2">
+            <div className="mt-3 grid gap-3 text-[11px] leading-relaxed text-paper/70 sm:grid-cols-2">
               <p>
                 {lang === "zh" ? "示范音是合成的通用美音，不是中立标准。" : "The reference audio is a synthetic General American voice, not a neutral standard."}{" "}
                 <a className="underline decoration-paper/25 underline-offset-2 hover:text-paper" href="https://doi.org/10.1145/3715275.3732018" target="_blank" rel="noreferrer">
                   Michel et al., 2025
                 </a>
                 {lang === "zh"
-                  ? " 发现合成语音会复制口音等级；我们选择披露模型，而不是把它叫作中立。"
+                  ? " 发现合成语音也会复制口音等级；所以我们把模型说清楚，不把它叫作中立。"
                   : " show synthetic voices can reproduce accent hierarchies; we disclose the model instead of calling it neutral."}
               </p>
               <p>
@@ -147,7 +147,7 @@ export default function ResearchPage() {
                   Greene &amp; Hopkins, 2026
                 </a>
                 {lang === "zh"
-                  ? " 记录了口音矫正项目的伤害。Spokely 不测量、不评分、也不以消除口音为目标。"
+                  ? " 记录了口音矫正项目的伤害。Spokely 不测量口音，也不把消除口音当目标。"
                   : " document the harms of accent-reduction programs. Spokely does not measure, score, or target accent reduction."}
               </p>
             </div>

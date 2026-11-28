@@ -30,7 +30,8 @@ export function Hero() {
           <h1 className="hero-title display mt-6 text-[clamp(3.55rem,8.6vw,7.9rem)] text-ink">
             {h.line1}
             <br />
-            {h.line2}{" "}
+            {h.line2}
+            {lang === "en" ? " " : null}
             {lang === "en" ? <br className="sm:hidden" /> : null}
             <span className="relative inline-block italic text-accent-ink">
               {h.accent}

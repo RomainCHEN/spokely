@@ -581,8 +581,8 @@ export function StudioClient() {
                     >
                       <span
                         className={cn(
-                          "absolute top-0.5 h-[18px] w-[18px] rounded-full bg-paper shadow-sm transition-transform",
-                          deep ? "translate-x-[22px]" : "translate-x-0.5",
+                          "absolute left-0.5 top-0.5 h-[18px] w-[18px] rounded-full bg-paper shadow-sm transition-transform",
+                          deep ? "translate-x-5" : "translate-x-0",
                           !deep && "bg-muted/40",
                         )}
                       />
@@ -595,7 +595,7 @@ export function StudioClient() {
                 type="button"
                 onClick={() => void handleScore()}
                 disabled={!canScore}
-                className={buttonClass("primary", "lg", "mt-4 w-full justify-between px-5")}
+                className={cn(buttonClass("primary", "lg", "mt-4 w-full justify-between px-5"), !shownScore && "hidden sm:flex")}
               >
                 <span className="flex items-center gap-2">
                   {phase === "scoring" ? <Loader2 size={16} className="animate-spin" /> : <Sparkles size={16} />}
@@ -775,11 +775,14 @@ export function StudioClient() {
                 ) : null}
 
                 {shownScore && !onboarded && phase !== "scoring" ? (
-                  <div className="no-print mb-6 max-h-44 overflow-y-auto overscroll-contain rounded-xl border border-ink/15 bg-paper px-4 py-3 pr-2 sm:max-h-none sm:overflow-visible sm:pr-4">
+                  <div className="no-print mb-6 rounded-xl border border-ink/15 bg-paper px-4 py-3">
                     <div className="flex items-start justify-between gap-3">
                       <div>
                         <p className="font-mono text-[9px] uppercase tracking-[0.14em] text-accent-ink">{c.onboardingTitle}</p>
-                        <p className="mt-1 text-[12px] leading-relaxed text-ink-soft">
+                        <p className="mt-1 text-[12px] leading-relaxed text-ink-soft sm:hidden">
+                          {c.onboardingBodyCompact}
+                        </p>
+                        <p className="mt-1 hidden text-[12px] leading-relaxed text-ink-soft sm:block">
                           {c.onboardingBody}
                         </p>
                       </div>

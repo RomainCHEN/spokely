@@ -198,7 +198,7 @@ export function Presets() {
             );
           })}
         </div>
-        <p className="mt-5 max-w-3xl text-[10px] leading-relaxed text-muted">{t.studio.evidenceLegend}</p>
+        <p className="mt-5 max-w-3xl text-[10px] leading-relaxed text-ink-soft">{t.studio.evidenceLegend}</p>
       </div>
     </section>
   );
@@ -214,7 +214,7 @@ export function Science() {
             <p className="font-mono text-[10px] uppercase tracking-[0.16em] text-accent">{t.science.eyebrow}</p>
             <h2 className="mt-4 max-w-2xl font-serif text-4xl leading-[1.04] tracking-[-0.025em] sm:text-5xl">{t.science.title}</h2>
           </div>
-          <p className="max-w-md text-[14px] leading-relaxed text-paper/55">{t.science.intro}</p>
+          <p className="max-w-md text-[14px] leading-relaxed text-paper/65">{t.science.intro}</p>
         </div>
 
         <div className="mt-12 grid gap-px overflow-hidden rounded-2xl border border-paper/15 bg-paper/15 sm:grid-cols-2 lg:grid-cols-3">
@@ -229,9 +229,9 @@ export function Science() {
               <div>
                 <p className="font-mono text-[9px] uppercase tracking-[0.14em] text-accent/90">{item.label}</p>
                 <h3 className="mt-5 font-serif text-[1.5rem] leading-[1.15] tracking-[-0.02em] text-paper">{item.title}</h3>
-                <p className="mt-3 text-[12.5px] leading-[1.7] text-paper/55">{item.body}</p>
+                <p className="mt-3 text-[12.5px] leading-[1.7] text-paper/70">{item.body}</p>
               </div>
-              <div className="mt-5 flex items-center justify-between gap-2 border-t border-paper/10 pt-3 font-mono text-[9px] uppercase tracking-[0.08em] text-paper/40">
+              <div className="mt-5 flex items-center justify-between gap-2 border-t border-paper/20 pt-3 font-mono text-[10px] uppercase tracking-[0.08em] text-paper/70">
                 <span>{item.source}</span>
                 <ArrowUpRight size={12} className="shrink-0 transition-transform group-hover:-translate-y-0.5 group-hover:translate-x-0.5" />
               </div>
@@ -239,7 +239,7 @@ export function Science() {
           ))}
         </div>
 
-        <div className="mt-6 flex flex-col gap-4 rounded-xl border border-paper/15 bg-paper/[0.04] px-5 py-4 text-[12px] leading-relaxed text-paper/55 md:flex-row md:items-center md:justify-between">
+        <div className="mt-6 flex flex-col gap-4 rounded-xl border border-paper/20 bg-paper/[0.06] px-5 py-4 text-[12px] leading-relaxed text-paper/70 md:flex-row md:items-center md:justify-between">
           <p className="max-w-3xl">
             <span className="font-medium text-paper/80">{t.science.caveatTitle}</span> {t.science.caveat}
           </p>

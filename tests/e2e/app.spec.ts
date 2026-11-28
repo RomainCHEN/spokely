@@ -36,10 +36,16 @@ test("landing, language toggle, and research page", async ({ page }) => {
   await page.goto("/research");
   await expect(page.locator("h1")).toBeVisible();
   await expect(page.locator("#references")).toContainText("Fischer");
-  await expect(page.locator("body")).toContainText("证据不支持什么");
+  await expect(page.locator("body")).toContainText("研究不支持什么");
+  await page.goto("/");
+  const sources = page.locator("#science a > div:last-child > span");
+  await expect(sources).toHaveCount(6);
+  for (const source of await sources.all()) {
+    await expect(source).not.toHaveText("");
+  }
 
   await page.goto("/privacy");
-  await expect(page.locator("h1")).toContainText("你的稿子");
+  await expect(page.locator("h1")).toContainText("稿子是你的");
 });
 
 test("studio: score, toggle fusion, rehearse, and localize", async ({ page }) => {
@@ -113,4 +119,22 @@ test("marks a score stale when the preset changes", async ({ page }) => {
   await page.waitForFunction(() => document.querySelectorAll(".score-line").length > 3);
   await page.getByRole("radio", { name: /Natural flow/i }).click();
   await expect(page.getByText(/script or settings changed/i)).toBeVisible();
+});
+
+
+test("Chinese deep-read switch stays inside its track", async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem("spokely.lang.v1", "zh"));
+  await page.goto("/studio");
+  await page.getByText("更多设置", { exact: true }).click();
+  const toggle = page.getByRole("switch", { name: "精读模式" });
+  const track = await toggle.boundingBox();
+  const knob = await toggle.locator("span").boundingBox();
+  expect(track).not.toBeNull();
+  expect(knob).not.toBeNull();
+  expect(knob!.x).toBeGreaterThanOrEqual(track!.x);
+  expect(knob!.x + knob!.width).toBeLessThanOrEqual(track!.x + track!.width);
+  await toggle.click();
+  const onKnob = await toggle.locator("span").boundingBox();
+  expect(onKnob!.x).toBeGreaterThanOrEqual(track!.x);
+  expect(onKnob!.x + onKnob!.width).toBeLessThanOrEqual(track!.x + track!.width);
 });
