@@ -1,0 +1,114 @@
+interface Bucket {
+  requests: number;
+  words: number;
+  hourReset: number;
+  dayReset: number;
+}
+
+const buckets = new Map<string, Bucket>();
+let globalWordCount = 0;
+let globalDayReset = nextUtcMidnight();
+
+const HOUR = 60 * 60 * 1000;
+const MAX_BUCKETS = 5000;
+
+function nextUtcMidnight(): number {
+  const now = new Date();
+  return Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 1);
+}
+
+function numberFromEnv(name: string, fallback: number): number {
+  const value = Number(process.env[name]);
+  return Number.isFinite(value) && value > 0 ? value : fallback;
+}
+
+export interface RateLimitResult {
+  ok: boolean;
+  reason?: "rate" | "words" | "budget";
+  retryAfter?: number;
+}
+
+export function checkRateLimit(ip: string, words: number): RateLimitResult {
+  const now = Date.now();
+  if (now >= globalDayReset) {
+    globalWordCount = 0;
+    globalDayReset = nextUtcMidnight();
+    for (const [key, bucket] of buckets) {
+      if (now >= bucket.dayReset) buckets.delete(key);
+    }
+  }
+
+  const budget = numberFromEnv("DAILY_WORD_BUDGET", 60_000);
+  if (globalWordCount + words > budget) {
+    return { ok: false, reason: "budget", retryAfter: Math.ceil((globalDayReset - now) / 1000) };
+  }
+
+  let bucket = buckets.get(ip);
+  if (!bucket || now >= bucket.dayReset) {
+    bucket = { requests: 0, words: 0, hourReset: now + HOUR, dayReset: nextUtcMidnight() };
+    buckets.set(ip, bucket);
+  }
+  if (now >= bucket.hourReset) {
+    bucket.requests = 0;
+    bucket.hourReset = now + HOUR;
+  }
+
+  const maxRequests = numberFromEnv("RATE_LIMIT_REQUESTS_PER_HOUR", 40);
+  const maxWords = numberFromEnv("RATE_LIMIT_WORDS_PER_DAY", 20_000);
+  if (bucket.requests >= maxRequests) {
+    return { ok: false, reason: "rate", retryAfter: Math.ceil((bucket.hourReset - now) / 1000) };
+  }
+  if (bucket.words + words > maxWords) {
+    return { ok: false, reason: "words", retryAfter: Math.ceil((bucket.dayReset - now) / 1000) };
+  }
+
+  bucket.requests += 1;
+  bucket.words += words;
+  globalWordCount += words;
+  if (buckets.size > MAX_BUCKETS) {
+    for (const [key, value] of buckets) {
+      if (now >= value.dayReset) buckets.delete(key);
+    }
+    while (buckets.size > MAX_BUCKETS) {
+      const oldest = buckets.keys().next().value;
+      if (!oldest) break;
+      buckets.delete(oldest);
+    }
+  }
+  return { ok: true };
+}
+
+export function clientIp(headers: Headers): string {
+  // Prefer headers set by the platform over a client-supplied XFF.
+  const vercel = headers.get("x-vercel-forwarded-for");
+  if (vercel) return vercel.split(",")[0].trim();
+  const real = headers.get("x-real-ip");
+  if (real) return real.trim();
+  const forwarded = headers.get("x-forwarded-for");
+  if (forwarded) return forwarded.split(",")[0].trim();
+  return "local";
+}
+
+const ttsBuckets = new Map<string, { count: number; resetAt: number }>();
+
+export function checkTtsRate(ip: string): { ok: boolean; retryAfter?: number } {
+  const now = Date.now();
+  const limit = numberFromEnv("TTS_REQUESTS_PER_HOUR", 90);
+  const bucket = ttsBuckets.get(ip);
+  if (!bucket || now >= bucket.resetAt) {
+    ttsBuckets.set(ip, { count: 1, resetAt: now + HOUR });
+    return { ok: true };
+  }
+  if (bucket.count >= limit) {
+    return { ok: false, retryAfter: Math.ceil((bucket.resetAt - now) / 1000) };
+  }
+  bucket.count += 1;
+  if (ttsBuckets.size > MAX_BUCKETS) {
+    while (ttsBuckets.size > MAX_BUCKETS) {
+      const oldest = ttsBuckets.keys().next().value;
+      if (!oldest) break;
+      ttsBuckets.delete(oldest);
+    }
+  }
+  return { ok: true };
+}

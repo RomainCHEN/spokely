@@ -1,0 +1,616 @@
+import { ATTRIBUTIVE_ADJECTIVES, bareWord, findNucleus, isBoundaryWord, isContentWord, isPunctuationToken, isPlausibleLink, MOVEABLE_DETERMINERS, OBJECT_PRONOUNS, isWeakable } from "./lexicon";
+import type { RawGroup } from "./schema";
+import { LINK_TYPE_SET } from "./schema";
+import type { Stress, ScoreGroup, ScoreToken, Tone, Pause } from "./types";
+import { PAUSES, TONES } from "./types";
+import type { LinkType } from "./types";
+
+const MAX_GROUP_TOKENS = 9;
+const MIN_NEXT_FOR_MOVE = 10;
+const MAX_SAY = 18;
+const MAX_LINK_HINT = 16;
+const STRONG_END = /[,.;:!?…]["'”’)\]]*$/;
+
+export interface NormalizeResult {
+  groups: ScoreGroup[];
+  warnings: string[];
+}
+
+interface Range {
+  start: number;
+  end: number;
+  raw?: RawGroup;
+  tone?: Tone;
+  pause?: Pause;
+}
+
+function clamp(n: number, min: number, max: number): number {
+  return Math.max(min, Math.min(max, n));
+}
+
+function defaultStress(text: string): Stress {
+  if (isPunctuationToken(text)) return 0;
+  return isWeakable(text) ? 0 : 1;
+}
+
+function defaultTone(lastText: string): Tone {
+  if (/\?["'”’)\]]*$/.test(lastText)) return "rise";
+  if (/[,;]["'”’)\]]*$/.test(lastText)) return "fall-rise";
+  if (/:["'”’)\]]*$/.test(lastText)) return "level";
+  return "fall";
+}
+
+function defaultPause(lastText: string): Pause {
+  if (/[.!?…]["'”’)\]]*$/.test(lastText)) return "breath";
+  if (/[,;:—]["'”’)\]]*$/.test(lastText)) return "micro";
+  return "none";
+}
+
+function buildRanges(rawGroups: RawGroup[], n: number, warnings: string[]): Range[] {
+  const sorted = rawGroups
+    .map((raw) => {
+      const a = Math.round(raw.start);
+      const b = Math.round(raw.end);
+      return { raw, start: Math.min(a, b), end: Math.max(a, b) };
+    })
+    .sort((a, b) => a.start - b.start);
+
+  const ranges: Range[] = [];
+  let cursor = 0;
+  for (const item of sorted) {
+    if (!Number.isFinite(item.start) || !Number.isFinite(item.end)) continue;
+    let start = clamp(item.start, 0, n - 1);
+    let end = clamp(item.end, 0, n - 1);
+    if (end < cursor) continue;
+    start = Math.max(start, cursor);
+    if (start > cursor) {
+      if (ranges.length) {
+        ranges[ranges.length - 1].end = start - 1;
+        warnings.push(`filled ${start - cursor} uncovered token(s)`);
+      } else {
+        start = 0;
+      }
+    }
+    if (end < start) end = start;
+    ranges.push({ start, end, raw: item.raw });
+    cursor = end + 1;
+  }
+
+  if (!ranges.length) {
+    ranges.push({ start: 0, end: n - 1 });
+    warnings.push("no usable ranges; used one full-width group");
+    return ranges;
+  }
+
+  if (cursor < n) {
+    ranges[ranges.length - 1].end = n - 1;
+    warnings.push(`extended the final group over ${n - cursor} token(s)`);
+  }
+  return ranges;
+}
+
+/** Split groups that swallow an internal sentence or clause boundary. */
+function splitAtPunctuation(ranges: Range[], tokens: ScoreToken[]): { ranges: Range[]; splits: number } {
+  const out: Range[] = [];
+  let splits = 0;
+  for (const range of ranges) {
+    let start = range.start;
+    for (let i = start + 1; i < range.end; i += 1) {
+      const text = tokens[i].text;
+      if (!/[.,;:—!?…]["'”’)\]]*$/.test(text)) continue;
+      const left = i - start + 1;
+      const right = range.end - i;
+      if (left < 3 || right < 3) continue;
+      if (range.end - range.start + 1 < 6) continue;
+      const tone: Tone = /[,;]/.test(text) ? "fall-rise" : /:/.test(text) ? "level" : "fall";
+      const pause: Pause = /[.!?…]/.test(text) ? "breath" : "micro";
+      out.push({ ...range, start, end: i, tone, pause });
+      start = i + 1;
+      splits += 1;
+    }
+    out.push({ ...range, start, end: range.end });
+  }
+  return { ranges: out, splits };
+}
+
+function chooseSplit(start: number, end: number, tokens: ScoreToken[]): number {
+  const upper = Math.min(start + MAX_GROUP_TOKENS - 1, end - 1);
+  let best = Math.min(start + 7, end - 1);
+  let bestScore = -Infinity;
+  for (let i = start + 3; i <= upper; i += 1) {
+    const length = i - start + 1;
+    let score = 4 - Math.abs(length - 7) * 1.6;
+    const current = tokens[i].text;
+    const next = tokens[i + 1]?.text ?? "";
+    if (STRONG_END.test(current)) score += 12;
+    else if (/[,;:—]$/.test(current)) score += 8;
+    if (isBoundaryWord(current)) score -= 9;
+    if (ATTRIBUTIVE_ADJECTIVES.has(bareWord(current))) score -= 9;
+    if (AUXILIARIES.has(bareWord(current)) || CONJUNCTIONS.has(bareWord(current))) score -= 9;
+    if (next && isBoundaryWord(next)) score -= 2;
+    if (isContentWord(current) && next && isContentWord(next)) score += 1;
+    if (score > bestScore) {
+      bestScore = score;
+      best = i;
+    }
+  }
+  return best;
+}
+
+function repairShortGroups(ranges: Range[], tokens: ScoreToken[]): Range[] {
+  const out: Range[] = [];
+  for (const range of ranges) {
+    const prev = out[out.length - 1];
+    const length = range.end - range.start + 1;
+    if (prev && length <= 2) {
+      const prevLength = prev.end - prev.start + 1;
+      const prevText = tokens[prev.end].text;
+      if (!STRONG_END_ALL.test(prevText) && !SOFT_END_ALL.test(prevText) && prevLength + length <= 9) {
+        prev.end = range.end;
+        prev.raw = range.raw;
+        continue;
+      }
+    }
+    out.push({ ...range });
+  }
+  return out;
+}
+
+/** Pull a determiner/pronoun head from the next group when the current group
+ * ends on an auxiliary/preposition/conjunction and the next group is too long
+ * to merge wholesale. */
+function pullNextHead(ranges: Range[], tokens: ScoreToken[]): number {
+  let pulls = 0;
+  for (let i = 0; i < ranges.length - 1; i += 1) {
+    const current = ranges[i];
+    const next = ranges[i + 1];
+    const currentLength = current.end - current.start + 1;
+    if (currentLength >= MAX_GROUP_TOKENS || next.end - next.start + 1 <= 2) continue;
+    const tail = bareWord(tokens[current.end].text);
+    if (!AUXILIARIES.has(tail) && !PREPOSITIONS.has(tail) && !CONJUNCTIONS.has(tail)) continue;
+    const head = bareWord(tokens[next.start].text);
+    if (!DETERMINERS.has(head) && !OBJECT_PRONOUNS.has(head) && !RELATIVE.has(head)) continue;
+    current.end += 1;
+    next.start += 1;
+    pulls += 1;
+  }
+  return pulls;
+}
+
+function splitOversized(ranges: Range[], tokens: ScoreToken[], warnings: string[]): Range[] {
+  const out: Range[] = [];
+  for (const range of ranges) {
+    let start = range.start;
+    while (range.end - start + 1 > MAX_GROUP_TOKENS) {
+      const limit = Math.min(start + MAX_GROUP_TOKENS - 1, range.end - 1);
+      let split = -1;
+      for (let i = limit; i > start + 3; i -= 1) {
+        if (STRONG_END.test(tokens[i].text)) {
+          split = i;
+          break;
+        }
+      }
+      if (split === -1) split = chooseSplit(start, range.end, tokens);
+      out.push({ ...range, start, end: split });
+      start = split + 1;
+    }
+    out.push({ ...range, start, end: range.end });
+  }
+  if (out.length !== ranges.length) warnings.push("split an over-long thought group");
+  return out;
+}
+
+function repairTiny(ranges: Range[]): Range[] {
+  if (ranges.length < 2) return ranges;
+  const out: Range[] = [];
+  for (const range of ranges) {
+    const length = range.end - range.start + 1;
+    if (length <= 1 && out.length) {
+      out[out.length - 1].end = range.end;
+    } else {
+      out.push({ ...range });
+    }
+  }
+  return out;
+}
+
+/** Move trailing function words into the next group so no group dies on "a", "that", etc. */
+const STRONG_END_ALL = /[.!?…;:]["'”’)\]]*$/;
+const SOFT_END_ALL = /[,—]["'”’)\]]*$/;
+const PREPOSITIONS = new Set([
+  "about", "above", "across", "after", "against", "along", "among", "around", "as", "at",
+  "before", "behind", "below", "beneath", "beside", "between", "beyond", "by", "despite",
+  "during", "for", "from", "in", "inside", "into", "like", "near", "of", "off", "on",
+  "onto", "over", "past", "per", "through", "to", "toward", "towards", "under", "until", "up",
+  "upon", "via", "with", "within", "without",
+]);
+const DETERMINERS = new Set([
+  "a", "an", "the", "this", "that", "these", "those", "my", "your", "his", "her", "its",
+  "our", "their", "another", "each", "every", "some", "any", "no",
+]);
+const RELATIVE = new Set(["that", "which", "who", "whom", "whose"]);
+const PARTICLES = new Set([
+  "out", "up", "down", "off", "on", "in", "over", "through", "around", "back", "away",
+  "forward", "along", "apart",
+]);
+const AUXILIARIES = new Set([
+  "am", "is", "are", "was", "were", "be", "been", "being", "have", "has", "had",
+  "do", "does", "did", "will", "would", "shall", "should", "can", "could", "may",
+  "might", "must",
+]);
+const CONJUNCTIONS = new Set([
+  "and", "but", "or", "so", "because", "if", "when", "while", "although", "though",
+  "since", "until", "unless", "yet", "nor", "whereas",
+]);
+const COMPLEMENT_VERBS = new Set([
+  "be", "am", "is", "are", "was", "were", "been", "being", "sound", "sounds", "look",
+  "looks", "feel", "feels", "seem", "seems", "become", "becomes", "get", "gets", "make",
+  "makes", "take", "takes", "read", "reads", "turn", "turns", "help", "helps", "build",
+  "builds", "have", "has", "had", "do", "does", "did", "say", "says", "go", "goes",
+  "come", "comes", "put", "puts", "keep", "keeps", "find", "finds", "think", "thinks",
+  "know", "knows", "want", "wants", "need", "needs", "try", "tries", "start", "starts",
+  "stop", "stops", "work", "works", "live", "lives", "give", "gives", "tell", "tells",
+  "ask", "asks", "call", "calls", "show", "shows", "play", "plays", "run", "runs",
+  "move", "moves", "bring", "brings", "hold", "holds", "leave", "leaves", "stay",
+  "stays", "lead", "leads", "cut", "cuts", "grow", "grows", "win", "wins", "lose",
+  "loses", "pay", "pays", "meet", "meets", "speak", "speaks", "write", "writes",
+  "learn", "learns", "teach", "teaches", "listen", "listens",
+]);
+const DEGREE_ADVERBS = new Set([
+  "more", "most", "less", "least", "very", "really", "quite", "rather", "too", "so",
+  "enough", "as", "much", "far", "even", "still", "just", "only", "also", "almost",
+  "nearly", "always", "often", "sometimes", "never", "already", "again",
+]);
+
+function shouldMerge(prev: Range, next: Range, tokens: ScoreToken[], max: number): boolean {
+  const prevLen = prev.end - prev.start + 1;
+  const nextLen = next.end - next.start + 1;
+  const prevText = tokens[prev.end].text;
+  const tail = bareWord(prevText);
+  const forced =
+    AUXILIARIES.has(tail) ||
+    PREPOSITIONS.has(tail) ||
+    CONJUNCTIONS.has(tail) ||
+    OBJECT_PRONOUNS.has(tail);
+  if (prevLen + nextLen > (forced ? 18 : max)) return false;
+  if (STRONG_END_ALL.test(prevText)) return false;
+  const soft = SOFT_END_ALL.test(prevText);
+  if (soft) return false;
+  const first = bareWord(tokens[next.start].text);
+  const last = bareWord(tokens[prev.end].text);
+  if (!first || !last) return false;
+  if (forced) return true;
+  if (PREPOSITIONS.has(first) || DETERMINERS.has(first)) return true;
+  if (PARTICLES.has(last)) return true;
+  if (COMPLEMENT_VERBS.has(last) && DEGREE_ADVERBS.has(first)) return true;
+  if (COMPLEMENT_VERBS.has(last) && OBJECT_PRONOUNS.has(first)) return true;
+  if (ATTRIBUTIVE_ADJECTIVES.has(last) && isContentWord(tokens[next.start].text)) return true;
+  if (nextLen === 1 && prevLen <= 10) return true;
+  if (prevLen <= 2) return true;
+  return false;
+}
+
+/** Merge groups that split a prepositional phrase, phrasal verb, or complement. */
+function mergeBadBoundaries(ranges: Range[], tokens: ScoreToken[]): { ranges: Range[]; merges: number } {
+  const out: Range[] = [];
+  let merges = 0;
+  for (const range of ranges) {
+    const prev = out[out.length - 1];
+    if (prev && shouldMerge(prev, range, tokens, 11)) {
+      prev.end = range.end;
+      prev.raw = range.raw;
+      merges += 1;
+    } else {
+      out.push({ ...range });
+    }
+  }
+  return { ranges: out, merges };
+}
+
+function moveEdges(ranges: Range[], tokens: ScoreToken[]): number {
+  let moves = 0;
+  for (let i = 0; i < ranges.length - 1; i += 1) {
+    let guard = 0;
+    while (guard < 4) {
+      const current = ranges[i];
+      const next = ranges[i + 1];
+      const length = current.end - current.start + 1;
+      const nextLength = next.end - next.start + 1;
+      if (length <= 2 || nextLength >= MIN_NEXT_FOR_MOVE) break;
+      if (!MOVEABLE_DETERMINERS.has(bareWord(tokens[current.end].text))) break;
+      current.end -= 1;
+      next.start -= 1;
+      moves += 1;
+      guard += 1;
+    }
+  }
+  return moves;
+}
+
+function pickNucleus(
+  range: Range,
+  tokens: ScoreToken[],
+  rawNucleus: number | undefined,
+): number {
+  const length = range.end - range.start + 1;
+  if (typeof rawNucleus === "number" && Number.isFinite(rawNucleus)) {
+    const idx = Math.round(rawNucleus);
+    if (idx >= range.start && idx <= range.end) {
+      const local = idx - range.start;
+      if (!isPunctuationToken(tokens[idx].text) && isContentWord(tokens[idx].text)) {
+        const nextToken = tokens[idx + 1];
+        if (
+          ATTRIBUTIVE_ADJECTIVES.has(bareWord(tokens[idx].text)) &&
+          nextToken &&
+          idx + 1 <= range.end &&
+          isContentWord(nextToken.text)
+        ) {
+          return findNucleus(tokens, range.start, range.end) - range.start;
+        }
+        return local;
+      }
+      // A nucleus on a function word is only credible when there is no
+      // content word to land on (e.g. a one-word "No." group).
+      const fallback = findNucleus(tokens, range.start, range.end) - range.start;
+      if (!isContentWord(tokens[idx].text) && fallback >= 0) return fallback;
+    }
+  }
+  return findNucleus(tokens, range.start, range.end) - range.start;
+}
+
+export function normalizePlan(
+  rawGroups: RawGroup[],
+  texts: string[],
+): NormalizeResult {
+  const warnings: string[] = [];
+  const n = texts.length;
+  if (n === 0) return { groups: [], warnings: ["empty script"] };
+
+  const stress: Stress[] = texts.map(defaultStress);
+  const peaks = new Map<number, string>();
+  const says = new Map<number, string>();
+  const weakSet = new Set<number>();
+
+  for (const raw of rawGroups) {
+    const start = clamp(Math.round(raw.start), 0, n - 1);
+    const end = clamp(Math.round(raw.end), 0, n - 1);
+    for (let i = start; i <= end; i += 1) {
+      const value = raw.stress?.[String(i)];
+      if (value === 0 || value === 1 || value === 2) stress[i] = value;
+    }
+    for (const idx of raw.weak ?? []) {
+      const i = Math.round(idx);
+      if (i < 0 || i >= n) continue;
+      if (!isWeakable(texts[i])) continue;
+      weakSet.add(i);
+      if (stress[i] !== 2) stress[i] = 0;
+    }
+    for (const [key, value] of Object.entries(raw.peaks ?? {})) {
+      const i = Math.round(Number(key));
+      if (!Number.isInteger(i) || i < 0 || i >= n) continue;
+      const clean = value.trim();
+      if (clean.length < 1 || clean.length > 6) continue;
+      if (clean.toLowerCase() === texts[i].toLowerCase()) continue;
+      if (!texts[i].toLowerCase().includes(clean.toLowerCase())) continue;
+      peaks.set(i, clean);
+    }
+    for (const [key, value] of Object.entries(raw.say ?? {})) {
+      const i = Math.round(Number(key));
+      if (!Number.isInteger(i) || i < 0 || i >= n) continue;
+      const clean = value.trim().replace(/^\/|\/$/g, "");
+      if (!clean || clean.length > MAX_SAY) continue;
+      if (!isWeakable(texts[i]) && !weakSet.has(i) && stress[i] !== 0) continue;
+      says.set(i, clean);
+    }
+  }
+
+  let ranges = buildRanges(rawGroups, n, warnings);
+  ranges = repairTiny(ranges);
+
+  const baseTokens: ScoreToken[] = texts.map((text, i) => {
+    const token: ScoreToken = { i, text, stress: stress[i] };
+    if (peaks.has(i)) token.peak = peaks.get(i);
+    if (says.has(i)) token.say = says.get(i);
+    return token;
+  });
+
+  const moves = moveEdges(ranges, baseTokens);
+  if (moves) warnings.push(`shifted ${moves} function word(s) across group edges`);
+  const merged = mergeBadBoundaries(ranges, baseTokens);
+  ranges = merged.ranges;
+  if (merged.merges) warnings.push(`repaired ${merged.merges} mid-phrase group break(s)`);
+  ranges = repairShortGroups(ranges, baseTokens);
+  const punctuated = splitAtPunctuation(ranges, baseTokens);
+  ranges = punctuated.ranges;
+  if (punctuated.splits) warnings.push(`split ${punctuated.splits} group(s) at punctuation`);
+  ranges = splitOversized(ranges, baseTokens, warnings);
+  const lateMoves = moveEdges(ranges, baseTokens);
+  if (lateMoves) {
+    warnings.push(`shifted ${lateMoves} more function word(s) after splitting`);
+    ranges = splitOversized(ranges, baseTokens, warnings);
+  }
+  const pulls = pullNextHead(ranges, baseTokens);
+  if (pulls) warnings.push(`pulled ${pulls} head word(s) into the previous group`);
+
+  // Group-level metadata comes from the raw group with the largest overlap.
+  const groups: ScoreGroup[] = [];
+  for (const range of ranges) {
+    const raw = range.raw;
+    const length = range.end - range.start + 1;
+    if (length <= 0) continue;
+    const slice = baseTokens.slice(range.start, range.end + 1).map((t, idx) => ({
+      ...t,
+      i: idx,
+    }));
+
+    const nucleus = pickNucleus(range, baseTokens, raw?.nucleus);
+    if (nucleus < 0 || nucleus >= length) {
+      warnings.push("nucleus fell outside its group");
+    }
+
+    let tone: Tone = range.tone ?? defaultTone(baseTokens[range.end].text);
+    if (!range.tone && raw?.tone && (TONES as readonly string[]).includes(raw.tone)) tone = raw.tone;
+
+    let pause: Pause = range.pause ?? defaultPause(baseTokens[range.end].text);
+    if (!range.pause && raw?.pause && (PAUSES as readonly string[]).includes(raw.pause)) pause = raw.pause;
+
+    if (tone === "fall" && /[,;]["'”’)\]]*$/.test(baseTokens[range.end].text)) {
+      tone = "fall-rise";
+    }
+
+    slice[nucleus].stress = 2;
+
+    let anchor: number | undefined;
+    if (typeof raw?.anchor === "number" && Number.isFinite(raw.anchor)) {
+      const local = Math.round(raw.anchor) - range.start;
+      if (
+        local >= 0 &&
+        local < length &&
+        local !== nucleus &&
+        local < nucleus &&
+        isContentWord(slice[local].text) &&
+        !slice[local].join
+      ) {
+        anchor = local;
+        slice[local].stress = 2;
+      }
+    }
+
+    // Links are only kept when both words stay adjacent in the final group.
+    for (let j = 0; j < slice.length - 1; j += 1) {
+      const globalFrom = range.start + j;
+      const link = raw?.links?.find((l) => Math.round(l.from) === globalFrom);
+      if (!link) continue;
+      const type = link.type && LINK_TYPE_SET.has(link.type) ? (link.type as LinkType) : null;
+      if (!type) continue;
+      if (STRONG_END.test(slice[j].text) || isPunctuationToken(slice[j + 1].text)) continue;
+      if (!isPlausibleLink(type, slice[j].text, slice[j + 1].text)) {
+        warnings.push(`dropped implausible ${type} link at “${slice[j].text} ${slice[j + 1].text}”`);
+        continue;
+      }
+      slice[j].link = type;
+      if (link.hint) {
+        const hint = link.hint.trim().slice(0, MAX_LINK_HINT);
+        if (hint) slice[j].linkHint = hint;
+      }
+    }
+
+    const joined = new Set<number>();
+    const NATURAL_FUSIONS = new Set([
+      "i'ma", "it'sa", "that'sa", "there'sa", "here'sa", "he'sa", "she'sa", "what'sa",
+    ]);
+    const tryJoin = (local: number): boolean => {
+      if (local <= 0 || local >= length || joined.size >= 2) return false;
+      const token = slice[local];
+      const previous = slice[local - 1];
+      if (isPunctuationToken(token.text) || isPunctuationToken(previous.text)) return false;
+      if (STRONG_END.test(previous.text)) return false;
+      if (!isWeakable(token.text) && token.stress !== 0) return false;
+      const fused = `${previous.text.replace(/[.,;:!?…—"'”’)\]]+$/g, "")}${token.text}`;
+      if (!NATURAL_FUSIONS.has(fused.toLowerCase())) return false;
+      token.join = true;
+      token.stress = token.stress === 2 ? 2 : 0;
+      previous.link = undefined;
+      const joinedText = `${previous.text.replace(/[.,;:!?…—"'”’)\]]+$/g, "")} ${token.text}`;
+      if (joinedText.length <= 24) token.joinHint = joinedText;
+      joined.add(local);
+      return true;
+    };
+
+    for (const requested of raw?.join ?? []) {
+      const local = Math.round(requested) - range.start;
+      tryJoin(local);
+    }
+
+    // Canonical clitics we always want, even if the model forgets them.
+    for (let local = 1; local < length && joined.size < 2; local += 1) {
+      tryJoin(local);
+    }
+
+    const confidence = clamp(
+      typeof raw?.confidence === "number" && Number.isFinite(raw.confidence)
+        ? raw.confidence > 1
+          ? raw.confidence / 100
+          : raw.confidence
+        : 0.82,
+      0.05,
+      0.99,
+    );
+
+    const safeNucleus = isPunctuationToken(slice[nucleus]?.text ?? "")
+      ? Math.max(0, slice.findIndex((token) => !isPunctuationToken(token.text)))
+      : nucleus;
+    if (isPunctuationToken(slice[safeNucleus]?.text ?? "")) {
+      slice[safeNucleus].stress = 0;
+    }
+
+    groups.push({
+      tokens: slice,
+      nucleus: clamp(safeNucleus, 0, length - 1),
+      anchor: length > 5 ? anchor : undefined,
+      tone,
+      pause,
+      confidence: Math.round(confidence * 100) / 100,
+    });
+  }
+
+  // If the model omitted an obvious, high-confidence link, add one. Never more.
+  for (const group of groups) {
+    if (group.tokens.some((token) => token.link)) continue;
+    for (let i = 0; i < group.tokens.length - 1; i += 1) {
+      const left = group.tokens[i];
+      const right = group.tokens[i + 1];
+      if (left.join || right.join) continue;
+      if (isPunctuationToken(left.text) || isPunctuationToken(right.text)) continue;
+      const type = (["coalescence", "gemination", "rlink", "liaison"] as LinkType[]).find((candidate) =>
+        isPlausibleLink(candidate, left.text, right.text),
+      );
+      if (type) {
+        left.link = type;
+        break;
+      }
+    }
+  }
+
+  // Keep visual weight in check: one nucleus, plus at most one contrast per line.
+  for (const group of groups) {
+    if (group.tokens.length <= 5) {
+      group.tokens.forEach((token, index) => {
+        if (index !== group.nucleus && token.stress === 2) token.stress = 1;
+      });
+    } else {
+      let extra = 0;
+      group.tokens.forEach((token, index) => {
+        if (index !== group.nucleus && token.stress === 2) {
+          extra += 1;
+          if (extra > 1) token.stress = 1;
+        }
+      });
+    }
+  }
+
+  // At most one secondary peak: the anchor, if present; otherwise one contrast.
+  for (const group of groups) {
+    if (group.anchor === undefined) continue;
+    let secondary = 0;
+    group.tokens.forEach((token, index) => {
+      if (index === group.nucleus) return;
+      if (index === group.anchor) {
+        token.stress = 2;
+        secondary += 1;
+      } else if (token.stress === 2) {
+        if (secondary >= 1) token.stress = 1;
+        else secondary += 1;
+      }
+    });
+  }
+
+  // A fall with no pause is usually a continuation, not a full stop.
+  for (let i = 0; i < groups.length - 1; i += 1) {
+    if (groups[i].tone === "fall" && groups[i].pause === "none") {
+      groups[i].tone = "level";
+    }
+  }
+
+  return { groups, warnings };
+}

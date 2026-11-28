@@ -1,0 +1,231 @@
+"use client";
+
+import { Fragment } from "react";
+import { Loader2, Pause, Play } from "lucide-react";
+import { clsx } from "clsx";
+import type { Score, ScoreGroup, ScoreToken } from "@/lib/score/types";
+import { isPunctuationToken, isWeakable } from "@/lib/score/lexicon";
+import type { ScoreLayers } from "@/lib/score/layers";
+import { DEFAULT_LAYERS } from "@/lib/score/layers";
+import { useLang } from "@/lib/i18n";
+import { LinkArc } from "./link-arc";
+import { ToneContour } from "./tone-contour";
+
+interface ScoreViewProps {
+  score: Score;
+  layers?: ScoreLayers;
+  size?: "sm" | "md" | "lg";
+  showPlay?: boolean;
+  playingGroup?: string | null;
+  loadingGroup?: string | null;
+  onPlayGroup?: (id: string, text: string) => void;
+  className?: string;
+}
+
+function renderPeak(token: ScoreToken) {
+  if (!token.peak) return token.text;
+  const lower = token.text.toLowerCase();
+  const needle = token.peak.toLowerCase();
+  const at = lower.indexOf(needle);
+  if (at === -1) return token.text;
+  return (
+    <>
+      {token.text.slice(0, at)}
+      <span className="score-peak">{token.text.slice(at, at + token.peak.length)}</span>
+      {token.text.slice(at + token.peak.length)}
+    </>
+  );
+}
+
+function tokenTitle(token: ScoreToken, chunks: boolean, joinedLabel: string): string | undefined {
+  const parts: string[] = [];
+  if (chunks && token.join && token.joinHint) parts.push(`${joinedLabel}: “${token.joinHint}”`);
+  if (token.say) parts.push(`sounds like “${token.say}”`);
+  if (token.link && token.linkHint) parts.push(`link: ${token.linkHint}`);
+  return parts.length ? parts.join(" · ") : undefined;
+}
+
+function Line({
+  group,
+  groupId,
+  layers,
+  showPlay,
+  onPlayGroup,
+  playing,
+  loading,
+}: {
+  group: ScoreGroup;
+  groupId: string;
+  layers: ScoreLayers;
+  showPlay: boolean;
+  onPlayGroup?: (id: string, text: string) => void;
+  playing: boolean;
+  loading: boolean;
+}) {
+  const { t } = useLang();
+  const text = group.tokens.map((token) => token.text).join(" ");
+  const chars = group.tokens.reduce((sum, token) => sum + token.text.length, 0) + Math.max(0, group.tokens.length - 1);
+  return (
+    <div
+      className={clsx(
+        "score-line",
+        playing && "score-line--playing",
+        chars >= 52 && "score-line--xlong",
+        chars >= 43 && chars < 52 && "score-line--long",
+      )}
+      data-pause={layers.pauses ? group.pause : "none"}
+      data-tokens={group.tokens.length}
+      data-chars={chars}
+    >
+      {showPlay && onPlayGroup ? (
+        <button
+          type="button"
+          className="score-play no-print"
+          data-active={playing}
+          onClick={() => onPlayGroup(groupId, text)}
+          aria-label={playing ? t.score.pauseLine : t.score.hearLine}
+        >
+          {loading ? (
+            <Loader2 size={11} strokeWidth={2.2} className="animate-spin" />
+          ) : playing ? (
+            <Pause size={11} strokeWidth={2.2} />
+          ) : (
+            <Play size={11} strokeWidth={2.2} className="ml-px" />
+          )}
+        </button>
+      ) : null}
+      <span className="score-line-text">
+      {(() => {
+        const tokens = group.tokens;
+        const chunkActive = layers.chunks;
+        const noSpaceBefore = (index: number) =>
+          chunkActive && index < tokens.length && tokens[index].join === true;
+        const runs: number[][] = [];
+        let cursor = 0;
+        while (cursor < tokens.length) {
+          const run = [cursor];
+          while (
+            layers.links &&
+            tokens[run[run.length - 1]].link &&
+            run[run.length - 1] < tokens.length - 1
+          ) {
+            run.push(run[run.length - 1] + 1);
+          }
+          runs.push(run);
+          cursor = run[run.length - 1] + 1;
+        }
+
+        return runs.map((run, runIndex) => {
+          const lastIndex = run[run.length - 1];
+          const isLastRun = lastIndex === tokens.length - 1;
+          const linked = run.length > 1;
+          return (
+            <Fragment key={`run-${runIndex}`}>
+              <span className={clsx("score-run", linked && "score-run--linked", isLastRun && "score-tail")}>
+                {run.map((tokenIndex, position) => {
+                  const token = tokens[tokenIndex];
+                  const isNucleus = tokenIndex === group.nucleus;
+                  const isAnchor = layers.focus && tokenIndex === group.anchor;
+                  const stress =
+                    layers.focus && token.stress === 2
+                      ? 2
+                      : layers.weak && token.stress === 0 && isWeakable(token.text)
+                        ? 0
+                        : 1;
+                  const linkVisible = layers.links && Boolean(token.link);
+                  return (
+                    <Fragment key={token.i}>
+                      {chunkActive && token.join ? (
+                        <>
+                          <span className="sr-only"> </span>
+                          <span className="score-join-mark" aria-hidden="true">
+                            <svg viewBox="0 0 16 10" fill="none">
+                              <path d="M1 2 C 5 9, 11 9, 15 2" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" />
+                            </svg>
+                          </span>
+                        </>
+                      ) : null}
+                      <span
+                        className={clsx(
+                          "score-token",
+                          isPunctuationToken(token.text) && "score-token--punct",
+                          chunkActive && token.join && "score-token--joined",
+                          isAnchor && "score-token--anchor",
+                        )}
+                        data-stress={stress}
+                        data-nucleus={layers.focus && isNucleus ? "true" : undefined}
+                        data-link={linkVisible ? "true" : undefined}
+                        data-joined={chunkActive && token.join ? "true" : undefined}
+                        data-contour={layers.tones && isNucleus ? "true" : undefined}
+                        data-anchor={isAnchor ? "true" : undefined}
+                        title={tokenTitle(token, chunkActive, t.score.joined)}
+                      >
+                        {renderPeak(token)}
+                        {layers.tones && isNucleus ? <ToneContour tone={group.tone} /> : null}
+                      </span>
+                      {linkVisible && token.link ? <LinkArc type={token.link} hint={token.linkHint} /> : null}
+                      {position < run.length - 1 && !noSpaceBefore(tokenIndex + 1) ? " " : null}
+                    </Fragment>
+                  );
+                })}
+                {isLastRun && group.confidence !== undefined && group.confidence < 0.55 ? (
+                  <span
+                    className="score-uncertain"
+                    title={t.score.uncertain}
+                  >
+                    ?
+                  </span>
+                ) : null}
+              </span>
+              {!isLastRun && !noSpaceBefore(lastIndex + 1) ? " " : null}
+            </Fragment>
+          );
+        });
+      })()}
+      </span>
+    </div>
+  );
+}
+
+export function ScoreView({
+  score,
+  layers = DEFAULT_LAYERS,
+  size = "md",
+  showPlay = false,
+  playingGroup,
+  loadingGroup,
+  onPlayGroup,
+  className,
+}: ScoreViewProps) {
+  return (
+    <div
+      className={clsx(
+        "score",
+        size === "sm" && "score--sm",
+        size === "lg" && "score--lg",
+        showPlay && "score--gutter",
+        className,
+      )}
+    >
+      {score.paragraphs.map((paragraph) => (
+        <div className="score-para" key={paragraph.index}>
+          {paragraph.groups.map((group, groupIndex) => {
+            const id = `${paragraph.index}-${groupIndex}`;
+            return (
+              <Line
+                key={id}
+                group={group}
+                groupId={id}
+                layers={layers}
+                showPlay={showPlay}
+                onPlayGroup={onPlayGroup}
+                playing={playingGroup === id}
+                loading={loadingGroup === id}
+              />
+            );
+          })}
+        </div>
+      ))}
+    </div>
+  );
+}

@@ -1,0 +1,935 @@
+"use client";
+
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  AlertCircle,
+  ArrowRight,
+  ChevronDown,
+  Copy,
+  Download,
+  FileText,
+  Info,
+  Loader2,
+  MonitorPlay,
+  Printer,
+  Shuffle,
+  Sparkles,
+  Square,
+  Trash2,
+  X,
+} from "lucide-react";
+import { SiteHeader } from "@/components/site-header";
+import { ScoreView } from "@/components/score/score-view";
+import { DEFAULT_LAYERS, layersForPreset, type ScoreLayers } from "@/lib/score/layers";
+import { Legend } from "@/components/score/legend";
+import Link from "next/link";
+import { PresetPicker } from "@/components/studio/preset-picker";
+import { LayerToggles } from "@/components/studio/layer-toggles";
+import { Teleprompter } from "@/components/studio/teleprompter";
+import { DEMO_SCORE, DEMO_SCRIPT } from "@/lib/demo";
+import { PRESETS, isPresetId, type PresetId } from "@/lib/score/presets";
+import { buildScore } from "@/lib/score/assemble";
+import { tokenizeScript } from "@/lib/score/tokenize";
+import type { Accent, ParagraphScore, Score } from "@/lib/score/types";
+import { ACCENTS } from "@/lib/score/types";
+import type { AnnotationEvent } from "@/lib/score/annotate";
+import { SAMPLES } from "@/lib/samples";
+import { cn } from "@/lib/cn";
+import { buttonClass } from "@/components/ui";
+import { useLang } from "@/lib/i18n";
+
+const STORAGE_KEY = "spokely.session.v3";
+const MAX_WORDS = 1000;
+
+type Phase = "idle" | "scoring" | "ready" | "error";
+
+interface Session {
+  script: string;
+  preset: PresetId;
+  accent: Accent;
+  score: Score | null;
+  scoredScript: string;
+  layers: ScoreLayers;
+}
+
+const TONE_GLYPH: Record<string, string> = {
+  fall: "↘",
+  rise: "↗",
+  "fall-rise": "↘↗",
+  "rise-fall": "↗↘",
+  level: "→",
+};
+
+function scoreToText(score: Score): string {
+  return score.paragraphs
+    .map((paragraph) =>
+      paragraph.groups
+        .map((group) => {
+          let line = "";
+          group.tokens.forEach((token) => {
+            const word = token.stress === 2 ? `**${token.text}**` : token.text;
+            const previous = group.tokens[group.tokens.indexOf(token) - 1];
+            if (previous) line += " ";
+            line += word;
+          });
+          const pause = group.pause === "none" ? "" : group.pause === "micro" ? " /" : group.pause === "breath" ? " //" : " ///";
+          return `${line.trim()} ${TONE_GLYPH[group.tone] ?? ""}${pause}`.trim();
+        })
+        .join("\n"),
+    )
+    .join("\n\n");
+}
+
+function formatDuration(seconds: number): string {
+  if (seconds < 60) return `${Math.round(seconds)}s`;
+  const minutes = Math.floor(seconds / 60);
+  const rest = Math.round(seconds % 60);
+  return `${minutes}:${String(rest).padStart(2, "0")}`;
+}
+
+export function StudioClient() {
+  const { t, lang } = useLang();
+  const c = t.studio;
+  const [script, setScript] = useState("");
+  const [preset, setPreset] = useState<PresetId>("clear");
+  const [accent, setAccent] = useState<Accent>("us");
+  const [deep, setDeep] = useState(false);
+  const [phase, setPhase] = useState<Phase>("idle");
+  const [score, setScore] = useState<Score | null>(null);
+  const [scoredScript, setScoredScript] = useState("");
+  const [partial, setPartial] = useState<Map<number, ParagraphScore>>(new Map());
+  const [meta, setMeta] = useState<{ total: number; words: number }>({ total: 0, words: 0 });
+  const [error, setError] = useState<string | null>(null);
+  const [fallbacks, setFallbacks] = useState(0);
+  const [layers, setLayers] = useState<ScoreLayers>(() => layersForPreset("clear"));
+  const [view, setView] = useState<"score" | "plain">("score");
+  const [rehearsal, setRehearsal] = useState(false);
+  const [playingGroup, setPlayingGroup] = useState<string | null>(null);
+  const [loadingGroup, setLoadingGroup] = useState<string | null>(null);
+  const [ttsError, setTtsError] = useState<string | null>(null);
+  const [copied, setCopied] = useState<"score" | "original" | null>(null);
+  const [hydrated, setHydrated] = useState(false);
+  const [printedAt, setPrintedAt] = useState("");
+  const [onboarded, setOnboarded] = useState(true);
+
+  const abortRef = useRef<AbortController | null>(null);
+  const previewRef = useRef<HTMLDivElement>(null);
+  const audioRef = useRef<HTMLAudioElement | null>(null);
+  const ttsCache = useRef<Map<string, string>>(new Map());
+  const playToken = useRef(0);
+
+  const handlePresetChange = useCallback((id: PresetId) => {
+    setPreset(id);
+    setLayers(layersForPreset(id));
+  }, []);
+
+  const words = useMemo(() => tokenizeScript(script).words, [script]);
+  const tooLong = words > MAX_WORDS;
+  const canScore = words >= 4 && !tooLong && phase !== "scoring";
+  const isStale = Boolean(
+    score &&
+      (scoredScript !== script || score.preset !== preset || score.accent !== accent),
+  );
+
+  useEffect(() => {
+    setPrintedAt(new Date().toLocaleDateString(lang === "zh" ? "zh-CN" : "en-US"));
+  }, [lang]);
+
+  useEffect(() => {
+    try {
+      const raw = window.localStorage.getItem(STORAGE_KEY);
+      if (raw) {
+        const data = JSON.parse(raw) as Partial<Session>;
+        if (typeof data.script === "string") setScript(data.script);
+        if (isPresetId(data.preset)) setPreset(data.preset);
+        if (data.accent && (ACCENTS as readonly string[]).includes(data.accent)) setAccent(data.accent);
+        if (data.layers) setLayers({ ...DEFAULT_LAYERS, ...data.layers });
+        if (data.score && Array.isArray(data.score.paragraphs) && data.score.version === 1) {
+          setScore(data.score);
+          setScoredScript(typeof data.scoredScript === "string" ? data.scoredScript : data.script ?? "");
+          setPhase("ready");
+        }
+      }
+    } catch {
+      // A corrupt local cache should never block the studio.
+    }
+    try {
+      setOnboarded(window.localStorage.getItem("spokely.onboarded.v1") === "1");
+    } catch {
+      setOnboarded(false);
+    }
+    setHydrated(true);
+  }, []);
+
+  useEffect(() => {
+    if (!hydrated) return;
+    const timer = window.setTimeout(() => {
+      try {
+        const session: Session = { script, preset, accent, score, scoredScript, layers };
+        window.localStorage.setItem(STORAGE_KEY, JSON.stringify(session));
+      } catch {
+        // Ignore quota errors.
+      }
+    }, 450);
+    return () => window.clearTimeout(timer);
+  }, [script, preset, accent, score, scoredScript, layers, hydrated]);
+
+  useEffect(() => {
+    return () => {
+      abortRef.current?.abort();
+      audioRef.current?.pause();
+      for (const url of ttsCache.current.values()) URL.revokeObjectURL(url);
+    };
+  }, []);
+
+  const scrollToScore = useCallback(() => {
+    if (typeof window !== "undefined" && window.innerWidth < 1024) {
+      window.setTimeout(() => {
+        previewRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+      }, 100);
+    }
+  }, []);
+
+  const handleScore = useCallback(async (variation = false) => {
+    const count = tokenizeScript(script).words;
+    if (count < 4) {
+      setError(c.tooShort);
+      setPhase("error");
+      return;
+    }
+    if (count > MAX_WORDS) {
+      setError(c.tooLong);
+      setPhase("error");
+      return;
+    }
+
+    abortRef.current?.abort();
+    const controller = new AbortController();
+    abortRef.current = controller;
+
+    setPhase("scoring");
+    setError(null);
+    setFallbacks(0);
+    setPartial(new Map());
+    setMeta({ total: 0, words: count });
+    setScore(null);
+    setScoredScript(script);
+    setView("score");
+    setPlayingGroup(null);
+    audioRef.current?.pause();
+
+    const collected: ParagraphScore[] = [];
+    let sawDone = false;
+    let expectedChunks = 0;
+    let expectedWords = 0;
+    let sawStart = false;
+    const seenIndices = new Set<number>();
+
+    try {
+      const response = await fetch("/api/annotate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ script, preset, accent, deep, variation }),
+        signal: AbortSignal.any([controller.signal, AbortSignal.timeout(90_000)]),
+      });
+
+      if (!response.ok) {
+        const data = (await response.json().catch(() => ({}))) as { error?: string };
+        throw new Error(data.error || `The studio could not score this script (${response.status}).`);
+      }
+      if (!response.body) throw new Error("The studio returned no stream.");
+
+      const reader = response.body.getReader();
+      const decoder = new TextDecoder();
+      let buffer = "";
+
+      const handleEvent = (event: AnnotationEvent) => {
+        if (event.type === "start") {
+          sawStart = true;
+          expectedChunks = event.chunks;
+          expectedWords = event.words;
+          setMeta({ total: event.chunks, words: event.words });
+        } else if (event.type === "paragraph") {
+          if (seenIndices.has(event.index)) throw new Error("The score stream repeated a section.");
+          seenIndices.add(event.index);
+          collected.push({
+            index: event.index,
+            paragraph: event.paragraph,
+            text: event.text,
+            groups: event.groups,
+            source: event.source,
+            warning: event.warning,
+          });
+          collected.sort((a, b) => a.index - b.index);
+          setPartial(new Map(collected.map((p) => [p.index, p])));
+        } else if (event.type === "done") {
+          if (!sawStart || expectedChunks === 0) throw new Error("The score stream never declared its size.");
+          if (collected.length !== expectedChunks || seenIndices.size !== expectedChunks) {
+            throw new Error("The score stopped before every section arrived. Please score again.");
+          }
+          if (event.stats.words !== expectedWords) {
+            throw new Error("The score did not cover the whole script. Please score again.");
+          }
+          sawDone = true;
+          const built = buildScore(collected, preset, accent);
+          setScore(built);
+          setFallbacks(event.fallbacks);
+          setPhase("ready");
+          scrollToScore();
+        } else if (event.type === "error") {
+          throw new Error(event.message);
+        }
+      };
+
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value, { stream: true });
+        const lines = buffer.split("\n");
+        buffer = lines.pop() ?? "";
+        for (const line of lines) {
+          if (!line.trim()) continue;
+          try {
+            handleEvent(JSON.parse(line) as AnnotationEvent);
+          } catch (parseError) {
+            if (parseError instanceof SyntaxError) continue;
+            throw parseError;
+          }
+        }
+      }
+
+      if (buffer.trim()) {
+        try {
+          handleEvent(JSON.parse(buffer) as AnnotationEvent);
+        } catch (parseError) {
+          if (!(parseError instanceof SyntaxError)) throw parseError;
+        }
+      }
+
+      if (!sawDone) {
+        throw new Error("The score was cut off before it finished. Please score again.");
+      }
+    } catch (caught) {
+      if (controller.signal.aborted) return;
+      const message = caught instanceof Error ? caught.message : "Something went wrong while scoring.";
+      setError(message);
+      setScore(null);
+      setPhase("error");
+    }
+  }, [script, preset, accent, deep, scrollToScore, c.tooShort, c.tooLong]);
+
+  const stop = useCallback(() => {
+    abortRef.current?.abort();
+    setPhase(score ? "ready" : "idle");
+  }, [score, c.clipboardBlocked]);
+
+  const reset = useCallback(() => {
+    abortRef.current?.abort();
+    setScript("");
+    setScore(null);
+    setScoredScript("");
+    setPartial(new Map());
+    setError(null);
+    setPhase("idle");
+    setPlayingGroup(null);
+    audioRef.current?.pause();
+    try {
+      window.localStorage.removeItem(STORAGE_KEY);
+    } catch {
+      // ignore
+    }
+  }, []);
+
+  const handlePlayGroup = useCallback(async (id: string, text: string) => {
+    const token = ++playToken.current;
+    if (playingGroup === id) {
+      audioRef.current?.pause();
+      setPlayingGroup(null);
+      return;
+    }
+    audioRef.current?.pause();
+    setTtsError(null);
+    setPlayingGroup(id);
+    setLoadingGroup(id);
+
+    try {
+      let url = ttsCache.current.get(text);
+      if (!url) {
+        const response = await fetch("/api/tts", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ text }),
+        });
+        if (!response.ok) {
+          const data = (await response.json().catch(() => ({}))) as { error?: string };
+          throw new Error(data.error || "The reference voice is unavailable.");
+        }
+        const blob = await response.blob();
+        url = URL.createObjectURL(blob);
+        if (ttsCache.current.size >= 24) {
+          const oldest = ttsCache.current.keys().next().value;
+          if (oldest) {
+            const oldUrl = ttsCache.current.get(oldest);
+            if (oldUrl) URL.revokeObjectURL(oldUrl);
+            ttsCache.current.delete(oldest);
+          }
+        }
+        ttsCache.current.set(text, url);
+      }
+      if (token !== playToken.current) return;
+
+      const audio = new Audio(url);
+      audioRef.current = audio;
+      audio.onended = () => setPlayingGroup(null);
+      audio.onerror = () => {
+        setPlayingGroup(null);
+        setTtsError(c.audioError);
+      };
+      await audio.play();
+    } catch (caught) {
+      if (token !== playToken.current) return;
+      setPlayingGroup(null);
+      setTtsError(caught instanceof Error ? caught.message : c.ttsUnavailable);
+    } finally {
+      if (token === playToken.current) setLoadingGroup(null);
+    }
+  }, [playingGroup, c.audioError, c.ttsUnavailable]);
+
+  const copyScore = useCallback(async () => {
+    if (!score) return;
+    try {
+      await navigator.clipboard.writeText(scoreToText(score));
+      setCopied("score");
+      window.setTimeout(() => setCopied(null), 1800);
+    } catch {
+      setTtsError(c.clipboardBlocked);
+    }
+  }, [score, c.clipboardBlocked]);
+
+  const copyOriginal = useCallback(async () => {
+    try {
+      await navigator.clipboard.writeText(scoredScript || script);
+      setCopied("original");
+      window.setTimeout(() => setCopied(null), 1800);
+    } catch {
+      setTtsError(c.clipboardBlocked);
+    }
+  }, [scoredScript, script, c.clipboardBlocked]);
+
+  const downloadJson = useCallback(() => {
+    if (!score) return;
+    const payload = {
+      app: "Spokely",
+      schemaVersion: score.version,
+      exportedAt: new Date().toISOString(),
+      script: scoredScript || script,
+      preset: score.preset,
+      accent: score.accent,
+      score,
+    };
+    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = "spokely-score.json";
+    link.click();
+    URL.revokeObjectURL(url);
+  }, [score, script, preset, accent]);
+
+  const streamParagraphs = useMemo(
+    () => Array.from(partial.values()).sort((a, b) => a.index - b.index),
+    [partial],
+  );
+  const liveScore = useMemo(
+    () => (streamParagraphs.length ? buildScore(streamParagraphs, preset, accent) : null),
+    [streamParagraphs, preset, accent],
+  );
+  const shownScore = phase === "scoring" ? liveScore : score;
+  const showDemo = !shownScore && phase === "idle";
+  const presetMeta = PRESETS[preset];
+
+  return (
+    <div className="min-h-screen bg-paper">
+      <SiteHeader showNav={false} studio className="no-print" />
+      <main className="container-page pb-20 pt-7">
+        <div className="no-print mb-7 flex flex-wrap items-end justify-between gap-4">
+          <div>
+            <p className="eyebrow">{c.eyebrow}</p>
+            <h1 className="mt-2 font-serif text-[2.6rem] leading-none tracking-[-0.03em] sm:text-5xl">
+              {c.title}
+            </h1>
+          </div>
+          <div className="max-w-md">
+            <p className="text-[13px] leading-relaxed text-muted">{c.intro}</p>
+            <p className="mt-2 text-[11px] leading-relaxed text-ink-soft">{c.boundary}</p>
+          </div>
+        </div>
+
+        <div className="grid gap-5 lg:grid-cols-[370px_minmax(0,1fr)] xl:grid-cols-[405px_minmax(0,1fr)]">
+          <aside className="no-print space-y-4 lg:sticky lg:top-[88px] lg:self-start">
+            <section className="rounded-2xl border border-rule bg-paper-raise p-4 shadow-paper">
+              <div className="flex items-center justify-between">
+                <label htmlFor="script" className="font-mono text-[10px] uppercase tracking-[0.16em] text-ink">
+                  {c.scriptLabel}
+                </label>
+                <span className={cn("font-mono text-[10px] tabular-nums", tooLong ? "text-accent-ink" : "text-muted")}>
+                  {words} / {MAX_WORDS}
+                </span>
+              </div>
+              <textarea
+                id="script"
+                value={script}
+                onChange={(event) => setScript(event.target.value)}
+                maxLength={14000}
+                spellCheck
+                placeholder={c.placeholder}
+                className="mt-3 min-h-[210px] w-full resize-y rounded-lg border border-transparent bg-transparent px-0 py-1 text-[15px] leading-[1.7] text-ink placeholder:text-muted/65 focus:border-transparent focus:outline-none"
+              />
+              {tooLong ? (
+                <p className="mt-1 rounded-md bg-accent-soft/50 px-2 py-1.5 text-[11px] text-accent-ink">
+                  {c.tooLong}
+                </p>
+              ) : null}
+              <div className="mt-2 flex flex-wrap items-center gap-1.5 border-t border-rule/70 pt-3">
+                <span className="mr-1 font-mono text-[9px] uppercase tracking-[0.12em] text-muted">{c.tryLabel}</span>
+                {SAMPLES.map((sample) => (
+                  <button
+                    key={sample.id}
+                    type="button"
+                    title={lang === "zh" ? sample.hintZh : sample.hint}
+                    onClick={() => {
+                      setScript(sample.script);
+                      setPhase(score ? "ready" : "idle");
+                    }}
+                    className="rounded-full border border-rule px-2.5 py-1 text-[11px] text-ink-soft transition hover:border-ink hover:bg-paper"
+                  >
+                    {lang === "zh" ? sample.labelZh : sample.label}
+                  </button>
+                ))}
+              </div>
+            </section>
+
+            <section className="rounded-2xl border border-rule bg-paper-raise p-4 shadow-paper">
+              <div className="flex items-center justify-between">
+                <span className="font-mono text-[10px] uppercase tracking-[0.16em] text-ink">{c.roomLabel}</span>
+                <span className="font-mono text-[9px] uppercase tracking-[0.1em] text-muted">
+                  {lang === "zh" ? presetMeta.nameZh : presetMeta.name}
+                </span>
+              </div>
+              <div className="mt-3">
+                <PresetPicker value={preset} onChange={handlePresetChange} disabled={phase === "scoring"} />
+                <p className="mt-2 text-[9px] leading-relaxed text-muted">{c.evidenceLegend}</p>
+              </div>
+
+              <details className="group mt-3 border-t border-rule/70 pt-3">
+                <summary className="flex cursor-pointer list-none items-center justify-between text-[11px] font-medium text-muted transition hover:text-ink">
+                  {c.finePrint}
+                  <ChevronDown size={13} className="transition group-open:rotate-180" />
+                </summary>
+                <div className="mt-3 space-y-3">
+                  <div className="flex items-center justify-between gap-3">
+                    <div>
+                      <p className="text-[12px] font-medium text-ink">{c.accentModel}</p>
+                      <p className="text-[10px] text-muted">{c.accentHint}</p>
+                    </div>
+                    <div className="flex rounded-full border border-rule p-0.5">
+                      {ACCENTS.map((value) => (
+                        <button
+                          key={value}
+                          type="button"
+                          onClick={() => setAccent(value)}
+                          disabled={phase === "scoring"}
+                          aria-pressed={accent === value}
+                          className={cn(
+                            "h-6 rounded-full px-2.5 font-mono text-[9px] uppercase tracking-wider transition",
+                            accent === value ? "bg-ink text-paper" : "text-muted hover:text-ink",
+                          )}
+                        >
+                          {value === "us" ? c.us : c.uk}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                  <div className="flex items-center justify-between gap-3">
+                    <div>
+                      <p className="text-[12px] font-medium text-ink">{c.deepRead}</p>
+                      <p className="text-[10px] text-muted">{c.deepHint}</p>
+                    </div>
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-checked={deep}
+                      onClick={() => setDeep((value) => !value)}
+                      disabled={phase === "scoring"}
+                      className={cn(
+                        "relative h-6 w-11 rounded-full border transition",
+                        deep ? "border-ink bg-ink" : "border-rule bg-paper",
+                      )}
+                    >
+                      <span
+                        className={cn(
+                          "absolute top-0.5 h-[18px] w-[18px] rounded-full bg-paper shadow-sm transition-transform",
+                          deep ? "translate-x-[22px]" : "translate-x-0.5",
+                          !deep && "bg-muted/40",
+                        )}
+                      />
+                    </button>
+                  </div>
+                </div>
+              </details>
+
+              <button
+                type="button"
+                onClick={() => void handleScore()}
+                disabled={!canScore}
+                className={buttonClass("primary", "lg", "mt-4 w-full justify-between px-5")}
+              >
+                <span className="flex items-center gap-2">
+                  {phase === "scoring" ? <Loader2 size={16} className="animate-spin" /> : <Sparkles size={16} />}
+                  {phase === "scoring" ? c.scoring : score ? c.scoreAgain : c.scoreButton}
+                </span>
+                {phase === "scoring" ? (
+                  <span className="font-mono text-[10px] text-paper/60">{partial.size}/{meta.total || "…"}</span>
+                ) : (
+                  <ArrowRight size={16} />
+                )}
+              </button>
+              {phase === "scoring" ? (
+                <button
+                  type="button"
+                  onClick={stop}
+                  className="mt-2 flex w-full items-center justify-center gap-1.5 text-[11px] text-muted transition hover:text-ink"
+                >
+                  <Square size={10} /> {c.stop}
+                </button>
+              ) : score ? (
+                <button
+                  type="button"
+                  onClick={() => void handleScore(true)}
+                  className="mt-2 flex w-full items-center justify-center gap-1.5 text-[11px] font-medium text-muted transition hover:text-accent-ink"
+                >
+                  <Shuffle size={11} /> {c.anotherReading}
+                </button>
+              ) : (
+                <>
+                  <p className="mt-2.5 text-center text-[10px] leading-relaxed text-muted">{c.latency}</p>
+                  <p className="mt-1.5 text-center text-[10px] leading-relaxed text-muted">
+                    {c.privacyNotice}{" "}
+                    <Link href="/privacy" className="underline decoration-rule underline-offset-2 hover:text-ink">
+                      {c.privacyLink}
+                    </Link>
+                  </p>
+                </>
+              )}
+            </section>
+
+            {score ? (
+              <button
+                type="button"
+                onClick={reset}
+                className="inline-flex items-center gap-1.5 px-1 text-[11px] text-muted transition hover:text-accent-ink"
+              >
+                <Trash2 size={12} /> {c.clearSession}
+              </button>
+            ) : null}
+          </aside>
+
+          <section ref={previewRef} id="score" className="min-w-0 scroll-mt-24">
+            <div className="mb-3 flex flex-wrap items-end justify-between gap-3">
+              <div>
+                <p className="eyebrow">{c.scoreEyebrow}</p>
+                <h2 className="mt-1 font-serif text-3xl leading-tight tracking-[-0.02em]">
+                  {shownScore ? c.scoreTitle : c.emptyTitle}
+                </h2>
+              </div>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setRehearsal(true)}
+                  disabled={!shownScore}
+                  className={buttonClass("secondary", "sm", "gap-2 disabled:opacity-40")}
+                >
+                  <MonitorPlay size={14} /> {c.rehearse}
+                </button>
+                <details className="relative">
+                  <summary
+                    className={buttonClass("secondary", "sm", "cursor-pointer list-none gap-2 disabled:opacity-40")}
+                    aria-disabled={!shownScore}
+                  >
+                    <Download size={14} /> {c.export}
+                  </summary>
+                  <div className="absolute right-0 z-20 mt-2 w-48 overflow-hidden rounded-xl border border-rule bg-paper-raise p-1 shadow-lift">
+                    <button
+                      type="button"
+                      onClick={() => window.print()}
+                      disabled={!shownScore}
+                      className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-[12px] text-ink-soft transition hover:bg-paper disabled:opacity-40"
+                    >
+                      <Printer size={14} /> {c.print}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => void copyOriginal()}
+                      disabled={!shownScore}
+                      className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-[12px] text-ink-soft transition hover:bg-paper disabled:opacity-40"
+                    >
+                      <Copy size={14} /> {copied === "original" ? c.copied : c.copyOriginal}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => void copyScore()}
+                      disabled={!shownScore}
+                      className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-[12px] text-ink-soft transition hover:bg-paper disabled:opacity-40"
+                    >
+                      <Copy size={14} /> {copied === "score" ? c.copied : c.copy}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={downloadJson}
+                      disabled={!shownScore}
+                      className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-[12px] text-ink-soft transition hover:bg-paper disabled:opacity-40"
+                    >
+                      <FileText size={14} /> {c.download}
+                    </button>
+                  </div>
+                </details>
+              </div>
+            </div>
+
+            <div className="overflow-hidden rounded-2xl border border-rule bg-paper-raise shadow-paper">
+              <div className="hidden border-b border-rule px-6 py-5 print:block">
+                <p className="font-mono text-[9px] uppercase tracking-[0.16em] text-muted">
+                  {c.printMeta} ·{" "}
+                  {lang === "zh"
+                    ? PRESETS[(shownScore?.preset ?? preset) as PresetId]?.nameZh ?? presetMeta.nameZh
+                    : PRESETS[(shownScore?.preset ?? preset) as PresetId]?.name ?? presetMeta.name}{" "}
+                  · {printedAt}
+                </p>
+                <p className="mt-1 font-serif text-2xl">{c.printHeader}</p>
+              </div>
+
+              {shownScore ? (
+                <div className="no-print flex flex-wrap items-center justify-between gap-3 border-b border-rule bg-paper/40 px-4 py-3">
+                  <div className="flex items-center gap-3">
+                    <div className="flex rounded-full border border-rule bg-paper-raise p-0.5">
+                      {(["score", "plain"] as const).map((mode) => (
+                        <button
+                          key={mode}
+                          type="button"
+                          onClick={() => setView(mode)}
+                          aria-pressed={view === mode}
+                          className={cn(
+                            "h-6 rounded-full px-3 font-mono text-[9px] uppercase tracking-[0.1em] transition",
+                            view === mode ? "bg-ink text-paper" : "text-muted hover:text-ink",
+                          )}
+                        >
+                          {mode === "score" ? c.scoreTab : c.plainTab}
+                        </button>
+                      ))}
+                    </div>
+                    <span className="hidden font-mono text-[10px] text-muted sm:inline">
+                      {shownScore.stats.words} {c.words} · {shownScore.stats.groups} {c.groups} ·{" "}
+                      {formatDuration(shownScore.stats.estimatedSeconds)}
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    {!layers.weak && !layers.links ? (
+                      <button
+                        type="button"
+                        onClick={() => setLayers({ ...layers, weak: true, links: true })}
+                        className="hidden h-7 items-center gap-1 rounded-full border border-accent/30 bg-accent-soft/40 px-2.5 font-mono text-[9px] uppercase tracking-[0.08em] text-accent-ink transition hover:border-accent sm:inline-flex"
+                      >
+                        {c.addFlow}
+                      </button>
+                    ) : null}
+                    <LayerToggles value={layers} onChange={setLayers} disabled={view === "plain"} />
+                  </div>
+                </div>
+              ) : null}
+
+              <div className="px-5 py-6 sm:px-8 sm:py-8 lg:px-10 lg:py-10">
+                {isStale && phase !== "scoring" ? (
+                  <div className="no-print mb-6 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[#d9b98a] bg-[#f7ecd8] px-3 py-2 text-[11px] text-[#6e4a12]">
+                    <span>{c.stale}</span>
+                    <button
+                      type="button"
+                      onClick={() => void handleScore()}
+                      className="font-medium underline decoration-[#6e4a12]/40 underline-offset-2 hover:decoration-current"
+                    >
+                      {c.scoreAgain}
+                    </button>
+                  </div>
+                ) : null}
+
+                {shownScore && !onboarded && phase !== "scoring" ? (
+                  <div className="no-print mb-6 rounded-xl border border-ink/15 bg-paper px-4 py-3">
+                    <div className="flex items-start justify-between gap-3">
+                      <div>
+                        <p className="font-mono text-[9px] uppercase tracking-[0.14em] text-accent-ink">{c.onboardingTitle}</p>
+                        <p className="mt-1 text-[12px] leading-relaxed text-ink-soft">
+                          {c.onboardingBody}
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setOnboarded(true);
+                          try {
+                            window.localStorage.setItem("spokely.onboarded.v1", "1");
+                          } catch {
+                            // ignore
+                          }
+                        }}
+                        className="shrink-0 rounded-full border border-rule px-2.5 py-1 font-mono text-[9px] uppercase tracking-[0.08em] text-muted transition hover:border-ink hover:text-ink"
+                      >
+                        {c.gotIt}
+                      </button>
+                    </div>
+                  </div>
+                ) : null}
+
+                {error ? (
+                  <div className="no-print mb-5 flex items-start gap-2 rounded-lg border border-accent/30 bg-accent-soft/40 px-3 py-2.5 text-[12px] text-accent-ink">
+                    <AlertCircle size={14} className="mt-0.5 shrink-0" />
+                    <p className="flex-1">{error}</p>
+                    <button type="button" onClick={() => setError(null)} aria-label={c.dismiss}>
+                      <X size={13} />
+                    </button>
+                  </div>
+                ) : null}
+
+                {ttsError ? (
+                  <div className="no-print mb-5 flex items-start gap-2 rounded-lg border border-rule bg-paper px-3 py-2.5 text-[12px] text-muted">
+                    <Info size={14} className="mt-0.5 shrink-0" />
+                    <p className="flex-1">{ttsError}</p>
+                    <button type="button" onClick={() => setTtsError(null)} aria-label={c.dismiss}>
+                      <X size={13} />
+                    </button>
+                  </div>
+                ) : null}
+
+                {phase === "scoring" && !shownScore ? (
+                  <div className="space-y-5" aria-live="polite">
+                    <div className="flex items-center gap-2 text-[12px] text-muted">
+                      <Loader2 size={13} className="animate-spin" />
+                      {c.skeleton}
+                    </div>
+                    {[92, 78, 86, 64, 88, 72].map((width, index) => (
+                      <div
+                        key={index}
+                        className="shimmer h-6 rounded-md"
+                        style={{ width: `${width}%`, animationDelay: `${index * 80}ms` }}
+                      />
+                    ))}
+                  </div>
+                ) : null}
+
+                {shownScore && view === "score" ? (
+                  <>
+                    <ScoreView
+                      score={shownScore}
+                      layers={layers}
+                      showPlay
+                      playingGroup={playingGroup}
+                      loadingGroup={loadingGroup}
+                      onPlayGroup={handlePlayGroup}
+                    />
+                    {phase === "scoring" ? (
+                      <div className="no-print mt-8 flex items-center gap-3 border-t border-dashed border-rule pt-4 text-[11px] text-muted">
+                        <Loader2 size={13} className="animate-spin" />
+                        {c.scoringNext}
+                        <span className="font-mono">
+                          {partial.size}/{meta.total || "…"}
+                        </span>
+                      </div>
+                    ) : null}
+                  </>
+                ) : null}
+
+                {shownScore && view === "plain" ? (
+                  <div>
+                    <div className="whitespace-pre-wrap font-serif text-[clamp(1.3rem,1.6vw,1.65rem)] leading-[1.75] text-ink-soft">
+                      {shownScore.paragraphs.map((paragraph) => paragraph.text).join("\n\n")}
+                    </div>
+                    <p className="mt-6 border-t border-dashed border-rule pt-4 text-[11px] text-muted">
+                      {c.plainNote}
+                    </p>
+                  </div>
+                ) : null}
+
+                {showDemo ? (
+                  <div>
+                    <div className="mb-5 flex flex-wrap items-center gap-2">
+                      <span className="inline-flex items-center gap-1.5 rounded-full bg-ink px-2.5 py-1 font-mono text-[9px] uppercase tracking-[0.12em] text-paper">
+                        <Sparkles size={10} /> {c.demoBadge}
+                      </span>
+                      <span className="text-[11px] text-muted">{c.demoNote}</span>
+                    </div>
+                    <ScoreView score={DEMO_SCORE} layers={layers} size="sm" />
+                    <div className="mt-7 flex flex-wrap items-center gap-3 border-t border-dashed border-rule pt-5">
+                      <button
+                        type="button"
+                        onClick={() => setScript(DEMO_SCRIPT)}
+                        className={buttonClass("secondary", "sm", "gap-2")}
+                      >
+                        {c.useDemo} <ArrowRight size={13} />
+                      </button>
+                      <span className="text-[11px] text-muted">{c.orPaste}</span>
+                    </div>
+                  </div>
+                ) : null}
+
+                {phase === "error" && !shownScore ? (
+                  <div className="py-10 text-center">
+                    <AlertCircle size={24} className="mx-auto text-accent" />
+                    <h3 className="mt-4 font-serif text-2xl">{c.errorTitle}</h3>
+                    <p className="mx-auto mt-2 max-w-sm text-[13px] leading-relaxed text-muted">
+                      {error ?? c.errorFallback}
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => void handleScore()}
+                      className={buttonClass("primary", "md", "mt-5")}
+                    >
+                      {c.tryAgain}
+                    </button>
+                  </div>
+                ) : null}
+              </div>
+
+              {shownScore ? (
+                <div className="flex flex-col gap-2 border-t border-rule bg-paper/35 px-5 py-4 sm:px-8">
+                  <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                    <div className="flex items-center gap-2 text-[11px] text-muted">
+                      <Info size={12} className="shrink-0" />
+                      <span>
+                        {c.aiNote}{" "}
+                        {fallbacks > 0 ? `${fallbacks} ${c.fallbackNote}` : ""}
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-4 font-mono text-[10px] uppercase tracking-[0.1em] text-muted">
+                      <span>
+                        {shownScore.stats.words} {c.words}
+                      </span>
+                      <span>{formatDuration(shownScore.stats.estimatedSeconds)}</span>
+                    </div>
+                  </div>
+                  <p className="text-[10px] leading-relaxed text-muted">{c.voiceNote}</p>
+                </div>
+              ) : null}
+            </div>
+
+            <div className="no-print mt-4 flex flex-col gap-3 rounded-xl border border-rule/70 bg-paper/50 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
+              <Legend compact />
+              <p className="shrink-0 font-mono text-[9px] uppercase tracking-[0.12em] text-muted">
+                {t.legend.hover}
+              </p>
+            </div>
+          </section>
+        </div>
+      </main>
+
+      <Teleprompter score={shownScore} open={rehearsal} onClose={() => setRehearsal(false)} />
+    </div>
+  );
+}
