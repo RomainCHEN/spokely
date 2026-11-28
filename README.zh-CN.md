@@ -148,7 +148,7 @@ flowchart LR
 - 生成谱面时，稿子会发给 DeepSeek；点播放时，一行会发给小米 MiMo。服务商按各自条款处理。请不要贴机密材料。
 - 托管版面向 16 岁及以上用户。需要纯本地部署，可以自建。
 
-完整说明见 [privacy](src/app/privacy/page.tsx)。
+完整说明见[线上隐私页](https://spokely-studio.vercel.app/privacy)。
 
 ## 部署
 

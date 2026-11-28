@@ -173,7 +173,7 @@ The research page and [`research/`](research/) notes include the counter-evidenc
 - The script is sent to DeepSeek for annotation; one line is sent to MiMo for audio. Provider terms apply. Do not paste confidential material.
 - The hosted studio is intended for users aged 16 and over. Self-host if you need a local-only deployment.
 
-Read [privacy](src/app/privacy/page.tsx) for the full disclosure.
+Read the [live privacy page](https://spokely-studio.vercel.app/privacy) for the full disclosure.
 
 ## Deploy
 
