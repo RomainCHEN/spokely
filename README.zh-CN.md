@@ -1,0 +1,178 @@
+<p align="right"><strong>简体中文</strong> · <a href="./README.md">English</a></p>
+
+<p align="center">
+  <a href="https://spokely-studio.vercel.app">
+    <img src="docs/readme/hero-zh.svg" width="100%" alt="Spokely：你的稿子，本来就会说。给英文稿子标出意群、重音、弱读、连读和语调，一个字不改。">
+  </a>
+</p>
+
+<h1 align="center">Spokely</h1>
+
+<p align="center">
+  <strong>把英文稿子，标成一页能直接读的谱。一个字不改。</strong><br>
+  意群、调核、弱读、连读、语调，全部标在页面上。给知道每个词、但一开口就像在念的人。
+</p>
+
+<p align="center">
+  <a href="https://spokely-studio.vercel.app"><img alt="在线试用" src="https://img.shields.io/badge/live-spokely--studio.vercel.app-C2412B?style=flat-square"></a>
+  <a href="https://github.com/RomainCHEN/spokely/releases"><img alt="最新版本" src="https://img.shields.io/github/v/release/RomainCHEN/spokely?style=flat-square&amp;color=191510"></a>
+  <a href="./LICENSE"><img alt="MIT 许可" src="https://img.shields.io/badge/license-MIT-5F7355?style=flat-square"></a>
+  <img alt="测试" src="https://img.shields.io/badge/tests-34%20unit%20%C2%B7%206%20e2e-5F7355?style=flat-square">
+  <img alt="Next.js 16" src="https://img.shields.io/badge/Next.js-16-191510?style=flat-square">
+</p>
+
+<p align="center">
+  <a href="#快速开始">快速开始</a> ·
+  <a href="#页面怎么读">页面怎么读</a> ·
+  <a href="#怎么工作">怎么工作</a> ·
+  <a href="#证据与边界">证据与边界</a> ·
+  <a href="https://github.com/RomainCHEN/spokely/tree/main/research">研究笔记</a>
+</p>
+
+<p align="center">
+  <a href="https://spokely-studio.vercel.app">
+    <img src="docs/screenshots/studio-zh.png" width="100%" alt="Spokely 工作台：左边是稿子，右边是六组韵律谱，上面是图层开关，下面是图例。">
+  </a>
+  <br>
+  <sub>工作台里的 37 词示例。谱面是 AI 初稿，不是评分。</sub>
+</p>
+
+---
+
+## 它是什么
+
+大多数 AI 写作工具会改写你的英文。Spokely 反过来：保留你的词、标点和口音，只补上词典不给的那一层——**意群在哪里断、重音落在哪个词、哪些词要退后、声音在哪里连起来。**
+
+词典给每个词一个稳定的形状；真实说话会压缩、连读、重新调节。非母语者常常每个词都认识，读出来还是像在念，因为没人把这一页的韵律标出来。
+
+Spokely 是**开口前的排版层**，不是口音评分。它不给口音打分，不承诺“像母语者”，也不把自己叫口音矫正。
+
+> **不能破的规则：** 模型只能返回词的下标。页面上的每个词和标点都来自你的原稿；客户端确认完整还原之后，才会显示谱面。
+
+## 页面怎么读
+
+| 页面上的标记 | 意思 | 怎么读 |
+|---|---|---|
+| **加粗 + 下面有弧线** | 调核，主要的音高移动 | 让音高落在这里 |
+| 空心点 | 次峰，更早的第二个重音 | 轻轻抬一下 |
+| 灰色小词 | 弱读 | 读得更快、更轻 |
+| 词间细弧线 | 连读 | 把前一个词的尾音接到下一个词 |
+| 小弧线 + 小号 `a` | 合读（`I'm a`） | 读成一个单位，别重读 `a` |
+| 行与行之间多出的空白 | 停顿 | 换气 |
+| 小小的 `?` | 不止一种合理读法 | 换一种读法 |
+
+一组就是一口气，目标 **3–8 个词**。只有在怎么切都会切断短语时，才允许放到 9 个词。窄屏上长意群可能续到第二行，左侧竖线表示它还是同一组。
+
+## 快速开始
+
+```bash
+git clone https://github.com/RomainCHEN/spokely.git
+cd spokely
+pnpm install
+cp .env.example .env.local
+# 填入 DEEPSEEK_API_KEY 和 MIMO_API_KEY
+pnpm dev
+```
+
+打开 <http://localhost:3000>。落地页是静态的；工作台会请求 API。
+
+### 环境变量
+
+| 变量 | 必填 | 用途 |
+|---|---|---|
+| `DEEPSEEK_API_KEY` | 是 | 韵律标注 |
+| `DEEPSEEK_BASE_URL` | 否 | 默认 `https://api.deepseek.com` |
+| `ANNOTATION_MODEL` | 否 | 默认 `deepseek-flash` |
+| `MIMO_API_KEY` | 需要示范音时 | 参考音 |
+| `MIMO_BASE_URL` | 否 | 默认 `https://api.xiaomimimo.com/v1` |
+| `TTS_MODEL` / `TTS_VOICE` | 否 | 默认 `mimo-v2.5-tts` / `mimo_default` |
+| `DAILY_WORD_BUDGET` | 否 | 单实例演示额度，默认 60,000 |
+
+Key 只放在服务端，不要加 `NEXT_PUBLIC_`。
+
+### 常用命令
+
+| 命令 | 作用 |
+|---|---|
+| `pnpm dev` | 开发服务器 |
+| `pnpm build` | 生产构建 |
+| `pnpm lint` | TypeScript 检查 |
+| `pnpm test` | 34 个 Vitest 单元测试 |
+| `pnpm e2e` | 6 个 Playwright 界面测试 |
+| `pnpm eval` | 真实模型评估，写入 `docs/evaluation/annotation-eval.md` |
+
+## 怎么工作
+
+```mermaid
+flowchart LR
+  A[你的稿子] --> B[分词]
+  B --> C[DeepSeek 分段标注]
+  C --> D[完整性校验与修复]
+  D --> E[韵律谱]
+  E --> F[工作台 · 提词器 · 打印 · JSON]
+```
+
+服务端先把稿子分词。模型只标词的下标，不返回文字。客户端用 NDJSON 流式接收（`start → paragraph* → done`），所以前面的行会先出现，不用等整篇完成。
+
+修复层做的是“无聊”的事：补覆盖、修边界、验连读、限制组长度、选调核、平滑语调；模型失败时退回确定性的离线规则。这样某一段出错，只会退化成离线谱面，不会凭空改字。
+
+## 证据与边界
+
+最新六轮评估（3 篇稿子 × 2 个预设）检查的是**原文完整性和标注合理性**，不是人工金标准：
+
+| 检查 | 结果 |
+|---|---|
+| 原文完全还原 | 6/6 |
+| 功能词结尾 | 0 |
+| 功能词调核 | 0 |
+| 无效连读 | 0 |
+| 出现三个重音的组 | 0 |
+| 离线兜底 | 0 |
+| 组长 | 目标 3–8；无法安全切分时允许一个 9 词 |
+| 延迟 | 55–113 词约 1.9–3.5 秒 |
+
+完整结果在 [`docs/evaluation/annotation-eval.md`](docs/evaluation/annotation-eval.md)。也要说清楚边界：
+
+- **还没有听者实验。** 在做过被试内实验之前，不声称谱面能提高可理解度。
+- **调核和对比只是建议。** 模型会看错；最后用耳朵判断。
+- **韵律只是一层。** 音段准确度也影响理解（Quamer et al., 2025）。
+- **说清楚消不掉偏见。** 2025 年元分析发现，可理解度高时口音偏见仍在（Maindidze & Randall, 2025）。
+- **示范音只有一种合成通用美音。** 是一种读法，不是要模仿的标准口音。
+- **限流按服务器实例计算**；托管版每次最多 1,000 词。
+
+研究页和 [`research/`](research/) 里有反证、效应量和我们拿不到全文的论文。引用放在那里，是让人查的。
+
+## 隐私
+
+- 没有账号，也没有服务器端稿件数据库。上一次会话留在浏览器的 `localStorage`，点“清空这次会话”就能删。
+- 生成谱面时，稿子会发给 DeepSeek；点播放时，一行会发给小米 MiMo。服务商按各自条款处理。请不要贴机密材料。
+- 托管版面向 16 岁及以上用户。需要纯本地部署，可以自建。
+
+完整说明见 [privacy](src/app/privacy/page.tsx)。
+
+## 部署
+
+```bash
+pnpm build
+vercel --prod
+```
+
+环境变量放在 Vercel 项目里，不要提交进仓库。`/api/annotate` 和 `/api/tts` 的 `maxDuration = 60`，流式返回，不需要数据库。自建时用 `pnpm build && pnpm start`，前面的反向代理不要缓冲 NDJSON。
+
+## 技术栈
+
+Next.js 16 · React 19 · TypeScript · Tailwind CSS 4 · Motion · Zod · Vitest · Playwright · DeepSeek · 小米 MiMo · Vercel。
+
+## 参与
+
+欢迎 issue 和聚焦的 PR。先看 [`CONTRIBUTING.md`](CONTRIBUTING.md)。改谱面引擎时跑单元测试；改界面时跑 Playwright。改产品说法时，顺手改对应的研究笔记。
+
+## 许可
+
+MIT。见 [`LICENSE`](LICENSE)。
+
+## 致谢
+
+研究笔记覆盖语音学、二语发音、CALL、HCI 和社会心理学，并明确写出证据**不支持**什么。发现错误请开 issue；引用就是拿来核对的。
+
+<p align="center"><sub>如果这页对你有用，点个 Star。让更多人找到一个更安静的排练方式。</sub></p>

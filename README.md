@@ -1,80 +1,76 @@
-# Spokely
+<p align="right"><a href="./README.zh-CN.md">简体中文</a> · <strong>English</strong></p>
 
-**Give your script a score.**
+<p align="center">
+  <a href="https://spokely-studio.vercel.app">
+    <img src="docs/readme/hero.svg" width="100%" alt="Spokely turns an English script into a readable prosody score: your words, the music between them.">
+  </a>
+</p>
 
-Spokely turns any English monologue script into a **prosody score** you can read aloud: thought groups on separate lines, focus words with a pitch contour underneath, weak forms that recede, clitics displayed as one visual unit (`I'm a` → `I'm‿a`), linking arcs, and a boundary tone on the nucleus. **Not a word is rewritten.**
+<h1 align="center">Spokely</h1>
 
-[Live studio](https://spokely-studio.vercel.app) · [Research notes](https://github.com/RomainCHEN/spokely/tree/main/research) · [Design principles](https://github.com/RomainCHEN/spokely/blob/main/research/04-recency-audit.md)
+<p align="center">
+  <strong>Turn an English script into a prosody score you can read aloud — without changing a word.</strong><br>
+  Breath groups, focus, weak forms, links, and tone, marked on the page. Built for non-native speakers who know the words but want the delivery to sound like speech.
+</p>
 
----
+<p align="center">
+  <a href="https://spokely-studio.vercel.app"><img alt="Live demo" src="https://img.shields.io/badge/live-spokely--studio.vercel.app-C2412B?style=flat-square"></a>
+  <a href="https://github.com/RomainCHEN/spokely/releases"><img alt="Latest release" src="https://img.shields.io/github/v/release/RomainCHEN/spokely?style=flat-square&amp;color=191510"></a>
+  <a href="./LICENSE"><img alt="MIT license" src="https://img.shields.io/badge/license-MIT-5F7355?style=flat-square"></a>
+  <img alt="Tests" src="https://img.shields.io/badge/tests-34%20unit%20%C2%B7%206%20e2e-5F7355?style=flat-square">
+  <img alt="Next.js 16" src="https://img.shields.io/badge/Next.js-16-191510?style=flat-square">
+</p>
 
-## What it is
+<p align="center">
+  <a href="#quickstart">Quickstart</a> ·
+  <a href="#what-the-marks-mean">The marks</a> ·
+  <a href="#how-it-works">How it works</a> ·
+  <a href="#evidence-and-limits">Evidence</a> ·
+  <a href="https://github.com/RomainCHEN/spokely/tree/main/research">Research notes</a>
+</p>
 
-Most AI writing tools rewrite your English. Spokely does the opposite: it keeps your words, punctuation, and voice, and adds the *music* that non-native speakers are rarely taught:
-
-- **Thought groups** — one breath unit per line, 3–8 words; a 9-word group is allowed only when every possible break would cut a phrase. On a narrow screen a long group may continue with a hanging indent; the left rule marks it as one group.
-- **Focus** — one nucleus per line, plus at most one secondary peak (an anchor where supported), with the tone contour drawn *under the word where the pitch moves*.
-- **Weak forms** — function words shrink and recede, without ever deleting the word.
-- **Chunks** — a curated whitelist of natural clitic joins (`I'm a` → `I'm‿a`) removes the visual word boundary, not a letter. The copy/export path preserves the original spacing; "Copy original script" is verbatim.
-- **Links** — consonant-to-vowel, r-links, coalescence, gemination, elision; only plausible joins are kept.
-- **Tone** — fall, rise, fall–rise, rise–fall, level; one contour per thought group.
-- **Rehearsal** — full-screen teleprompter, line-by-line reference audio, print/PDF, JSON export.
-
-The studio is bilingual: **English by default, 中文 with one click.**
-
-![Spokely studio](docs/screenshots/studio.png)
-
-> The screenshot is from the beta. The score is an AI draft, not a grade.
-
----
-
-## Why it exists
-
-Citation form and connected speech are different languages. A dictionary gives every word a stable shape; real speech compresses, links, and re-tunes it. Non-native speakers often know every word and still sound “recited” because they have never been shown where the groups end, which word carries the pitch, or how much a function word should disappear.
-
-Spokely is a **pre-speech layout layer**, not an accent score. It is built on:
-
-- **Wells’ three Ts** — tonality, tonicity, tone.
-- **Brazil’s discourse intonation** — new vs. shared information, floor-holding.
-- **Gilbert’s Prosody Pyramid** — thought group → focus word → stress → peak vowel.
-- **Skarnitzl’s four pillars** — short phrases, boundary signalling, nuclear prominence, two peaks.
-- **Fischer et al. (2026)** — stylized contours with sparse stress marks beat symbolic notation.
-- **Buchholz & Hoek (2026)** — typographic boundaries are real processing cues.
-- **Clitic / prosodic-word research** — function words attach to a host; `I'm‿a` is a visual cue, not a spelling change. An earlier `I'ma` form was rejected after review because it is a marked AAVE/hip-hop spelling for “I'm going to”.
-
-The full reasoning, including the counter-evidence, is in [research/](research/). The short version: prosody is one channel, not the whole of comprehensibility; accent bias is not erased by clarity; and an LLM can be confidently wrong. The product is designed around those limits, not against them.
+<p align="center">
+  <a href="https://spokely-studio.vercel.app">
+    <img src="docs/screenshots/studio.png" width="100%" alt="The Spokely studio: a script on the left, a six-group prosody score on the right, layer toggles above it, and a legend below.">
+  </a>
+  <br>
+  <sub>The studio with the 37-word demo. The score is an AI draft, not a grade.</sub>
+</p>
 
 ---
 
-## The score, in one paragraph
+## Why another script tool?
 
-Each line is one **thought group**. The **bold word with a curved underline** is the nucleus: the pitch moves there. Smaller, lighter words are **weak forms** — say them faster, not louder. Words joined by a small arc are displayed as **one prosodic word**. A thin arc means a **link**. Extra space between lines is a **pause**; we deliberately do not print pause dots, because they can look like punctuation and change how the text reads. A tiny `?` marks a group where the model sees more than one plausible reading; **Try another reading** regenerates the plan.
+Most AI writing tools rewrite your English. Spokely does the opposite. It keeps your words, punctuation, and voice, and adds the layer that dictionaries leave out: **where the thought ends, which word carries the pitch, what recedes, and where the voice connects.**
 
-No letters are added, removed, or reordered. The score validates that every token in the output comes from the input.
+A dictionary gives every word a stable shape. Real speech compresses, links, and re-tunes it. Non-native speakers often know every word and still sound recited because nobody showed them the prosody of the page.
 
----
+Spokely is a **pre-speech layout layer**, not an accent score. It does not grade your accent, promise a native identity, or call itself accent reduction.
 
-## Features
+> **The invariant:** the model can only return token indices. Every word and punctuation mark on the page comes from your script, and the client verifies the reconstruction before showing a score.
 
-- **Four presets with visible evidence labels:** Natural flow (C), Clear & global (B), Executive presence (D), Storyteller (D). Two have adjacent evidence; two are design experiments.
-- **US / UK annotation models** (reference audio is currently General American).
-- **Streaming annotation** — paragraphs appear as they finish; 3 concurrent model calls.
-- **Layered cues** — focus, weak, chunks, links, tone, pauses; presets choose sensible defaults.
-- **Confidence + alternative reading** — low-confidence groups are marked; the plan can be regenerated.
-- **Rehearsal teleprompter** — adjustable speed, font size, mirror, camera guides, cue toggle, keyboard shortcuts.
-- **Line audio** — on-demand reference voice with an in-memory cache.
-- **Print / PDF sheet**, **copy original script**, **copy marked score**, **structured JSON** export.
-- **Privacy-first** — no account, no server-side script database; the last session lives in your browser. Rate limits are per server instance (documented beta behavior).
-- **Bilingual UI** — English and 中文.
+## What the marks mean
 
----
+| Mark on the page | What it means | What you do |
+|---|---|---|
+| **Bold word + contour underneath** | the nucleus, the main pitch movement | let the pitch move there |
+| Hollow dot under a word | the anchor, an earlier second peak | give it a lighter lift |
+| Small gray word | a weak form | say it faster and lighter |
+| Thin arc between words | a link | connect the final sound to the next word |
+| Small arc + small `a` | a joined weak word (`I'm a`) | read it as one unit, don't stress `a` |
+| Extra space between lines | a pause | breathe |
+| Small `?` | more than one plausible reading | try another reading |
+
+One group is one breath: **3–8 words**. A 9-word group is allowed only when every possible break would cut a phrase. On a narrow screen a long group may continue with a hanging indent; the left rule marks it as one group.
 
 ## Quickstart
 
 ```bash
+git clone https://github.com/RomainCHEN/spokely.git
+cd spokely
 pnpm install
 cp .env.example .env.local
-# fill DEEPSEEK_API_KEY and MIMO_API_KEY
+# add DEEPSEEK_API_KEY and MIMO_API_KEY
 pnpm dev
 ```
 
@@ -92,7 +88,7 @@ Open <http://localhost:3000>. The landing page is static; the studio calls the A
 | `TTS_MODEL` / `TTS_VOICE` | no | defaults to `mimo-v2.5-tts` / `mimo_default` |
 | `DAILY_WORD_BUDGET` | no | per-instance demo budget (default 60,000) |
 
-Keys are **server-side only**; never prefix them with `NEXT_PUBLIC_`.
+Keys stay **server-side**. Never prefix them with `NEXT_PUBLIC_`.
 
 ### Scripts
 
@@ -101,53 +97,53 @@ Keys are **server-side only**; never prefix them with `NEXT_PUBLIC_`.
 | `pnpm dev` | Next.js dev server |
 | `pnpm build` | production build |
 | `pnpm lint` | TypeScript check (`tsc --noEmit`) |
-| `pnpm test` | Vitest unit tests for the score engine |
-| `pnpm e2e` | Playwright UI tests (mocked annotation API) |
-| `pnpm eval` | real-model annotation quality report → `docs/evaluation/annotation-eval.md` |
+| `pnpm test` | 34 Vitest tests for the score engine |
+| `pnpm e2e` | 6 Playwright UI tests (mocked annotation API) |
+| `pnpm eval` | real-model annotation report → `docs/evaluation/annotation-eval.md` |
 
-The eval needs the API keys in the environment (or `.env.local` sourced).
+The eval needs the API keys in the environment or `.env.local` sourced.
 
----
+## How it works
 
-## Architecture
-
+```mermaid
+flowchart LR
+  A[Your script] --> B[Tokenizer]
+  B --> C[DeepSeek per chunk]
+  C --> D[Invariant normalizer]
+  D --> E[Prosody score]
+  E --> F[Studio · teleprompter · print · JSON]
 ```
-Browser
-  ├─ /                 landing, bilingual
-  ├─ /studio           paste → preset → score → layers → teleprompter → export
-  ├─ /research         evidence, counter-evidence, references
-  └─ /privacy          what is stored and what leaves the browser
-        │
-        ▼
-Next.js route handlers (Node runtime, streaming)
-  ├─ POST /api/annotate  → DeepSeek JSON plan per paragraph
-  └─ POST /api/tts       → MiMo reference audio, in-memory LRU cache
-        │
-        ▼
+
+The server tokenizes the script first. The model labels token indices; it never returns the words. The client streams NDJSON (`start → paragraph* → done`), so the first lines appear before the whole script is finished.
+
+The normalizer is deliberately boring: it repairs coverage and boundaries, validates links, caps groups, picks a nucleus, smooths tones, and falls back to deterministic rules if a chunk fails. That is why a provider error degrades one section instead of inventing text.
+
+<details>
+<summary><strong>Project layout</strong></summary>
+
+```text
+src/app
+  ├─ page.tsx                 landing
+  ├─ studio/page.tsx          paste → preset → score → layers → teleprompter → export
+  ├─ research/page.tsx        evidence, counter-evidence, references
+  ├─ privacy/page.tsx         what is stored and what leaves the browser
+  └─ api
+      ├─ annotate/route.ts    streaming DeepSeek annotation
+      └─ tts/route.ts         MiMo reference audio with in-memory cache
+
 src/lib/score
-  ├─ tokenize.ts     preserve tokens, split paragraphs/chunks
-  ├─ prompt.ts       system + user prompt, presets, variation
-  ├─ normalize.ts    coverage repair, boundary repair, link/fusion validation,
-  │                  nucleus repair, tone smoothing, confidence
-  ├─ fallback.ts     deterministic rhythm rules if the model fails
-  └─ assemble.ts     stats + final score
+  ├─ tokenize.ts              preserve tokens, split paragraphs/chunks
+  ├─ prompt.ts                system + user prompt, presets, variation
+  ├─ normalize.ts             coverage/boundary repair, link and join validation
+  ├─ fallback.ts              deterministic rhythm rules
+  └─ assemble.ts              stats + final score
 ```
 
-The client streams NDJSON events (`start` → `paragraph`* → `done`), so the first lines appear before the whole script is finished. A failed chunk degrades to the offline fallback instead of failing the request.
+</details>
 
-### Content-integrity invariants
+## Evidence and limits
 
-- The server tokenizes the script; the model only labels token indices.
-- The renderer never concatenates model-generated words.
-- `Content exact = yes` is checked in the eval: flattened tokens must equal the submitted text.
-- Fusion removes only a visual space; the token text is unchanged.
-- Links are rejected if they are orthographically implausible; joins are whitelist-only.
-
----
-
-## Evaluation
-
-`docs/evaluation/annotation-eval.md` contains a reproducible run over three scripts × two presets. Current result (2026-11-29):
+The latest six-run evaluation (three scripts × two presets) is an **invariant and plausibility check**, not a human gold standard:
 
 | Check | Result |
 |---|---|
@@ -155,62 +151,53 @@ The client streams NDJSON events (`start` → `paragraph`* → `done`), so the f
 | Function-word group endings | 0 |
 | Nuclei on function words | 0 |
 | Invalid links | 0 |
+| Three-peak groups | 0 |
 | Fallbacks | 0 |
-| Average group length | 4.8–5.7 words |
-| Max group length | 9 |
-| Latency | 3.1–5.8 s per ~100-word script |
+| Group length | target 3–8; one 9-word fallback when no safe break exists |
+| Latency | 1.9–3.5 s per 55–113-word script |
 
-The eval is an **invariant and plausibility check**, not a human gold standard. The next gate is a listener study: plain vs. structure+focus vs. full flow, with comprehensibility ratings and fluency measures. The protocol is sketched in [research/02](research/02-l2-pedagogy-and-visual-prosody.md).
+The full run is in [`docs/evaluation/annotation-eval.md`](docs/evaluation/annotation-eval.md). The honest limits:
 
-Simulated UX rounds and expert reviews live in `docs/evaluation/` as they are completed.
+- **No listener study yet.** We do not claim the score improves comprehensibility until a within-subject pilot is run.
+- **Focus and contrast are proposals.** A model can misread a line; the ear has the final say.
+- **Prosody is one channel.** Segmental accuracy matters too (Quamer et al., 2025).
+- **Clarity does not erase bias.** A 2025 meta-analysis finds accent bias persists even when comprehensibility is high (Maindidze & Randall, 2025).
+- **The reference voice is one synthetic General American voice.** It is a reading, not a target accent.
+- **Rate limits are per server instance**; the hosted beta caps a score at 1,000 words.
 
----
+The research page and [`research/`](research/) notes include the counter-evidence, effect sizes, and the papers we could not access. The full argument is there to be checked, not just cited.
+
+## Privacy
+
+- No account and no server-side script database. The last session lives in `localStorage`; “Clear this session” removes it.
+- The script is sent to DeepSeek for annotation; one line is sent to MiMo for audio. Provider terms apply. Do not paste confidential material.
+- The hosted studio is intended for users aged 16 and over. Self-host if you need a local-only deployment.
+
+Read [privacy](src/app/privacy/page.tsx) for the full disclosure.
 
 ## Deploy
-
-The hosted demo is deployed on Vercel. To deploy your own:
 
 ```bash
 pnpm build
 vercel --prod
 ```
 
-Set the environment variables in the Vercel project (not in the repo). The annotation and TTS routes export `maxDuration = 60` and stream responses; no database is required.
-
-For a self-hosted instance, run `pnpm build && pnpm start` behind a reverse proxy that does not buffer the NDJSON stream.
-
----
-
-## Privacy and ethics
-
-- **No account, no server database.** The last session is in `localStorage`; “Clear this session” removes it.
-- **What leaves the browser:** the script (to DeepSeek for annotation) and a line of text (to MiMo for audio). See [privacy](src/app/privacy/page.tsx).
-- **No accent score.** We do not grade accentedness, promise a native identity, or call this accent reduction.
-- **Not a replacement for a coach.** Prosody is one channel; segmental accuracy matters too (Quamer et al., 2025).
-- **Bias is real and not solved by clarity.** A 2025 meta-analysis finds accent bias persists even when comprehensibility is high (Maindidze & Randall, 2025). We say that on the research page.
-- **AI can be confidently wrong.** Low-confidence groups are marked, and any score can be regenerated as another reading.
-
----
-
-## Limitations / roadmap
-
-- The AI plan is a draft; there is no manual annotation editor yet.
-- No user accounts or history sync; sessions are local.
-- Reference audio is one General American voice; multi-accent voices are future work.
-- Anchor prominence (the second peak) and final lengthening are documented but not yet rendered.
-- The hosted beta caps a score at 1,000 words and has a shared daily budget.
-- No efficacy claim until a listener study is run.
-
----
+Set the environment variables in the Vercel project, not in the repo. `/api/annotate` and `/api/tts` export `maxDuration = 60` and stream responses; no database is required. For self-hosting, run `pnpm build && pnpm start` behind a proxy that does not buffer NDJSON.
 
 ## Stack
 
 Next.js 16 · React 19 · TypeScript · Tailwind CSS 4 · Motion · Zod · Vitest · Playwright · DeepSeek · Xiaomi MiMo · Vercel.
 
+## Contributing
+
+Issues and focused PRs are welcome. Start with [`CONTRIBUTING.md`](CONTRIBUTING.md); the score engine has unit tests, and the studio has a mocked Playwright suite. If you change a claim, change the research note that supports it.
+
 ## License
 
-MIT. See [LICENSE](LICENSE).
+MIT. See [`LICENSE`](LICENSE).
 
 ## Acknowledgements
 
 The research notes were built with a literature audit across phonetics, L2 pronunciation, CALL, HCI, and social psychology. They are intentionally explicit about what the evidence does **not** support. If you find an error, open an issue — the citations are there to be checked.
+
+<p align="center"><sub>If this is useful, star the repo. It helps other people find a quieter way to rehearse.</sub></p>
