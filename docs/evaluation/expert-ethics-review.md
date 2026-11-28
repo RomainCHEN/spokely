@@ -1131,3 +1131,174 @@ dfe0f26d32f951965e96a95f3ed7b4a435b714a7  src/lib/ai/mimo.ts
 ---
 
 *This review is written for the Spokely team. It is not legal advice. The author did not modify code. Recommended copy is a starting point for a bilingual copy review, not final legal/privacy language.*
+
+---
+
+# Second-round review — commit `3027069`
+
+**Snapshot:** `git show 3027069` for the committed state; live app at `http://localhost:3000` on 29 Nov 2026, 04:24–04:30 CST; EN and ZH. **No code was edited.**
+
+**Important drift warning:** at 04:26–04:30 the working tree was **not clean**. `git status` showed modified `README.md`, `src/app/research/page.tsx`, `src/components/score/score-view.tsx`, `src/app/globals.css`, `src/lib/demo.ts`, `src/lib/research-content.ts`, `src/lib/samples.ts`, `src/lib/score/fallback.ts`, `src/lib/score/lexicon.ts`, `src/lib/score/normalize.ts`, `src/lib/score/prompt.ts`, plus docs and build artifacts. The live app reflects those uncommitted edits (e.g., the live demo says “the hard part is the music”; committed demo says “making them sound like speech”). This section audits **`git show 3027069`**, not the working tree. If the working-tree edits are intended for launch, commit them and re-run the affected checks; if not, discard them before declaring the tree clean.
+
+## R2.1 P0 status, item by item
+
+**Result: 12 of 13 P0s are closed in `3027069`; P0-13 is partially closed and remains conditional.**
+
+| P0 | Status | Evidence in `3027069` | Residual |
+|---|---|---|---|
+| P0-01 hero native-like | **Closed** | Hero subtitle EN “A natural, connected flow — in your own accent.”; ZH “自然的语流，用你自己的口音。” No `native-like` on `/`. Live EN/ZH confirmed. | P2: H1 still “Give your script a score.”; notes still “No accent erasure”. |
+| P0-02 ZH natural tagline | **Closed** | `natural.short` / `shortZh`: “Sound like speech, not a recital — a style choice, not a clarity requirement.” / “像说话一样自然，而不是朗诵——这是风格选择，不是清晰度的必要条件。” | None. |
+| P0-03 stress-timing binary | **Closed** | Gap fact: “English rhythm is built from stress and vowel reduction” / “英语节奏靠重音和元音弱化撑起来”. No stress-timed/syllable-timed text remains in `src/`. | None. |
+| P0-04 “melody, not sounds” | **Closed** | “The melody and the individual sounds both matter — prosody is one channel, the one this page can mark.” / ZH equivalent. | None. |
+| P0-05 mission headline | **Closed** | “Accent should not cost you credibility — but it often does.” / “口音不该成为可信度的代价——但它常常是。” | P1: “We can make the signal clearer” remains a mild efficacy claim; see R2-04. |
+| P0-06 Clear “any room” | **Closed** | “Clearer grouping, fewer reductions — for global rooms.” / “更清晰的意群、更少的弱读——面向国际场合。” | None. |
+| P0-07 FAQ “only spacing changes” | **Closed** | FAQ now says every token is preserved; display layers change how words look (`I'm a → I'm‿a`); layers can be turned off; copy/export preserve original spacing. `scoreToText` now spaces every token; `copyOriginal` copies the scored script fallback; JSON `script` is the original. | P2: “never edited” is still strong given display layers; the explanation now makes it defensible. |
+| P0-08 “all four research-backed” | **Closed** | Pricing: “Four presets with visible evidence labels — two evidence-informed, two experimental” / “四个预设，每个都标出证据等级——两个有相邻证据，两个是实验性设计”. | P1: landing lacks a visible legend; see R2-02. |
+| P0-09 demo/sample efficacy | **Closed** for the product-efficacy claims | Demo/sample text removed “sound more confident”, “pronunciation problem / rhythm problem”, “impossible to miss”, “almost nothing to do with individual sounds”. Demo note: “A fictional example… not a customer story.” / ZH. | P1: samples are not labelled fictional and the conference sample still stages a fabricated study; see R2-06. |
+| P0-10 “I'ma” | **Closed** | Neutral join arc + small `a`; no `I'ma` in user-facing copy/demo; default `clear` means no join in the studio demo; `copyOriginal` verbatim; JSON original; prompt says the tie is a visual cue, not a spelling. Live Natural selection showed a join arc, tooltip “read as one unit: ‘I'm a’”, no `I'ma`. | P2: internal `NATURAL_FUSIONS` still contains `i'ma` / `it'sa`; harmless today, but rename/remove to prevent a regression. |
+| P0-11 default + boundary | **Closed** | `studio-client.tsx`: `useState<PresetId>("clear")`, `layersForPreset("clear")`; `api/annotate`: `preset = "clear"`; visible `studio.boundary`; hero card “Style example · Natural flow” (not framed as default). Live selected “Clear & global”. | None. |
+| P0-12 “never stores”/“No scripts stored” | **Closed** | Footer “No server-side script database”; studio latency “your script stays in this browser until you choose to score it”; privacy “does not write scripts to a server-side database”; privacy notice near score says the script is sent to DeepSeek. | P2: “until you choose to score it” could imply the localStorage copy disappears after scoring; it does not. See R2-09. |
+| P0-13 privacy governance | **Partial** | Public-issue deletion replaced with GitHub private security advisory; age 16+; cross-border processing; providers’ retention/training terms; audio cache and browser 24h cache disclosed. | **P0 if EU/UK launch; otherwise P1.** Still missing: controller/legal entity, private privacy contact (privacy questions currently route to security advisory), lawful basis, data-subject rights, retention period for IP counters, provider deletion path. See R2-05. |
+
+**No original P0 other than P0-13 remains open in `3027069`.** The remaining release blockers are now mostly P1-level claims and disclosures, plus the conditional privacy gap.
+
+## R2.2 Remaining release-blocking items
+
+1. **P0-13, conditional.** If the hosted beta is available to EU/UK users (or handles employment/health-adjacent scripts), the privacy page still needs a controller identity, a private privacy contact, lawful basis, rights, and a retention period. The current “privacy questions” CTA points to a **security advisory**, which is not a privacy channel. Treat this as P0 until counsel confirms the launch jurisdictions; otherwise P1.
+2. **P1-R2-01 — research page still omits Michel 2025 and Greene & Hopkins 2026 from the counter-evidence.** They are in `REFERENCES` but not in the counter cards or the page body in `3027069`. The lead says this is not yet done; the live working tree has two uncommitted paragraphs, not cards. This is not a product P0 because the hero no longer makes the native-like claim and the voice is disclosed, but it is the remaining “marketing disguised as science” gap on the page that licenses the product. Fix before launch: add two cards (or a clearly labelled “further limits” box), update the stat, and add the missing references.
+3. **P1-R2-02 — landing evidence labels have no legend.** Preset cards show “Evidence B/C/D” with the caveat only in a `title` attribute; the studio has a legend, the landing page does not. The studio legend itself defines “C = style layer”, which is a function, not an evidence grade. Fix the legend and put it on `/` too.
+4. **P1-R2-03 — FAQ still claims “so your meaning is easier to follow.”** This is the clearest remaining efficacy claim. Rewrite as design intent/open question (exact copy below).
+5. **P1-R2-04 — mission principle still says “Leave the accent alone” / “不碰你的口音”.** The body now says “We mark one accent model's prosody as a style choice, not a neutral standard”, which is better, but the title still asserts a boundary the product crosses: prosody is part of accent, and some cues are accent-specific. Retitle and qualify (exact copy below).
+6. **P1-R2-05 — TTS per-preset conflict.** The reference voice is fixed to “Warm, confident American English… let weak forms reduce” (`mimo.ts`) regardless of preset. For Clear & global, which promises fewer reductions, the audio can contradict the score. Either pass a per-preset style or label the audio “Natural-flow reference only” when the preset is not Natural.
+7. **P1-R2-06 — samples are not labelled fictional.** The conference-talk sample still says “Our lab spent three years listening. We recorded four hundred presentations…”, a fabricated study. It also asks why some non-native speakers “sound completely convincing… while others, with better grammar, get interrupted?” — a rhetorical claim that accent outweighs grammar. Label all samples “Fictional example” or replace the research topic.
+8. **P1-R2-07 — US/UK-only “accent model.”** The studio still says “Accent model” / “口音模型” and “US / UK annotation models”; the FAQ calls ELF/Outer Circle models “future work.” Rename to “Reference variety” and add “these are two reference varieties, not a correctness setting” (exact copy below).
+9. **P1-R2-08 — model-bias audit still absent.** The prompt now removes “often a Mandarin speaker” and adds “do not infer L1, nationality, ethnicity, gender, or identity” (good), but no name/L1/topic audit is described or published. Add the audit; otherwise the open question on the research page is unanswered.
+10. **P1-R2-09 — privacy precision.** ZH title still “没有账号，没有数据库” (EN fixed to “no server-side script database”); “audio cache keyed by text” is actually keyed by a SHA-256 hash; “there is no server-side script record to delete” ignores the in-memory audio cache and provider copies; “privacy questions” routes to security advisory. Fix the ZH title, the cache description, and add a private privacy contact/deletion path.
+11. **P1-R2-10 — accessibility still hover-first.** `onboardingBody` now explains `?` and mobile wrapping (good), but `legend.hover` still says “Hover a mark for detail”; the confidence `?` still has only a `title`; landing evidence notes are `title`-only. Make them select/expand and add `aria-label`s.
+12. **P1-R2-11 — Research page wording residuals.** Counter 02 “We can make the signal easier to process”; Counter 04 “unless it was sparse and introduced in stages”; Counter 05 “A 2026 survey… promotes”; Summary 2 “Weak forms, linking, and tone are style layers, not clarity requirements (Jenkins; Munro & Derwing)”; evidenceIntro “the load-bearing evidence”. These are the same accuracy issues from round one; see R2.3.
+
+## R2.3 Exact residual copy changes
+
+### R2-01 — Research Counter 02
+
+**Quote:** “We can make the signal easier to process; we cannot fix the listener.” / “我们能降低沟通成本，不能修好听者。”  
+**Why:** Still an efficacy claim; the meta-analysis says bias is not moderated by comprehensibility, not that this product makes processing easier.  
+**Replacement EN:** “We aim to make the signal easier to process; we cannot fix the listener.”  
+**Replacement ZH:** “我们希望让信号更容易加工；我们修不好听者。”
+
+### R2-02 — Research Counter 04
+
+**Quote:** “Fischer et al. found extra stress information could increase errors unless it was sparse and introduced in stages.”  
+**Why:** Fischer found adding stress information to a contour increased errors; sparse marks worked better; two-step introduction helped some learners but was not universally preferred. The current wording makes staged introduction a necessary condition and conflates Fischer with Pataca’s readability finding.  
+**Replacement EN:** “Fischer et al. found that adding stress information to a contour increased errors; sparse stress marks worked better. A two-step introduction helped some learners but was not universally preferred. Pataca et al. found a readability cost for richer prosody visualization.”  
+**Replacement ZH:** “Fischer et al. 发现把重音信息塞进轮廓会增加错误；稀疏的重音点效果更好。分两步呈现对部分学习者有帮助，但并非人人喜欢。Pataca et al. 发现更丰富的韵律可视化会带来可读性代价。”
+
+### R2-03 — Research Counter 05
+
+**Quote:** “A 2026 survey of 75 studies found most pronunciation research still promotes native-like targets…”  
+**Why:** It is a review/chapter, not a survey; “promotes” is stronger than the note’s “仍以 native-like 为目标” (“still targets”). The source is in the citation but not in `REFERENCES`.  
+**Replacement EN:** “A 2026 review of 75 studies found most pronunciation research still targets native-like, while intelligibility research argues against it. We use native-like flow only as a labelled style option, not a promise of accent change.”  
+**Replacement ZH:** “2026 年一项覆盖 75 项研究的综述发现，多数发音研究仍以 native-like 为目标，而可理解度研究反对把它当成学习目标。我们只把 native-like flow 当作有标签的风格选项，不承诺换口音。”  
+Add Thomson & Derwing 2026 to `REFERENCES`.
+
+### R2-04 — FAQ “Is this accent reduction?”
+
+**Quote:** “No. We do not score your accent or ask you to erase it. We make the prosody of your script explicit so your meaning is easier to follow.” / “不是。我们不给你的口音打分，也不要求你抹掉它。我们把稿子的韵律写清楚，让意思更容易被跟上。”  
+**Why:** “so your meaning is easier to follow” is an untested efficacy claim.  
+**Replacement EN:** “No. We do not score your accent or ask you to erase it. We mark the prosody of your script so you can rehearse one reading. Whether that makes your meaning easier to follow is an open question we are testing.”  
+**Replacement ZH:** “不是。我们不给你的口音打分，也不要求你抹掉它。我们把稿子的韵律标出来，方便你排练一种读法。它是否能让意思更容易被跟上，是我们还在验证的问题。”
+
+### R2-05 — Mission principle “Leave the accent alone”
+
+**Quote:** title “Leave the accent alone.”; body “We do not score your accent, grade your worth, or promise a native identity. We mark one accent model's prosody as a style choice, not a neutral standard.”  
+**Why:** Prosody is part of accent; “leave the accent alone” is conceptually false even with the body qualifier. “One accent model's prosody” is also awkward and sounds like the model is being imposed.  
+**Replacement EN:** title “Don't grade the accent.”; body “We do not score or grade your accent. Prosody is part of accent, so some cues are accent-specific; you choose whether to use them. We mark one reference variety, not a neutral standard.”  
+**Replacement ZH:** title “不给口音打分。”; body “我们不给你的口音打分。韵律是口音的一部分，所以有些提示与特定口音相关；用不用由你决定。我们标的是某一种参考口音，不是中立标准。”
+
+### R2-06 — Rehearse bullet “natural reference voice”
+
+**Quote:** “Hear any line in a natural reference voice” / “听任意一行的自然示范音”.  
+**Why:** It contradicts the new studio voiceNote (“synthetic General American voice, not a target accent”). “Natural” is ambiguous between natural-sounding and native-like.  
+**Replacement EN:** “Hear any line in a synthetic reference voice.”  
+**Replacement ZH:** “听任意一行的合成示范音。”
+
+### R2-07 — US/UK “accent model”
+
+**Quotes:** “US / UK annotation models” / “US / UK 两套标注模型”; “Accent model” / “口音模型”; “Accent model — shapes weak forms and linking.”  
+**Why:** The binary presents two native, prestige-leaning varieties as the legitimate options; “accent model” sounds like the product is modeling the user’s accent.  
+**Replacement EN:** “US / UK reference varieties”; control label “Reference variety”; hint “Chooses which weak-form and linking conventions to mark — not a correctness setting.” FAQ: “These are two reference varieties, not a standard; ELF and Outer Circle varieties are not available yet.”  
+**Replacement ZH:** “US / UK 两套参考口音”；控件“参考口音”；提示“决定标注哪一套弱读与连读习惯——不是正确性设置。” FAQ：“这是两种参考口音，不是标准；ELF 与 Outer Circle 变体暂未提供。”
+
+### R2-08 — TTS per-preset conflict
+
+**Quote (internal):** “Warm, confident American English speaker in their late twenties… Do not over-articulate; let weak forms reduce.” (`src/lib/ai/mimo.ts`)  
+**Why:** Fixed style regardless of preset; Clear & global promises fewer reductions, so the reference audio can contradict the score.  
+**Replacement (product):** Either pass a per-preset `style` (Clear: fewer reductions, slower; Executive: formal; Story: wider range) or label the audio “Natural-flow reference only” when the preset is not Natural. The visible voiceNote already says synthetic; add “this reading follows the Natural-flow style” when applicable.  
+**ZH:** “示范音按 Natural flow 的风格生成；Clear / Executive 的提示可能更少弱读。” If per-preset is not implemented, do not imply the audio demonstrates the selected preset.
+
+### R2-09 — Privacy governance and precision
+
+**Current:** Public-issue deletion fixed (private security advisory); age 16+; cross-border; provider terms; audio cache; browser 24h cache.  
+**Remaining exact additions:**
+- EN: “Spokely is run by [legal entity], [address]. For privacy requests, use [private form/email]. Please do not post personal data in a public issue. For security reports, use the private security advisory.”
+- EN: “You can request access or deletion via [contact]. If you are in the EU/UK, you also have the right to complain to your data protection authority.”
+- EN: “We keep no script database. In-memory rate-limit counters and the audio cache last until the server instance restarts; they are not written to disk. Provider copies are governed by the providers’ terms; we will forward deletion requests where we can.”
+- ZH equivalents with the same placeholders.
+- Change ZH title “没有账号，没有数据库” → “没有账号，没有服务器端稿件数据库”.
+- Change “audio cache keyed by text” → “audio cache keyed by a hash of the line text”.
+- Change “there is no server-side script record to delete” → “we keep no script database; the in-memory audio cache and provider copies are separate, and we will explain what we can and cannot delete.”
+- Change “privacy questions” CTA from the security advisory to a private privacy contact (or add a second link).
+
+### R2-10 — Samples: label fictional, or change the conference topic
+
+**Quote:** “Our lab spent three years listening. We recorded four hundred presentations…” (`src/lib/samples.ts`, conference talk)  
+**Why:** A fabricated study in an unlabelled sample can be read as Spokely’s research, especially on a site with a research page.  
+**Replacement:** Add a visible “Fictional example — not a research finding” note to every sample chip/panel (or at least the conference sample), or replace the topic with a non-research story. Do not use “our lab” for a fictional study.  
+**EN note:** “Fictional example — not a customer story or a research finding.”  
+**ZH note:** “虚构示例——不是客户案例，也不是研究结论。”
+
+### R2-11 — Evidence legend
+
+**Current:** Studio legend “Evidence: B = adjacent controlled evidence · C = style layer · D = design hypothesis.” Landing cards show B/C/D with only a `title` caveat.  
+**Why:** C is a function, not an evidence level; the landing page has no legend; `title` is not accessible on touch/keyboard.  
+**Replacement EN:** “B = adjacent controlled evidence · C = theoretical/linguistic basis (style layer, not directly tested) · D = design hypothesis, not yet tested.”  
+**Replacement ZH:** “B = 相邻的对照证据 · C = 语言学/理论基础（风格层，未直接检验） · D = 设计假设，尚未检验。”  
+Place the same legend under the landing preset grid, not only in the studio.
+
+## R2.4 Requested spot checks
+
+| Check | Result in `3027069` | Notes |
+|---|---|---|
+| New hero | **Pass** | EN/ZH no native-like; live confirmed. H1 “Give your script a score” remains ambiguous between musical score and grade (P2). |
+| Clear default | **Pass** | Studio initial state `clear`; API fallback `clear`; default layers `DEFAULT_LAYERS`; live selected “Clear & global”. |
+| Demo no efficacy claims | **Pass for product efficacy** | “Most of us can write the words. The hard part is making them sound like speech… We're not here to erase your accent; we're here to shape the line.” No “sound more confident”, “impossible to miss”, “rhythm problem”, “almost nothing to do with sounds”. Demo labelled fictional. Samples residual R2-10. |
+| Join arc | **Pass** | Neutral arc + small `a`; tooltip “read as one unit: ‘I'm a’”; no `I'ma`; copy original/JSON preserve spacing. Internal whitelist residual P2. |
+| Privacy | **P0-12 pass; P0-13 partial** | Public issue fixed; age/cross-border/provider terms/cache disclosed. Missing controller, private privacy contact, rights, retention. ZH title overbroad. |
+| Research Michel/Greene | **Not in commit** | References only; no counter cards/page body. Live working tree has two uncommitted paragraphs, not cards. Add cards + stat + reference. |
+| Both locales | **Pass on hero/default/join** | ZH no “像母语者”; Clear default; join tip `I'm‿a`; no `I'ma`. ZH privacy title remains overbroad (R2-09). |
+| Evidence labels | **Partial** | Studio legend exists; landing lacks legend; C definition is not an evidence grade. |
+| Copy/export | **Pass (source)** | `scoreToText` spaces every token; `copyOriginal` verbatim; JSON `script` original. Live copy buttons require a score; source-verified. |
+
+## R2.5 New claim regressions / drift to watch
+
+1. **“C = style layer” in the studio legend** is a new definition that conflates evidence level with function. It makes C look like a grade when it is a category. Fix the legend (R2-11).
+2. **“We mark one accent model's prosody as a style choice, not a neutral standard”** is honest in intent but uses “accent model” and “prosody” as if the model were imposed. Use “reference variety” and “some cues are accent-specific” (R2-05).
+3. **“Your script stays in this browser until you choose to score it”** is true before scoring, but the localStorage copy also remains after scoring until cleared. Change to “stays in this browser until you clear it; scoring sends a copy to DeepSeek” / “在浏览器里保留到你清空；打谱时会发送一份给 DeepSeek”.
+4. **“Natural reference voice”** contradicts “synthetic General American voice” in the studio. Pick one: synthetic, one reading (R2-06).
+5. **“Privacy questions”** currently points to a security advisory. Add a private privacy contact; do not route privacy requests through a security channel (R2-09).
+6. **“Four presets with visible evidence labels”** is true on the cards, but the legend is not visible on the landing page. Either add it or change “visible” to “labelled” (R2-11).
+7. **“ELF and Outer Circle accent models are future work”** is a roadmap claim; make sure there is a roadmap item and a date, or say “not available yet” instead of “future work” (P2).
+8. **The working tree is ahead of the commit.** The live demo’s “the hard part is the music” and the live research page’s Michel/Greene paragraphs are not in `3027069`. If those changes are intended, commit them; if not, discard them. Do not evaluate the launch against a moving tree.
+
+## R2.6 Recommended closure order
+
+1. Commit or discard the working-tree edits; re-run the affected checks against a single commit.
+2. Add Michel 2025 and Greene & Hopkins 2026 to the research page (two cards or a labelled “further limits” box), update the stat, and add the missing references.
+3. Fix R2-04 (FAQ efficacy), R2-05 (mission title), R2-07 (US/UK reference varieties), R2-08 (TTS per-preset), R2-09 (privacy controller/contact/ZH title), R2-10 (sample fictional label), R2-11 (landing legend).
+4. Add the private privacy contact and controller identity. If EU/UK is in scope, treat this as P0 and get counsel review before launch.
+5. Add the bias audit (name/L1/topic) and publish the result or “not yet measured.”
+6. Replace “Hover” with “Select” and add `aria-label`s for the confidence `?` and any remaining title-only evidence.
+7. Re-check the copy with the claims policy in §11: no `native-like` in public copy, no “any room”, no “easier to follow” without “designed to/open question”, no “never stores”, no “neutral accent.”
+
+**Second-round bottom line:** the P0 surgery worked. The hero, Clear default, join arc, demo, and privacy P0-12 are materially fixed; 12 of 13 P0s are closed. The only original P0 still conditional is P0-13 (EU/UK privacy governance). The remaining launch risks are P1-level: research page omissions, the FAQ’s last efficacy claim, the mission title, the US/UK-only reference frame, the TTS per-preset mismatch, sample labelling, landing evidence legend, and accessibility. None of these require re-architecting the product; they require a disciplined copy/research/privacy pass.
+

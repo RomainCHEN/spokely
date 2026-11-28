@@ -2,6 +2,7 @@ import { chromium } from '@playwright/test';
 import fs from 'node:fs';
 
 const demo = JSON.parse(fs.readFileSync('.tmp/score-fixture.json', 'utf8'));
+const DEMO_SCRIPT_TEXT = "Hi, I'm Maya, and I'm a senior finance major at NYU. Most of us can write the words. The hard part is the music. We're not here to erase your accent; we're here to shape the line.";
 const ndjson = [
   { type: 'start', chunks: demo.paragraphs.length, words: demo.stats.words, paragraphs: demo.paragraphs.length, preset: 'natural', accent: 'us' },
   ...demo.paragraphs.map((p, index) => ({ type: 'paragraph', index, text: p.text, groups: p.groups, source: 'ai', total: demo.paragraphs.length })),
@@ -31,7 +32,7 @@ async function pageFor(viewport, lang = 'en') {
 for (const lang of ['en', 'zh']) {
   const { context, page } = await pageFor({ width: 1440, height: 1200 }, lang);
   await page.goto('/studio', { waitUntil: 'networkidle' });
-  await page.getByRole('button', { name: lang === 'zh' ? /产品发布/i : /Product launch/i }).click();
+  await page.fill('#script', DEMO_SCRIPT_TEXT);
   await page.getByRole('radio', { name: lang === 'zh' ? /自然流/i : /Natural flow/i }).click();
   await page.getByRole('button', { name: lang === 'zh' ? /给这段稿子打谱/i : /Score this script/i }).click();
   await page.waitForFunction(() => document.querySelectorAll('.score-line').length > 3);
@@ -57,7 +58,7 @@ for (const lang of ['en', 'zh']) {
 {
   const { context, page } = await pageFor({ width: 390, height: 844 }, 'zh');
   await page.goto('/studio', { waitUntil: 'networkidle' });
-  await page.getByRole('button', { name: /产品发布/i }).click();
+  await page.fill('#script', DEMO_SCRIPT_TEXT);
   await page.getByRole('radio', { name: /自然流/i }).click();
   await page.getByRole('button', { name: /给这段稿子打谱/i }).click();
   await page.waitForFunction(() => document.querySelectorAll('.score-line').length > 3);

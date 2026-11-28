@@ -1,5 +1,5 @@
 import { test, expect } from "@playwright/test";
-import { DEMO_SCORE } from "../../src/lib/demo";
+import { DEMO_SCORE, DEMO_SCRIPT } from "../../src/lib/demo";
 
 const ndjson = [
   { type: "start", chunks: DEMO_SCORE.paragraphs.length, words: DEMO_SCORE.stats.words, paragraphs: DEMO_SCORE.paragraphs.length, preset: "natural", accent: "us" },
@@ -45,10 +45,7 @@ test("landing, language toggle, and research page", async ({ page }) => {
 test("studio: score, toggle fusion, rehearse, and localize", async ({ page }) => {
   await mockStudio(page);
   await page.goto("/studio");
-  await page.fill(
-    "#script",
-    "Hi, I'm Maya, and I'm a senior finance major at NYU. Here's the thing: most of us don't have a pronunciation problem.",
-  );
+  await page.fill("#script", DEMO_SCRIPT);
   await expect(page.getByRole("radio", { name: /Clear & global/i })).toBeChecked();
   await page.getByRole("radio", { name: /Natural flow/i }).click();
   await page.getByRole("button", { name: /Score this script/i }).click();
@@ -111,7 +108,7 @@ test("studio hydrates without a locale mismatch", async ({ page }) => {
 test("marks a score stale when the preset changes", async ({ page }) => {
   await mockStudio(page);
   await page.goto("/studio");
-  await page.getByRole("button", { name: /Product launch/i }).click();
+  await page.fill("#script", DEMO_SCRIPT);
   await page.getByRole("button", { name: /Score this script/i }).click();
   await page.waitForFunction(() => document.querySelectorAll(".score-line").length > 3);
   await page.getByRole("radio", { name: /Natural flow/i }).click();

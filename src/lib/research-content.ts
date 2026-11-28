@@ -44,7 +44,7 @@ export const RESEARCH: { en: ResearchCopy; zh: ResearchCopy } = {
     stats: [
       { value: "176", label: "references in the first three notes" },
       { value: "40", label: "2023–2026 works added in the audit" },
-      { value: "5", label: "counter-findings that changed the product" },
+      { value: "5", label: "counter-findings we designed around" },
     ],
     summaryTitle: "The short version",
     summary: [
@@ -237,7 +237,7 @@ export const RESEARCH: { en: ResearchCopy; zh: ResearchCopy } = {
     stats: [
       { value: "176", label: "前三份笔记的引用" },
       { value: "40", label: "时效性审计新增的 2023–2026 文献" },
-      { value: "5", label: "改变了产品的反证" },
+      { value: "5", label: "我们据此调整设计的反证" },
     ],
     summaryTitle: "一句话版本",
     summary: [

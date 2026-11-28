@@ -12,6 +12,14 @@ let globalDayReset = nextUtcMidnight();
 const HOUR = 60 * 60 * 1000;
 const MAX_BUCKETS = 5000;
 
+function capBuckets<K, V>(map: Map<K, V>, max = MAX_BUCKETS): void {
+  while (map.size > max) {
+    const oldest = map.keys().next().value;
+    if (oldest === undefined) break;
+    map.delete(oldest);
+  }
+}
+
 function nextUtcMidnight(): number {
   const now = new Date();
   return Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 1);
@@ -97,18 +105,13 @@ export function checkTtsRate(ip: string): { ok: boolean; retryAfter?: number } {
   const bucket = ttsBuckets.get(ip);
   if (!bucket || now >= bucket.resetAt) {
     ttsBuckets.set(ip, { count: 1, resetAt: now + HOUR });
+    capBuckets(ttsBuckets);
     return { ok: true };
   }
   if (bucket.count >= limit) {
     return { ok: false, retryAfter: Math.ceil((bucket.resetAt - now) / 1000) };
   }
   bucket.count += 1;
-  if (ttsBuckets.size > MAX_BUCKETS) {
-    while (ttsBuckets.size > MAX_BUCKETS) {
-      const oldest = ttsBuckets.keys().next().value;
-      if (!oldest) break;
-      ttsBuckets.delete(oldest);
-    }
-  }
+  capBuckets(ttsBuckets);
   return { ok: true };
 }

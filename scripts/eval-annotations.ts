@@ -12,6 +12,9 @@ interface Row {
   words: number;
   avgGroup: number;
   maxGroup: number;
+  minGroup: number;
+  under3: number;
+  threePeaks: number;
   contentOk: boolean;
   functionEndings: string[];
   functionNuclei: string[];
@@ -74,6 +77,9 @@ function evaluate(sample: string, preset: string, paragraphs: ParagraphScore[], 
     words,
     avgGroup: groups.length ? Math.round((words / groups.length) * 10) / 10 : 0,
     maxGroup: Math.max(0, ...groups.map((g) => g.tokens.length)),
+    minGroup: Math.min(...groups.map((g) => g.tokens.length)),
+    under3: groups.filter((g) => g.tokens.length < 3).length,
+    threePeaks: groups.filter((g) => g.tokens.filter((t) => t.stress === 2).length > 2).length,
     contentOk,
     functionEndings,
     functionNuclei,
@@ -123,11 +129,11 @@ async function main() {
     "",
     `Generated: ${new Date().toISOString()}`,
     "",
-    "| Sample | Preset | Words | Groups | Avg group | Max | Content exact | Function endings | Function nuclei | Anchors | Anchor problems | Invalid links | Weak content | Fusions | Fallbacks | Latency |",
-    "|---|---:|---:|---:|---:|---:|---|---:|---:|---:|---:|---:|---:|---|---:|---:|",
+    "| Sample | Preset | Words | Groups | Avg | Min | Max | <3 | 3-peak | Content exact | Function endings | Function nuclei | Anchors | Anchor problems | Invalid links | Weak content | Fusions | Fallbacks | Latency |",
+    "|---|---:|---:|---:|---:|---:|---:|---:|---:|---|---:|---:|---:|---:|---:|---:|---|---:|---:|",
     ...rows.map(
       (r) =>
-        `| ${r.sample} | ${r.preset} | ${r.words} | ${r.groups} | ${r.avgGroup} | ${r.maxGroup} | ${r.contentOk ? "yes" : "NO"} | ${r.functionEndings.length} | ${r.functionNuclei.length} | ${r.anchors} | ${r.anchorProblems.length} | ${r.invalidLinks.length} | ${r.weakContent.length} | ${r.fusions.length} | ${r.fallbacks} | ${r.times[0]} ms |`,
+        `| ${r.sample} | ${r.preset} | ${r.words} | ${r.groups} | ${r.avgGroup} | ${r.minGroup} | ${r.maxGroup} | ${r.under3} | ${r.threePeaks} | ${r.contentOk ? "yes" : "NO"} | ${r.functionEndings.length} | ${r.functionNuclei.length} | ${r.anchors} | ${r.anchorProblems.length} | ${r.invalidLinks.length} | ${r.weakContent.length} | ${r.fusions.length} | ${r.fallbacks} | ${r.times[0]} ms |`,
     ),
     "",
     "## Details",
@@ -140,6 +146,7 @@ async function main() {
       `- weak content words: ${r.weakContent.join(", ") || "none"}`,
       `- fusions: ${r.fusions.join(", ") || "none"}`,
       `- anchors: ${r.anchors} (problems: ${r.anchorProblems.join(", ") || "none"})`,
+      `- group sizes: min ${r.minGroup}, max ${r.maxGroup}, <3: ${r.under3}, 3-peak: ${r.threePeaks}`,
       `- tones: ${JSON.stringify(r.toneCounts)}`,
     ]),
     "",
@@ -148,6 +155,7 @@ async function main() {
     "- `Function endings` counts groups ending on a closed-class word; a healthy score should be near zero.",
     "- `Function nuclei` counts nuclei on closed-class words; near zero is expected.",
     "- `Anchors` counts groups with a secondary peak; `Anchor problems` must stay at zero.",
+    "- `Min`, `<3`, and `3-peak` expose one-token tails and three-peak groups that averages hide. A 2-token group is acceptable when it is a complete short clause (`get interrupted?`, `I'm Wei,`), not when it is a stranded tail.",
     "- `Invalid links` is an orthographic plausibility check, not a phonetic gold standard.",
     "- `Weak content` counts content words marked stress 0. A few deaccented content words are legitimate; many are a warning.",
     "- `Fusions` lists only the whitelisted clitics.",

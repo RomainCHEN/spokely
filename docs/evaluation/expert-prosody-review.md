@@ -526,3 +526,207 @@ Ordered by what unblocks a launch decision.
 - The accent check is a single sentence; it is enough to show the mixed respellings and the absent `rlink`, not to characterize the accent model.
 - No listener data; all efficacy statements here are hypotheses. The review deliberately does not claim that the score improves comprehensibility.
 - I did not inspect the model provider or keys; no secret was read or printed.
+
+---
+
+# Second-round focused re-review — commit `3027069`
+
+**Snapshot integrity (important):** `HEAD` is `3027069b1dd234556bdf8a78a949753554a7f5f7`, but the checkout is **not clean**. `git status --short` lists 22 modified paths, including `src/lib/score/normalize.ts`, `lexicon.ts`, `prompt.ts`, `fallback.ts`, `globals.css`, and `score-view.tsx`; `git diff` shows `MAX_GROUP_TOKENS` 9→8, a new `noSplit` flag, `moveEdges`/`MOVEABLE_DETERMINERS` changes, fallback cap 8, and the dense-line CSS. The dev server serves this **dirty working tree**, not the commit. I therefore report two evidence streams:
+
+- **(A) working tree / live API** — what a user actually sees now; the 18 fresh API calls below; 
+- **(B) commit `3027069`** — files extracted with `git show 3027069:src/lib/score/...` and run directly with `tsx`; these probes isolate the commit's normalizer from the uncommitted changes.
+
+The 1-token `weeks,` split is **working-tree-only** (caused by the uncommitted `MAX_GROUP_TOKENS=8`); do not attribute it to `3027069`. The commit still contains the cross-sentence `pullNextHead`, the late `moveEdges`, the cross-sentence merge, the `Dr. | Chen` split, the three-peak anchor, and the `has said` gemination. **Method:** 18 API calls (9 scripts × natural/clear) + commit probes + `pnpm test` (27/27 pass) + 375/1440 px layout measurement + current eval. The first-round report above is the 04:11 snapshot; this section supersedes its statuses.
+
+## Status table
+
+| Prior finding | Status at 3027069 | Evidence |
+|---|---|---|
+| **P0-1** `moveEdges` strands prepositions/objects | **Original closed in both commit and working tree; not closed as an invariant.** The reported `waiting | for?`, `afraid | of.`, `said | no,` are fixed. | Working-tree API `r2_stranded`: `What are you waiting for?` / `That's what I'm afraid of.` / `She said no,` intact. Commit probe: same original fix, but still `[What are you waiting for? That] / [is what I am afraid of.]` from `pullNextHead`; the final `moveEdges` also still produces `[I want] / [this. It is good.]`. |
+| **P0-2** one thought group per line | **Mitigated; downgraded to P1, not eliminated.** Hanging indent, vertical rule, long-line font shrink, onboarding copy. | Working tree, 375 px: `.score` 293 px; long_clause groups 7/8/1/2/4/5 all one line at 16.8 px; the commit's 9-token group was not measured and may wrap; `.score-line-text` has 1.05em hanging indent; `::before` is a 1 px rule. The landing copy still says “One thought group per line” (`copy.ts:106`). |
+| **P0-3** phrase-internal splits | **Original three closed in both; new class open.** `He told | me`, `says | no?`, `a new | tune` are fixed. | Working tree: `He told me,` one 3-token group; `What happens if the client says no?` one 7-token group. Commit `long_clause`: 7 / 9 / 8 / 5 tokens, with no 1-token tail; working tree (uncommitted `MAX_GROUP_TOKENS=8`): 7 / 8 / **1** / 2 / 4 / 5, splitting `six | weeks` and `was already | thinking`. The 1-token tail is working-tree-only; the commit still splits `was already | thinking`. |
+| **P1-4** false gemination | **Partially closed.** The three cited pairs fixed. | `because/everyone`, `the/emails`, `but/the` now false; `good day` true. Residual: `has said` true, `was sure` true, `his sister` true — orthographic voicing mismatch. |
+| **P1-5** comma over-splitting / metadata | **Partially closed.** Comma threshold and `splitOversized` metadata improved; name/title split remains in both commit and working tree. | `In 2024, we raised...` now one group. `My mentor, Dr.` / `Chen, used to say,` still split; 1-token and 2-token groups remain in the working tree (`long_clause`). |
+| **P1-6** attributive-adjective nucleus | **Closed for default non-contrast.** | `a clean backdrop,` → nucleus **backdrop**; `a steady tripod,` → **tripod**; `It's a small team,` → **team**; `real advantage` → **advantage**; `a better name?` → **name**. Contrastive adjectives are still over-corrected (below). |
+| **P1-7** contrast/tone semantics | **Open; not addressed.** | `That was forty minutes ago.` (5 tokens) → nucleus **minutes**, `forty` only peak, fall–rise; no anchor (group ≤5). The contrast pair five/forty is not represented. |
+| **P1-8** invisible/contradictory `say` | **Closed by removal.** | Prompt says “Do not output a say field”; 18 current outputs contain zero `say` tokens; UI never rendered it. Note: multi-token reductions (`d'ya`, `gonna`) are now not encoded at all. |
+| **P1-9** preset/accent controls not enforced | **Open; not addressed.** | Working-tree 9-script set: Natural 35% weak / 11.7 links per 100w / 5 joins; Clear 33% / 11.1 / 5 joins; mean group 4.62 both; Clear still contains `I'm a`, `It's a`, `that's a`, `There's a`, `what's a`. No `rlink` in 18 calls. The commit's preset/accent code is unchanged by the small working-tree diff. |
+| **Anchor** capped at one secondary | **Not closed.** The cap still permits two secondary marks when a `stress=2` word precedes the anchor. | `Do you really think this is enough?`: `really*` + `^think*` + `**enough?**` = three marks. Synthetic 7-token group: `already*` + `^next*` + `**deadline.**` = three. |
+| **P2-10** confidence | **Open; P2.** | Still 0.80–0.90; no <0.55; eval still has no confidence column. |
+
+## New boundary regressions (release-blocking)
+
+### 1. `pullNextHead` pulls across sentence punctuation (P0)
+
+Actual API, script with uncontracted “That is”:
+
+```text
+[live API / working tree; the commit probe reproduces the same pull]
+G00  What are you waiting for? That        fall/breath   nucleus That
+G01  is what I am afraid of.               fall/breath   nucleus afraid
+warning: "split 1 group(s) at punctuation; pulled 1 head word(s) into the previous group"
+```
+
+`pullNextHead` (`normalize.ts:163–179`) pulls a determiner/pronoun from the next group when the current group ends in an auxiliary/preposition/conjunction. It does not check that the current group ends with `.?!` or that the next group starts a new sentence. It moved `That` after `?`, splitting `That is` into a group-final subject and a group-initial verb.
+
+Synthetic confirmation:
+
+```text
+It was. The end is here.
+  -> [It was. The] / [end is here.]        warning: pulled 1 head word(s)
+
+Here is the thing that I wanted to say.
+  -> [Here is the thing that I wanted] / [to say.]   (also splits wanted | to say)
+```
+
+**Why it is release-blocking (commit and working tree):** it creates an impossible boundary (subject | verb) and merges a question with the subject of the next sentence. This is a new P0, not a P1.
+
+**Fix:** skip `pullNextHead` when `STRONG_END.test(tokens[current.end].text)` or when the next group's first token ends in sentence punctuation; pull the whole NP/head noun (or leave the boundary) rather than only a determiner; add the “That is what I'm afraid of” and “It was. The end…” cases to the regression suite.
+
+### 2. Final `moveEdges` after splitting reintroduces the old bug (P0/P1)
+
+`moveEdges` is still run after `splitOversized` (`normalize.ts:433–437`) and is not followed by a final merge/split repair. It now moves `this/these/those/some/any/her`, which are pronouns or objects in these contexts:
+
+```text
+I want this. It is good.
+  -> [I want] / [this. It is good.]       warning: shifted 1 more function word(s) after splitting
+
+I already told her. She left.
+  -> [I already told her. She left.]      one group spanning two sentences
+```
+
+The second case is worse: `mergeBadBoundaries` can merge a group whose next token is a sentence-final `her.` because it checks the previous group's text, not the next group's internal punctuation. The result is one group containing two sentences. The first case is the old “determiner moved to next line” failure, now on `this`.
+
+**Fix:** remove the late `moveEdges` or rerun the full merge/split/repair after it; never move a token whose text ends in `.?!`; require the next group to start with a noun and the current group to end with a prenominal determiner (`the/a/an/my/your/...`), not a demonstrative/quantifier that can be a pronoun. Add both cases as tests.
+
+### 3. Working-tree only: `splitOversized` leaves a 1-token tail (P0 if this tree ships)
+
+The live API (working tree) produced `long_clause · natural`:
+
+```text
+G00  When the team finally shipped the feature            7 tokens  level/none
+G01  that we had been arguing about for six               8 tokens  fall/micro
+G02  **weeks,**                                           1 token   fall-rise/micro
+G03  nobody celebrated,                                   2 tokens  fall-rise/micro
+G04  because everyone was already                         4 tokens  fall/breath
+G05  thinking about the next deadline.                    5 tokens  fall/breath
+warning: "repaired 2 mid-phrase group break(s); split an over-long thought group"
+```
+
+`G01` ends on `six`; `G02` is the single word `weeks,`; the same split separates `was already | thinking`. Synthetic: `most of us do not have a pronunciation | problem.` (NP split; 1-token tail).
+
+**This is not in commit `3027069`.** The commit's own `long_clause` probe (same 27 tokens, one raw group) gives:
+
+```text
+[When the team finally shipped the feature]             7
+[that we had been arguing about for six weeks,]          9
+[nobody celebrated, because everyone was already]       8
+[thinking about the next deadline.]                      5
+```
+
+No 1-token tail; the `six | weeks` split is gone. The live working tree has an **uncommitted** `MAX_GROUP_TOKENS=8` (and `noSplit`/`moveEdges` changes) which produces the 7/8/1/2/4/5 shape. So:
+
+- if you ship **commit 3027069**, this specific 1-token tail is **not** a blocker; the commit still splits `was already | thinking` and has no 3-token minimum after a split;
+- if you ship the **current working tree**, it is a **new P0**: a one-word thought group, a fragment nucleus (`weeks,`), and a pause inside `six weeks`.
+
+**Why it matters even in the commit:** `was already | thinking` (auxiliary + verb) and `nobody celebrated, because everyone was already` (8 tokens ending on an adverb) remain phrase-internal/cap-driven splits. `splitOversized` still has no remainder≥3 rule and no post-split repair. **Fix:** add both; test `for six weeks,` and `a pronunciation problem.`; add `minGroup`/`groups<3` to the eval; and either revert the uncommitted `MAX_GROUP_TOKENS=8` or test it as a separate change.
+
+**Also working-tree-only:** the uncommitted `noSplit` flag can let a moved determiner leave a group above the cap. Probe:
+
+```text
+[I want] / [the big red car with a long roof and doors]   (10 tokens)
+warning: "shifted 1 function word(s) across group edges"
+```
+
+The working-tree `MAX_GROUP_TOKENS=8` plus `noSplit` means `splitOversized` skips the group entirely; the result is a 10-token group, above the prompt's hard max 9. The commit (no `noSplit`, max 9) would split it. This is a working-tree regression and may explain a max-group 10 observation; it is not in `3027069`.
+
+### 4. `splitAtPunctuation` splits a title from its name (P1, release-blocking for intros)
+
+Actual API, `quote_names · natural` and `clear`:
+
+```text
+G00  My mentor, Dr.        3 tokens   nucleus Dr.
+G01  Chen, used to say,    4 tokens
+```
+
+The new threshold (left ≥3, right ≥3, total ≥6) skips the comma after `mentor,` (left 2) and splits at the period in `Dr.` (left 3, right 4). The title is separated from the name; `Dr.` becomes the nucleus of the first group and gets a breath. The new unit test passes (`≤2` groups, all `≥3`) but the boundary is wrong. **Fix:** treat titles/abbreviations (`Dr.`, `Mr.`, `Ms.`, `Prof.`, `St.`, etc.) as not sentence-final; prefer the comma that follows a clause or the name, not the abbreviation period; add a content-level assertion (no `Dr. | Chen`). This is still a P1 release blocker for the product's own introduction sample.
+
+### 5. Anchor cap still allows three visual peaks (P1, release-blocking if anchor is shipped)
+
+Actual API, `questions · natural`:
+
+```text
+Do you really think this is enough?
+  really* (stress 2) + ^think* (anchor) + **enough?** (nucleus) = 3 marks
+```
+
+Synthetic 7-token group:
+
+```text
+we were already thinking about next deadline.
+  already (stress 2) + next (anchor, stress 2) + deadline. (nucleus, stress 2)
+```
+
+The new anchor loop (`normalize.ts:598–612`) sets the anchor to stress 2 and keeps any earlier `stress=2` as another secondary; it only demotes a second extra **after** the anchor. The lead's “capped at one secondary” is not true for the common order “extra stress before the anchor”. **Fix:** if `group.anchor` exists, demote **all** non-anchor, non-nucleus `stress=2`; or introduce a separate `contrast` field and allow at most one secondary total. Add a test that counts `stress==2` + anchor ≤ 2 per group.
+
+### 6. Residual gemination false positives (P1)
+
+The current rule rejects vowel-final words and `th/sh/ch/ph/wh` onsets, which fixes the three original pairs. It still compares **letters**, so voicing mismatches pass:
+
+```text
+isPlausibleLink("gemination","has","said") === true    (/z/ + /s/)
+isPlausibleLink("gemination","was","sure") === true    (/z/ + /ʃ/)
+isPlausibleLink("gemination","his","sister") === true  (/z/ + /s/)
+```
+
+These are not gemination; the UI would draw a “merged” arc. **Fix:** use a pronunciation lexicon for final/initial phonemes, or at minimum exclude function words ending in `s` when the next word begins with a voiceless consonant; test these three.
+
+### 7. P1-7 and P1-9 remain open
+
+- **P1-7 contrast/tone:** the current `That was forty minutes ago.` is 5 tokens, so the anchor is dropped by the `length > 5` rule; `forty` is only a peak, `minutes` is the nucleus, and the tone is fall–rise with a breath. The contrast pair five/forty is not represented. This is the same finding as the first round; it is not fixed by the anchor cap.
+- **P1-9 preset/accent:** current metrics remain near-identical (Natural 35% weak, Clear 33%; 11.7 vs 11.1 links/100w; 5 joins each; mean 4.62; min 1). Clear still contains the whitelisted joins; no `rlink` in 18 calls; no `flap`/`yod` representation. If the UI continues to promise “Natural flow” vs “Clear & global” and a US/UK accent, this remains a release-blocking mismatch; if the copy is softened, it is a P1 follow-up.
+
+## What is closed, and what I would release-block on
+
+**Closed as originally reported:** P0-1’s three strandings; P0-3’s `He told | me`, `says | no?`, `a new | tune`; P1-4’s three pairs; P1-6’s default adjective nuclei; P1-8’s `say`; the old comma-metadata bug. These are real improvements — the normalizer is materially better than the 04:11 snapshot.
+
+**Not closed / new:** the cross-sentence `pullNextHead` move (both commit and working tree), the late `moveEdges` after splitting (both), the cross-sentence `mergeBadBoundaries` (both), the commit's `was already | thinking` split, the working tree's 1-token `weeks,` tail, `six | weeks` split, and `noSplit` 10-token group (uncommitted `MAX_GROUP_TOKENS=8`/`noSplit`), the `Dr. | Chen` split (both), the three-peak anchor (both), residual gemination (both), P1-7, and P1-9.
+
+**Release-blocking now (my order):**
+
+1. `pullNextHead` across sentence punctuation and `late moveEdges` — new P0; they create subject|verb splits and merge sentences.
+2. `splitOversized`/cap: the **commit** still splits `was already | thinking`; the **working tree** additionally produces the 1-token `weeks,` / `six | weeks` split and a 10-token `noSplit` group. The latter two are P0 only if this dirty tree ships; the former is a P1 in either.
+3. `My mentor, Dr. | Chen` — P1, but it breaks the product's own introduction sample.
+4. Anchor three-mark cap — P1, but it breaks the “one nucleus + one secondary” promise; fix before showing the anchor as a feature.
+5. P1-7 contrast — P1, and release-blocking for any “contrast/meaning” claim; the five/forty case is the clearest test.
+6. P1-9 preset/accent — P1; release-blocking only if the UI keeps promising a difference the data does not deliver.
+
+P0-2 is no longer a P0 on the evidence I could reproduce: the working-tree 375 px long-clause groups fit one line at 16.8 px, and the rule + hanging indent + onboarding are real. It is still a P1 because a >52-character group can wrap, the landing copy still says “One thought group per line,” and the continuation is a line break a reader can still interpret as a pause. Fix the landing copy and add a 375 px test with a 9-word/60-character group; then it is closed as P1.
+
+## Eval update
+
+The current `annotation-eval.md` (04:26) was generated from the **dirty working tree**, not commit `3027069` (its max 8 reflects the uncommitted `MAX_GROUP_TOKENS=8`; the commit can produce 9). It is 6 rows, 55/110/102 words, 9–21 groups, avg 5.2–6.1, **max 8**, anchors 4–7, anchor problems 0, function endings 0, function nuclei 0, invalid links 0, fusions “I'm a” in launch natural and clear, 0 fallbacks in the table (the lead reports 1 in another run). It still cannot see any of the new regressions:
+
+- no **minGroup** / 1-token / 2-token rate — the working tree's `weeks,` is invisible; the commit's 8/5 tail is also not measured as a short-group problem;
+- no **cross-sentence pull** check — `What are you waiting for? That` is invisible;
+- no **name/title** check — `My mentor, Dr.` is invisible;
+- no **secondary-stress count** — the three-peak `Do you really…` is invisible;
+- `Function endings` still excludes punctuation-final groups and 1-token groups;
+- `Invalid links` still uses the engine's own `isPlausibleLink`, so `has said` passes;
+- `Anchor problems` still only checks content word + before nucleus; it cannot see the triple;
+- no contrast-pair metric, no confidence column, no listener outcome.
+
+Add: `minGroup`, `groups<3`, `groupsWithThreePeaks`, `crossSentenceMoves`, `nameTitleSplits`, `contrastPairRecall`, `fallbackMaxGroup`, `wrapRate375`, `confidenceECE`. Run the exact scripts above, not only the three monologue samples. The 6/6 content exact remains a coverage/round-trip result, not evidence of prosodic correctness.
+
+## Next fixes, in order
+
+1. Guard `pullNextHead` and the late `moveEdges` with sentence punctuation; rerun merge/split after any move; add the four regression strings.
+2. Make `splitOversized` leave ≥3 tokens or rebalance; add post-split short-group repair; test `for six weeks,` and `a pronunciation problem.`.
+3. Fix `splitAtPunctuation` for titles/abbreviations; test `Dr. Chen` and `My mentor, Dr. Chen, used to say`.
+4. If anchor stays: demote all non-anchor `stress=2`; add a count test; separate `contrast` from `anchor`.
+5. Fix residual gemination with a pronunciation lexicon; keep `good day` true.
+6. P1-7: contrast-pair detection (numbers/names/negations) and force one member to be nucleus; add the five/forty test.
+7. P1-9: enforce preset weak/link/join policy; disable joins in Clear; add `rlink`/`flap`/`yod` or soften the accent claim.
+8. Update the landing copy (“one thought group per rule/line”), add the 375 px long-group test, and keep the onboarding explanation.
+
+**Verdict:** the commit is materially improved, but **not release-ready**. The original P0-1/P0-3 mechanisms are fixed; the commit still has the cross-sentence `pullNextHead`, late `moveEdges`, cross-sentence merge, `Dr. | Chen` split, three-peak anchor, residual gemination, P1-7, and P1-9. The **dirty working tree** additionally has the 1-token `weeks,` and 10-token `noSplit` cap regressions, so it is worse than the commit for long clauses. P0-2 is appropriately downgraded to P1 with a copy fix. Do not tag either state as release-ready.

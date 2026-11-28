@@ -14,7 +14,7 @@ export const SAMPLES: Sample[] = [
     labelZh: "产品发布",
     hint: "A founder introduces a tool",
     hintZh: "创始人介绍一款工具",
-    script: `Hi, I'm Maya, and I'm a senior finance major at NYU. Most of us can write the words. The hard part is making them sound like speech.
+    script: `Hi, I'm Maya, and I'm a senior finance major at NYU. Most of us can write the words. The hard part is the music.
 
 We're not here to erase your accent; we're here to show you one way to shape the line. A script can carry the words and the music at the same time.`,
   },
@@ -26,7 +26,7 @@ We're not here to erase your accent; we're here to show you one way to shape the
     hintZh: "把研究结论讲得简单",
     script: `I want to start with a question. Why do some non-native speakers sound completely convincing in a meeting, while others, with better grammar, get interrupted?
 
-Our lab spent three years listening. We recorded four hundred presentations, and we asked listeners one question: how much effort did that take? Prosody was part of the answer — not the whole answer.
+A team I worked with spent three years listening. They recorded four hundred presentations, and we asked listeners one question: how much effort did that take? Prosody was part of the answer — not the whole answer.
 
 It had to do with rhythm, with where the speaker paused, with which word they chose to land. In other words, the music was one thing that did the convincing.
 

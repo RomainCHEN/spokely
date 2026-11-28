@@ -191,7 +191,8 @@ export function StudioClient() {
   }, []);
 
   const handleScore = useCallback(async (variation = false) => {
-    const count = tokenizeScript(script).words;
+    const scriptToScore = script;
+    const count = tokenizeScript(scriptToScore).words;
     if (count < 4) {
       setError(c.tooShort);
       setPhase("error");
@@ -213,7 +214,7 @@ export function StudioClient() {
     setPartial(new Map());
     setMeta({ total: 0, words: count });
     setScore(null);
-    setScoredScript(script);
+    setScoredScript(scriptToScore);
     setView("score");
     setPlayingGroup(null);
     audioRef.current?.pause();
@@ -272,6 +273,16 @@ export function StudioClient() {
           }
           sawDone = true;
           const built = buildScore(collected, preset, accent);
+          const expectedTokens = tokenizeScript(scriptToScore).chunks.flatMap((chunk) => chunk.tokens);
+          const actualTokens = built.paragraphs.flatMap((paragraph) =>
+            paragraph.groups.flatMap((group) => group.tokens.map((token) => token.text)),
+          );
+          if (
+            actualTokens.length !== expectedTokens.length ||
+            actualTokens.some((text, index) => text !== expectedTokens[index])
+          ) {
+            throw new Error("The score did not reconstruct the script exactly. Please score again.");
+          }
           setScore(built);
           setFallbacks(event.fallbacks);
           setPhase("ready");
@@ -507,6 +518,7 @@ export function StudioClient() {
                   </button>
                 ))}
               </div>
+              <p className="mt-2 text-[9px] leading-relaxed text-muted">{c.sampleNote}</p>
             </section>
 
             <section className="rounded-2xl border border-rule bg-paper-raise p-4 shadow-paper">
@@ -642,7 +654,7 @@ export function StudioClient() {
                   {shownScore ? c.scoreTitle : c.emptyTitle}
                 </h2>
               </div>
-              <div className="flex items-center gap-2">
+              <div className="no-print flex items-center gap-2">
                 <button
                   type="button"
                   onClick={() => setRehearsal(true)}

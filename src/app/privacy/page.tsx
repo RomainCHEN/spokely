@@ -29,8 +29,16 @@ const COPY = {
         body: "DeepSeek and Xiaomi MiMo process the text or audio under their own terms and privacy policies. If you are not comfortable with that, do not paste confidential material. The app is open source, so you can run it with your own keys.",
       },
       {
+        title: "Who is responsible",
+        body: "The controller for the hosted beta is Romain Chen, the maintainer of the Spokely open-source project. For a private privacy request, use GitHub’s private security advisory and mark it “privacy”; do not include script text. You can also self-host and remove this deployment from the path.",
+      },
+      {
         title: "Age and international processing",
         body: "The hosted studio is intended for users aged 16 and over. DeepSeek and Xiaomi MiMo may process data outside your country under their own policies. If you need a data processing agreement or a local-only deployment, self-host the open-source app.",
+      },
+      {
+        title: "Your rights",
+        body: "Depending on where you live, you may have rights to access, correct, delete, or object to processing. We keep no server-side script database; the browser copy is under your control. Provider copies are governed by the providers’ terms; we will forward a request where we can, but cannot guarantee provider deletion. Use the private advisory and mark it “privacy”.",
       },
       {
         title: "Your controls",
@@ -47,7 +55,7 @@ const COPY = {
     updated: "最后更新 · 2026 年 11 月 29 日",
     sections: [
       {
-        title: "没有账号，没有数据库",
+        title: "没有账号，也没有服务器端稿件数据库",
         body: "Spokely 没有登录，也没有服务器端的稿件数据库。你的上一次会话（稿件、谱面、图层设置）保存在浏览器的 localStorage 里，方便回来继续。“清空这次会话”会删除它。",
       },
       {
@@ -63,8 +71,16 @@ const COPY = {
         body: "DeepSeek 与小米 MiMo 按各自的条款和隐私政策处理文本或音频。如果你不方便，请不要粘贴机密材料。应用是开源的，你可以用自己的 key 自建。",
       },
       {
+        title: "谁负责",
+        body: "托管 beta 的控制者是 Spokely 开源项目的维护者 Romain Chen。私密隐私请求请走 GitHub 私有安全公告，并标注“privacy”；不要附稿件原文。你也可以自建部署，把这台服务器从路径中移除。",
+      },
+      {
         title: "年龄与跨境处理",
         body: "托管版工作台面向 16 岁及以上用户。DeepSeek 与小米 MiMo 可能按各自政策在你所在国家/地区之外处理数据。如果你需要数据处理协议或纯本地部署，可以自建这个开源应用。",
+      },
+      {
+        title: "你的权利",
+        body: "取决于你所在地区，你可能有权访问、更正、删除或反对处理。我们不在服务器端存稿件数据库；浏览器里的副本由你控制。服务商副本受其条款约束；我们会在力所能及时转发请求，但不能保证服务商删除。请走私有安全公告并标注“privacy”。",
       },
       {
         title: "你的控制",

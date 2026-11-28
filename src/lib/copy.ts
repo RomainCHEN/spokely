@@ -103,7 +103,7 @@ const en = {
       {
         n: "03",
         title: "Read the score",
-        body: "One thought group per line. Focus words in ink. Weak forms recede. Joined words become one unit. The tone lives under the word where the pitch moves.",
+        body: "One thought group per breath. Focus words in ink. Weak forms recede. Joined words become one unit. The tone lives under the word where the pitch moves. On a narrow screen a long group may continue; the left rule shows it is still one group.",
       },
       {
         n: "04",
@@ -208,8 +208,8 @@ const en = {
         body: "Every mark corresponds to a real prosodic decision: a boundary, a nucleus, a reduction, a link, a tone.",
       },
       {
-        title: "Leave the accent alone.",
-        body: "We do not score your accent, grade your worth, or promise a native identity. We mark one accent model's prosody as a style choice, not a neutral standard.",
+        title: "Do not grade the accent.",
+        body: "We do not score your accent, grade your worth, or promise a native identity. Some cues are reference-variety-specific; the reference voice is one reading, not a neutral standard.",
       },
     ],
   },
@@ -223,7 +223,7 @@ const en = {
     features: [
       "Up to 1,000 words per score",
       "Four presets with visible evidence labels — two evidence-informed, two experimental",
-      "US / UK annotation models",
+      "US / UK prompt variants",
       "Line-by-line reference audio",
       "Teleprompter + print/PDF + JSON export",
     ],
@@ -239,11 +239,11 @@ const en = {
       },
       {
         q: "Is this accent reduction?",
-        a: "No. We do not score your accent or ask you to erase it. We make the prosody of your script explicit so your meaning is easier to follow. If you want segmental pronunciation coaching, that is a different job — and a human coach may be the right tool.",
+        a: "No. We do not score your accent or ask you to erase it. We make the grouping and prominence of your script explicit. Whether that helps is an open question, not a guarantee. If you want segmental pronunciation coaching, that is a different job — and a human coach may be the right tool.",
       },
       {
         q: "American or British English?",
-        a: "Both annotation models are available in beta. The reference voice currently uses a General American voice, so the audio may not match a UK model exactly. ELF and Outer Circle accent models are future work; the beta is not a neutral accent standard.",
+        a: "Both US/UK prompt variants are available in beta. They are prompt variants, not two different phonetic models. The reference voice is a synthetic General American voice, so the audio may not match a UK prompt exactly. ELF and Outer Circle variants are not available yet; the beta is not a neutral accent standard.",
       },
       {
         q: "Do you store my script?",
@@ -273,7 +273,7 @@ const en = {
     accent: "mean it.",
     cta: "Open the studio",
     secondary: "Read the research first",
-    bottom: ["Keep every word", "Add the music", "Leave the accent alone"],
+    bottom: ["Keep every word", "Add the music", "No accent score"],
   },
   studio: {
     eyebrow: "The studio",
@@ -286,9 +286,11 @@ const en = {
       "Your script is sent to DeepSeek when you score it; don't paste confidential material.",
     privacyLink: "Privacy",
     voiceNote:
-      "Reference audio is a synthetic General American voice, not a target accent.",
+      "Reference audio is a synthetic General American voice, the same for every preset — one reading, not a target accent.",
+    sampleNote:
+      "Fictional examples — not customer stories or research findings.",
     evidenceLegend:
-      "Evidence: B = adjacent controlled evidence · C = style layer · D = design hypothesis.",
+      "B = adjacent controlled evidence · C = theoretical/linguistic basis (a style layer, not directly tested) · D = design hypothesis, not yet tested.",
     scriptLabel: "01 / Your script",
     placeholder:
       "Paste your English script here.\n\nA pitch. A vlog intro. A conference talk. Anything you have to say out loud.",
@@ -297,7 +299,7 @@ const en = {
     tryLabel: "Try",
     roomLabel: "02 / The room",
     finePrint: "Fine print",
-    accentModel: "Accent model",
+    accentModel: "Annotation variant",
     accentHint: "Shapes weak forms and linking",
     deepRead: "Deep read",
     deepHint: "Slower, more deliberate phrasing",
@@ -326,7 +328,7 @@ const en = {
     chunkLayer: "Chunks",
     onboardingTitle: "How to read this page",
     onboardingBody:
-      "Read one line per breath. A bold word with a contour underneath is the nucleus; the pitch moves there. A hollow dot marks the anchor, the earlier second peak. Small gray words are weak: faster and lighter. Joined words are read as one prosodic unit. Arcs are links; extra space between lines is a longer pause. On a narrow screen a long group may continue on a second line; the vertical rule and the indent show it is still one group. A small ? means more than one reading. Hover any mark for detail.",
+      "Read one line per breath. A bold word with a contour underneath is the nucleus; the pitch moves there. A hollow dot marks the anchor, the earlier second peak. Small gray words are weak: faster and lighter. Joined words are read as one prosodic unit. Arcs are links; extra space between lines is a longer pause. On a narrow screen a long group may continue on a second line; the vertical rule and the indent show it is still one group. A small ? means more than one reading. Hover or focus any mark for detail.",
     gotIt: "Got it",
     stale: "The script or settings changed after this score was made.",
     skeleton: "Reading the script, finding the thought groups…",
@@ -351,7 +353,7 @@ const en = {
     uk: "UK",
     loadError: "The studio could not score this script",
     layerTips: {
-      focus: "Nuclear, anchor, and contrastive prominence",
+      focus: "Nuclear and anchor prominence",
       weak: "Reduced function words",
       chunks: "Attach weak words to the word before them (I'm a → I'm‿a)",
       links: "Connected-speech joins",
@@ -368,7 +370,7 @@ const en = {
     linking: "Linking",
     tone: "Tone",
     pause: "Pause",
-    hover: "Hover a mark for detail",
+    hover: "Hover or focus a mark for detail",
   },
   teleprompter: {
     rehearsal: "Rehearsal",
@@ -626,8 +628,8 @@ COPY.zh = {
         body: "每一个标记都对应一个真实的韵律决定：边界、调核、弱读、连读、调型。",
       },
       {
-        title: "不碰你的口音。",
-        body: "我们不给你口音打分，不评价你的价值，也不承诺一个母语者身份。我们按某一种口音模型标韵律，这是风格选择，不是中立标准。",
+        title: "不给口音打分。",
+        body: "我们不给你口音打分，不评价你的价值，也不承诺一个母语者身份。部分提示与参照变体有关；示范音是一种读法，不是中立标准。",
       },
     ],
   },
@@ -640,7 +642,7 @@ COPY.zh = {
     features: [
       "每次最多 1,000 词",
       "四个预设，每个都标出证据等级——两个有相邻证据，两个是实验性设计",
-      "US / UK 两套标注模型",
+      "US / UK 两套提示变体",
       "逐行示范音频",
       "提词器 + 打印/PDF + JSON 导出",
     ],
@@ -656,11 +658,11 @@ COPY.zh = {
       },
       {
         q: "这是口音矫正吗？",
-        a: "不是。我们不给你的口音打分，也不要求你抹掉它。我们把稿子的韵律写清楚，让意思更容易被跟上。如果你要的是音段纠音，那是另一件事，可能需要真人教练。",
+        a: "不是。我们不给你的口音打分，也不要求你抹掉它。我们把意群和焦点写清楚。它是否有帮助仍是开放问题，不是保证。如果你要的是音段纠音，那是另一件事，可能需要真人教练。",
       },
       {
         q: "美音还是英音？",
-        a: "公测同时提供两套标注模型。示范音目前是通用美音，所以英音模型的音频可能不完全对应。ELF 与 Outer Circle 口音模型是后续工作；这个 beta 不是中立的口音标准。",
+        a: "公测同时提供 US/UK 两套提示变体，不是两个不同的语音模型。示范音是合成的通用美音，所以英音提示的音频可能不完全对应。ELF 与 Outer Circle 变体尚未提供；这个 beta 不是中立的口音标准。",
       },
       {
         q: "你们会存我的稿子吗？",
@@ -690,7 +692,7 @@ COPY.zh = {
     accent: "像你真的想说。",
     cta: "进入工作台",
     secondary: "先读研究",
-    bottom: ["保留每一个字", "补上音乐", "不碰你的口音"],
+    bottom: ["保留每一个字", "补上音乐", "不给口音打分"],
   },
   studio: {
     eyebrow: "工作台",
@@ -699,8 +701,9 @@ COPY.zh = {
     boundary: "排练助手，不是评分工具。我们不给口音打分，也不抹掉它；字和口音都还是你的。",
     privacyNotice: "打谱时稿子会发给 DeepSeek；请不要粘贴机密材料。",
     privacyLink: "隐私",
-    voiceNote: "示范音是合成的通用美音，不是要模仿的标准口音。",
-    evidenceLegend: "证据等级：B = 相邻的对照证据 · C = 风格层 · D = 设计假设。",
+    voiceNote: "示范音是合成的通用美音，每个预设都一样——一种读法，不是要模仿的标准口音。",
+    sampleNote: "虚构示例——不是客户案例，也不是研究结论。",
+    evidenceLegend: "B = 相邻的对照证据 · C = 语言学/理论基础（风格层，未直接检验）· D = 设计假设，尚未检验。",
     scriptLabel: "01 / 你的稿子",
     placeholder: "把你的英文口播稿粘在这里。\n\n一段 pitch、一条 vlog 开头、一场演讲。任何你要开口说出来的东西。",
     tooLong: "公测每次最多 1,000 词。删一点，或分段。",
@@ -708,7 +711,7 @@ COPY.zh = {
     tryLabel: "试试",
     roomLabel: "02 / 房间",
     finePrint: "细节设置",
-    accentModel: "口音模型",
+    accentModel: "标注变体",
     accentHint: "决定弱读与连读规则",
     deepRead: "深度阅读",
     deepHint: "更慢、更斟酌的断句",
@@ -737,7 +740,7 @@ COPY.zh = {
     chunkLayer: "贴合",
     onboardingTitle: "怎么读这一页",
     onboardingBody:
-      "一口气读一行。加粗、下面带一条轮廓的词是调核，音高落在那里。空心点标出次峰（anchor），是更早的第二个突显。变灰的小词是弱读：更快、更轻。贴合的词读成一个韵律单位。弧线是连读；行与行之间多出的空白，就是更长的停顿。窄屏上长意群可能续到第二行；左侧竖线和缩进表示它仍是同一组。小小的 ? 表示不止一种读法。悬停任意标记看细节。",
+      "一口气读一行。加粗、下面带一条轮廓的词是调核，音高落在那里。空心点标出次峰（anchor），是更早的第二个突显。变灰的小词是弱读：更快、更轻。贴合的词读成一个韵律单位。弧线是连读；行与行之间多出的空白，就是更长的停顿。窄屏上长意群可能续到第二行；左侧竖线和缩进表示它仍是同一组。小小的 ? 表示不止一种读法。悬停或聚焦任意标记看细节。",
     gotIt: "知道了",
     stale: "稿子或设置在出谱之后改过了。",
     skeleton: "正在读稿，寻找意群…",
@@ -762,7 +765,7 @@ COPY.zh = {
     uk: "英",
     loadError: "工作台没法给这段稿子打谱",
     layerTips: {
-      focus: "调核、次峰与对比重音",
+      focus: "调核与次峰",
       weak: "弱读功能词",
       chunks: "把弱读词贴到前一个词上（I'm a → I'm‿a）",
       links: "连读连接",

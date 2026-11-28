@@ -198,6 +198,7 @@ export function Presets() {
             );
           })}
         </div>
+        <p className="mt-5 max-w-3xl text-[10px] leading-relaxed text-muted">{t.studio.evidenceLegend}</p>
       </div>
     </section>
   );

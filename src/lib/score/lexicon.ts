@@ -95,11 +95,22 @@ export function isBoundaryWord(text: string): boolean {
 }
 
 export const MOVEABLE_DETERMINERS = new Set([
-  "a", "an", "the", "this", "these", "those", "my", "your", "his", "her", "its",
-  "our", "their", "another", "each", "every", "some", "any",
+  "a", "an", "the", "this", "that", "these", "those", "which", "who", "whom", "whose",
+  "my", "your", "his", "her", "its", "our", "their", "another", "each", "every", "some", "any",
 ]);
 
+export const ABBREVIATIONS = new Set([
+  "dr", "mr", "mrs", "ms", "prof", "st", "jr", "sr", "vs", "etc", "e.g", "i.e",
+]);
+
+export function isAbbreviation(text: string): boolean {
+  const word = bareWord(text);
+  return ABBREVIATIONS.has(word) || /^\p{Lu}$/u.test(word);
+}
+
 export const OBJECT_PRONOUNS = new Set(["me", "you", "him", "her", "us", "them", "it"]);
+
+export const WH_WORDS = new Set(["how", "why", "when", "where", "what", "who", "whom", "whose", "whether", "which"]);
 
 export const ATTRIBUTIVE_ADJECTIVES = new Set([
   "small", "large", "big", "little", "real", "fake", "better", "best", "good",
@@ -162,6 +173,9 @@ export function isPlausibleLink(type: string, left: string, right: string): bool
       if (last !== first) return false;
       if (VOWEL.test(last)) return false;
       if (/^(th|sh|ch|ph|wh)/.test(b)) return false;
+      // A final -s is usually /z/ after a voiced sound; before a voiceless
+      // consonant or /ʃ/ this is not gemination.
+      if (last === "s" && /^(s|t|p|k|f|th|sh|ch)/.test(b)) return false;
       return true;
     case "elision":
       return /[td]$/.test(last) && !rightVowel;

@@ -12,10 +12,10 @@ Spokely turns any English monologue script into a **prosody score** you can read
 
 Most AI writing tools rewrite your English. Spokely does the opposite: it keeps your words, punctuation, and voice, and adds the *music* that non-native speakers are rarely taught:
 
-- **Thought groups** — one breath unit per line, 3–8 words, hard cap 9.
-- **Focus** — one nucleus per line (plus at most one contrast), with the tone contour drawn *under the word where the pitch moves*.
+- **Thought groups** — one breath unit per line, 3–8 words, hard cap 8. On a narrow screen a long group may continue with a hanging indent; the left rule marks it as one group.
+- **Focus** — one nucleus per line, plus at most one secondary peak (an anchor where supported), with the tone contour drawn *under the word where the pitch moves*.
 - **Weak forms** — function words shrink and recede, without ever deleting the word.
-- **Chunks** — a curated whitelist of natural clitic joins (`I'm a` → `I'm‿a`) removes the visual word boundary, not a letter. The copy/export path preserves the original spacing.
+- **Chunks** — a curated whitelist of natural clitic joins (`I'm a` → `I'm‿a`) removes the visual word boundary, not a letter. The copy/export path preserves the original spacing; "Copy original script" is verbatim.
 - **Links** — consonant-to-vowel, r-links, coalescence, gemination, elision; only plausible joins are kept.
 - **Tone** — fall, rise, fall–rise, rise–fall, level; one contour per thought group.
 - **Rehearsal** — full-screen teleprompter, line-by-line reference audio, print/PDF, JSON export.
@@ -48,7 +48,7 @@ The full reasoning, including the counter-evidence, is in [research/](research/)
 
 ## The score, in one paragraph
 
-Each line is one **thought group**. The **bold word with a curved underline** is the nucleus: the pitch moves there. Smaller, lighter words are **weak forms** — say them faster, not louder. Words with no gap between them are **fused** into one prosodic word. A thin arc means a **link**. Extra space between lines is a **pause**; we deliberately do not print pause dots, because they can look like punctuation and change how the text reads. A tiny `?` marks a group where the model sees more than one plausible reading; **Try another reading** regenerates the plan.
+Each line is one **thought group**. The **bold word with a curved underline** is the nucleus: the pitch moves there. Smaller, lighter words are **weak forms** — say them faster, not louder. Words joined by a small arc are displayed as **one prosodic word**. A thin arc means a **link**. Extra space between lines is a **pause**; we deliberately do not print pause dots, because they can look like punctuation and change how the text reads. A tiny `?` marks a group where the model sees more than one plausible reading; **Try another reading** regenerates the plan.
 
 No letters are added, removed, or reordered. The score validates that every token in the output comes from the input.
 
@@ -56,15 +56,15 @@ No letters are added, removed, or reordered. The score validates that every toke
 
 ## Features
 
-- **Four research-grounded presets:** Natural flow, Clear & global, Executive presence, Storyteller.
+- **Four presets with visible evidence labels:** Natural flow (C), Clear & global (B), Executive presence (D), Storyteller (D). Two have adjacent evidence; two are design experiments.
 - **US / UK annotation models** (reference audio is currently General American).
 - **Streaming annotation** — paragraphs appear as they finish; 3 concurrent model calls.
 - **Layered cues** — focus, weak, chunks, links, tone, pauses; presets choose sensible defaults.
 - **Confidence + alternative reading** — low-confidence groups are marked; the plan can be regenerated.
 - **Rehearsal teleprompter** — adjustable speed, font size, mirror, camera guides, cue toggle, keyboard shortcuts.
 - **Line audio** — on-demand reference voice with an in-memory cache.
-- **Print / PDF sheet**, **copy as text**, **structured JSON** export.
-- **Privacy-first** — no account, no server database; the last session lives in your browser.
+- **Print / PDF sheet**, **copy original script**, **copy marked score**, **structured JSON** export.
+- **Privacy-first** — no account, no server-side script database; the last session lives in your browser.
 - **Bilingual UI** — English and 中文.
 
 ---

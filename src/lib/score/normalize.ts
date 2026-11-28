@@ -1,11 +1,11 @@
-import { ATTRIBUTIVE_ADJECTIVES, bareWord, findNucleus, isBoundaryWord, isContentWord, isPunctuationToken, isPlausibleLink, MOVEABLE_DETERMINERS, OBJECT_PRONOUNS, isWeakable } from "./lexicon";
+import { ATTRIBUTIVE_ADJECTIVES, bareWord, findNucleus, isAbbreviation, isBoundaryWord, isContentWord, isPunctuationToken, isPlausibleLink, MOVEABLE_DETERMINERS, OBJECT_PRONOUNS, WH_WORDS, isWeakable } from "./lexicon";
 import type { RawGroup } from "./schema";
 import { LINK_TYPE_SET } from "./schema";
 import type { Stress, ScoreGroup, ScoreToken, Tone, Pause } from "./types";
 import { PAUSES, TONES } from "./types";
 import type { LinkType } from "./types";
 
-const MAX_GROUP_TOKENS = 9;
+const MAX_GROUP_TOKENS = 8;
 const MIN_NEXT_FOR_MOVE = 10;
 const MAX_SAY = 18;
 const MAX_LINK_HINT = 16;
@@ -22,6 +22,7 @@ interface Range {
   raw?: RawGroup;
   tone?: Tone;
   pause?: Pause;
+  noSplit?: boolean;
 }
 
 function clamp(n: number, min: number, max: number): number {
@@ -98,9 +99,10 @@ function splitAtPunctuation(ranges: Range[], tokens: ScoreToken[]): { ranges: Ra
     for (let i = start + 1; i < range.end; i += 1) {
       const text = tokens[i].text;
       if (!/[.,;:—!?…]["'”’)\]]*$/.test(text)) continue;
+      if (/[.!?…]/.test(text) && isAbbreviation(text)) continue;
       const left = i - start + 1;
       const right = range.end - i;
-      if (left < 3 || right < 3) continue;
+      if (left < 3 || right < 2) continue;
       if (range.end - range.start + 1 < 6) continue;
       const tone: Tone = /[,;]/.test(text) ? "fall-rise" : /:/.test(text) ? "level" : "fall";
       const pause: Pause = /[.!?…]/.test(text) ? "breath" : "micro";
@@ -114,10 +116,10 @@ function splitAtPunctuation(ranges: Range[], tokens: ScoreToken[]): { ranges: Ra
 }
 
 function chooseSplit(start: number, end: number, tokens: ScoreToken[]): number {
-  const upper = Math.min(start + MAX_GROUP_TOKENS - 1, end - 1);
-  let best = Math.min(start + 7, end - 1);
+  const upper = Math.min(start + MAX_GROUP_TOKENS - 1, end - 3);
+  let best = Math.min(start + 6, end - 3);
   let bestScore = -Infinity;
-  for (let i = start + 3; i <= upper; i += 1) {
+  for (let i = start + 2; i <= upper; i += 1) {
     const length = i - start + 1;
     let score = 4 - Math.abs(length - 7) * 1.6;
     const current = tokens[i].text;
@@ -127,7 +129,10 @@ function chooseSplit(start: number, end: number, tokens: ScoreToken[]): number {
     if (isBoundaryWord(current)) score -= 9;
     if (ATTRIBUTIVE_ADJECTIVES.has(bareWord(current))) score -= 9;
     if (AUXILIARIES.has(bareWord(current)) || CONJUNCTIONS.has(bareWord(current))) score -= 9;
+    if (NUMBER_WORDS.has(bareWord(current))) score -= 9;
+    if (WH_WORDS.has(bareWord(current))) score -= 9;
     if (next && isBoundaryWord(next)) score -= 2;
+    if (RELATIVE.has(bareWord(next))) score += 8;
     if (isContentWord(current) && next && isContentWord(next)) score += 1;
     if (score > bestScore) {
       bestScore = score;
@@ -166,10 +171,12 @@ function pullNextHead(ranges: Range[], tokens: ScoreToken[]): number {
     const next = ranges[i + 1];
     const currentLength = current.end - current.start + 1;
     if (currentLength >= MAX_GROUP_TOKENS || next.end - next.start + 1 <= 2) continue;
+    if (STRONG_END.test(tokens[current.end].text)) continue;
+    if (STRONG_END.test(tokens[next.start].text)) continue;
     const tail = bareWord(tokens[current.end].text);
     if (!AUXILIARIES.has(tail) && !PREPOSITIONS.has(tail) && !CONJUNCTIONS.has(tail)) continue;
     const head = bareWord(tokens[next.start].text);
-    if (!DETERMINERS.has(head) && !OBJECT_PRONOUNS.has(head) && !RELATIVE.has(head)) continue;
+    if (!DETERMINERS.has(head)) continue;
     current.end += 1;
     next.start += 1;
     pulls += 1;
@@ -177,12 +184,41 @@ function pullNextHead(ranges: Range[], tokens: ScoreToken[]): number {
   return pulls;
 }
 
+/** If a short fragment leads into a longer phrase (e.g. "The hard" | "part..."), merge it forward. */
+function mergeShortWithNext(ranges: Range[], tokens: ScoreToken[]): Range[] {
+  const out: Range[] = [];
+  for (let i = 0; i < ranges.length; i += 1) {
+    const range = ranges[i];
+    const next = ranges[i + 1];
+    const length = range.end - range.start + 1;
+    if (
+      next &&
+      length <= 2 &&
+      !STRONG_END_ALL.test(tokens[range.end].text) &&
+      !SOFT_END_ALL.test(tokens[range.end].text) &&
+      range.end - range.start + 1 + (next.end - next.start + 1) <= 9
+    ) {
+      out.push({ ...range, end: next.end, raw: next.raw, noSplit: range.noSplit || next.noSplit });
+      i += 1;
+      continue;
+    }
+    out.push({ ...range });
+  }
+  return out;
+}
+
 function splitOversized(ranges: Range[], tokens: ScoreToken[], warnings: string[]): Range[] {
   const out: Range[] = [];
   for (const range of ranges) {
+    if (range.noSplit) {
+      out.push({ ...range });
+      continue;
+    }
     let start = range.start;
     while (range.end - start + 1 > MAX_GROUP_TOKENS) {
-      const limit = Math.min(start + MAX_GROUP_TOKENS - 1, range.end - 1);
+      if (RELATIVE.has(bareWord(tokens[start].text))) break;
+      const limit = Math.min(start + MAX_GROUP_TOKENS - 1, range.end - 3);
+      if (limit < start + 2) break;
       let split = -1;
       for (let i = limit; i > start + 3; i -= 1) {
         if (STRONG_END.test(tokens[i].text)) {
@@ -256,6 +292,13 @@ const COMPLEMENT_VERBS = new Set([
   "loses", "pay", "pays", "meet", "meets", "speak", "speaks", "write", "writes",
   "learn", "learns", "teach", "teaches", "listen", "listens",
 ]);
+const NUMBER_WORDS = new Set([
+  "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten",
+  "eleven", "twelve", "thirteen", "fourteen", "fifteen", "sixteen", "seventeen",
+  "eighteen", "nineteen", "twenty", "thirty", "forty", "fifty", "hundred",
+  "thousand", "million", "half", "few", "several", "many", "much", "more", "most",
+  "all", "both", "each", "every", "first", "last", "next",
+]);
 const DEGREE_ADVERBS = new Set([
   "more", "most", "less", "least", "very", "really", "quite", "rather", "too", "so",
   "enough", "as", "much", "far", "even", "still", "just", "only", "also", "almost",
@@ -299,6 +342,7 @@ function mergeBadBoundaries(ranges: Range[], tokens: ScoreToken[]): { ranges: Ra
     if (prev && shouldMerge(prev, range, tokens, 11)) {
       prev.end = range.end;
       prev.raw = range.raw;
+      prev.noSplit = prev.noSplit || range.noSplit;
       merges += 1;
     } else {
       out.push({ ...range });
@@ -315,11 +359,13 @@ function moveEdges(ranges: Range[], tokens: ScoreToken[]): number {
       const current = ranges[i];
       const next = ranges[i + 1];
       const length = current.end - current.start + 1;
-      const nextLength = next.end - next.start + 1;
-      if (length <= 2 || nextLength >= MIN_NEXT_FOR_MOVE) break;
-      if (!MOVEABLE_DETERMINERS.has(bareWord(tokens[current.end].text))) break;
+      if (length <= 2) break;
+      if (STRONG_END_ALL.test(tokens[current.end].text) || SOFT_END_ALL.test(tokens[current.end].text)) break;
+      const tail = bareWord(tokens[current.end].text);
+      if (!MOVEABLE_DETERMINERS.has(tail) && !WH_WORDS.has(tail)) break;
       current.end -= 1;
       next.start -= 1;
+      if (next.end - next.start + 1 > MAX_GROUP_TOKENS) next.noSplit = true;
       moves += 1;
       guard += 1;
     }
@@ -361,6 +407,7 @@ function pickNucleus(
 export function normalizePlan(
   rawGroups: RawGroup[],
   texts: string[],
+  options: { fuse?: boolean } = {},
 ): NormalizeResult {
   const warnings: string[] = [];
   const n = texts.length;
@@ -424,11 +471,11 @@ export function normalizePlan(
   ranges = punctuated.ranges;
   if (punctuated.splits) warnings.push(`split ${punctuated.splits} group(s) at punctuation`);
   ranges = splitOversized(ranges, baseTokens, warnings);
-  const lateMoves = moveEdges(ranges, baseTokens);
-  if (lateMoves) {
-    warnings.push(`shifted ${lateMoves} more function word(s) after splitting`);
-    ranges = splitOversized(ranges, baseTokens, warnings);
-  }
+  const repunctuated = splitAtPunctuation(ranges, baseTokens);
+  ranges = repunctuated.ranges;
+  if (repunctuated.splits) warnings.push(`split ${repunctuated.splits} more group(s) at punctuation`);
+  ranges = repairShortGroups(ranges, baseTokens);
+  ranges = mergeShortWithNext(ranges, baseTokens);
   const pulls = pullNextHead(ranges, baseTokens);
   if (pulls) warnings.push(`pulled ${pulls} head word(s) into the previous group`);
 
@@ -500,6 +547,7 @@ export function normalizePlan(
       "i'ma", "it'sa", "that'sa", "there'sa", "here'sa", "he'sa", "she'sa", "what'sa",
     ]);
     const tryJoin = (local: number): boolean => {
+      if (options.fuse === false) return false;
       if (local <= 0 || local >= length || joined.size >= 2) return false;
       const token = slice[local];
       const previous = slice[local - 1];
@@ -592,17 +640,12 @@ export function normalizePlan(
   // At most one secondary peak: the anchor, if present; otherwise one contrast.
   for (const group of groups) {
     if (group.anchor === undefined) continue;
-    let secondary = 0;
     group.tokens.forEach((token, index) => {
-      if (index === group.nucleus) return;
-      if (index === group.anchor) {
-        token.stress = 2;
-        secondary += 1;
-      } else if (token.stress === 2) {
-        if (secondary >= 1) token.stress = 1;
-        else secondary += 1;
+      if (index !== group.nucleus && index !== group.anchor && token.stress === 2) {
+        token.stress = 1;
       }
     });
+    group.tokens[group.anchor].stress = 2;
   }
 
   // A fall with no pause is usually a continuation, not a full stop.

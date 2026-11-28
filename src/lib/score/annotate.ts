@@ -53,7 +53,7 @@ async function annotateChunk(
       temperature: variation ? 0.72 : 0.3,
     });
     const raw = parseRawPlan(result.content);
-    const normalized = normalizePlan(raw.groups, chunk.tokens);
+    const normalized = normalizePlan(raw.groups, chunk.tokens, { fuse: preset !== "clear" });
     return {
       index: chunk.index,
       paragraph: chunk.paragraph,
@@ -64,14 +64,39 @@ async function annotateChunk(
     };
   } catch (error) {
     if (signal?.aborted) throw error;
-    const message = error instanceof Error ? error.message : "Unknown annotation error";
+    const firstMessage = error instanceof Error ? error.message : "Unknown annotation error";
+    // A malformed JSON body is usually a one-off generation glitch. Retry once
+    // with a short deadline; timeouts and HTTP failures already had their retry.
+    if (/JSON/i.test(firstMessage) && !deep) {
+      try {
+        const retry = await callDeepSeek({
+          system,
+          user: `${user}\n\nReturn only the JSON object. Do not wrap it in prose or markdown.`,
+          signal,
+          temperature: 0.2,
+          timeoutMs: 15000,
+        });
+        const raw = parseRawPlan(retry.content);
+        const normalized = normalizePlan(raw.groups, chunk.tokens, { fuse: preset !== "clear" });
+        return {
+          index: chunk.index,
+          paragraph: chunk.paragraph,
+          text: chunk.text,
+          groups: normalized.groups,
+          source: "ai",
+          warning: normalized.warnings.length ? normalized.warnings.slice(0, 3).join("; ") : undefined,
+        };
+      } catch {
+        // Fall through to the deterministic plan.
+      }
+    }
     return {
       index: chunk.index,
       paragraph: chunk.paragraph,
       text: chunk.text,
       groups: fallbackGroups(chunk.tokens),
       source: "fallback",
-      warning: `Offline rhythm rules used: ${message.slice(0, 160)}`,
+      warning: `Offline rhythm rules used: ${firstMessage.slice(0, 160)}`,
     };
   }
 }

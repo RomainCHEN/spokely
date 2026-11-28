@@ -4,6 +4,7 @@ export interface DeepSeekOptions {
   signal?: AbortSignal;
   deep?: boolean;
   temperature?: number;
+  timeoutMs?: number;
 }
 
 export interface DeepSeekResult {
@@ -60,7 +61,7 @@ export async function callDeepSeek(options: DeepSeekOptions): Promise<DeepSeekRe
           "Content-Type": "application/json",
         },
         body: JSON.stringify(body),
-        signal: timeoutSignal(options.deep ? 45000 : 20000, options.signal),
+        signal: timeoutSignal(options.timeoutMs ?? (options.deep ? 45000 : 20000), options.signal),
       });
       if (!response.ok) {
         const detail = await response.text().catch(() => "");

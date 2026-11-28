@@ -84,7 +84,7 @@ export function fallbackGroups(texts: string[]): ScoreGroup[] {
   let cursor = 0;
   for (const end of rawEnds) {
     let start = cursor;
-    while (end - start + 1 > 9) {
+    while (end - start + 1 > 8) {
       let split = start + 7;
       while (split > start + 2 && isFunctionWord(texts[split])) split -= 1;
       ends.push(split);

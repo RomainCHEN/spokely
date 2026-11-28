@@ -669,6 +669,10 @@ body::after {
     height: 1.2em;
   }
 
+  .score-line--dense {
+    font-size: 0.82em;
+  }
+
   .score-line--long {
     font-size: 0.9em;
   }
@@ -752,4 +756,10 @@ html[lang="zh-CN"] {
 html[lang="zh-CN"] .hero-title {
   font-size: clamp(3.1rem, 7.1vw, 6.5rem);
   letter-spacing: -0.035em;
+}
+
+.score-token:focus-visible {
+  outline: 2px solid var(--score-accent);
+  outline-offset: 2px;
+  border-radius: 0.15em;
 }

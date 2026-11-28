@@ -129,6 +129,28 @@ export default function ResearchPage() {
                 </article>
               ))}
             </div>
+            <p className="mt-8 font-mono text-[9px] uppercase tracking-[0.14em] text-paper/40">
+              {lang === "zh" ? "两条进一步的限制" : "Two further limits"}
+            </p>
+            <div className="mt-3 grid gap-3 text-[11px] leading-relaxed text-paper/50 sm:grid-cols-2">
+              <p>
+                {lang === "zh" ? "示范音是合成的通用美音，不是中立标准。" : "The reference audio is a synthetic General American voice, not a neutral standard."}{" "}
+                <a className="underline decoration-paper/25 underline-offset-2 hover:text-paper" href="https://doi.org/10.1145/3715275.3732018" target="_blank" rel="noreferrer">
+                  Michel et al., 2025
+                </a>
+                {lang === "zh"
+                  ? " 发现合成语音会复制口音等级；我们选择披露模型，而不是把它叫作中立。"
+                  : " show synthetic voices can reproduce accent hierarchies; we disclose the model instead of calling it neutral."}
+              </p>
+              <p>
+                <a className="underline decoration-paper/25 underline-offset-2 hover:text-paper" href="https://doi.org/10.64899/2151-0407.1912" target="_blank" rel="noreferrer">
+                  Greene &amp; Hopkins, 2026
+                </a>
+                {lang === "zh"
+                  ? " 记录了口音矫正项目的伤害。Spokely 不测量、不评分、也不以消除口音为目标。"
+                  : " document the harms of accent-reduction programs. Spokely does not measure, score, or target accent reduction."}
+              </p>
+            </div>
           </div>
         </section>
 

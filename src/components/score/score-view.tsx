@@ -72,6 +72,7 @@ function Line({
         playing && "score-line--playing",
         chars >= 52 && "score-line--xlong",
         chars >= 43 && chars < 52 && "score-line--long",
+        chars >= 34 && chars < 43 && "score-line--dense",
       )}
       data-pause={layers.pauses ? group.pause : "none"}
       data-tokens={group.tokens.length}
@@ -158,6 +159,25 @@ function Line({
                         data-joined={chunkActive && token.join ? "true" : undefined}
                         data-contour={layers.tones && isNucleus ? "true" : undefined}
                         data-anchor={isAnchor ? "true" : undefined}
+                        tabIndex={
+                          isNucleus || isAnchor || token.stress === 0 || token.link || token.join
+                            ? 0
+                            : undefined
+                        }
+                        aria-label={
+                          isNucleus || isAnchor || token.stress === 0 || token.link || token.join
+                            ? `${token.text}: ${[
+                                isNucleus ? t.legend.focus : null,
+                                isAnchor ? t.legend.anchor : null,
+                                token.stress === 0 ? t.legend.weak : null,
+                                token.join ? t.legend.chunk : null,
+                                token.link ? t.legend.linking : null,
+                                isNucleus ? t.legend.tone : null,
+                              ]
+                                .filter(Boolean)
+                                .join(" · ")}`
+                            : undefined
+                        }
                         title={tokenTitle(token, chunkActive, t.score.joined)}
                       >
                         {renderPeak(token)}
@@ -172,6 +192,8 @@ function Line({
                   <span
                     className="score-uncertain"
                     title={t.score.uncertain}
+                    role="img"
+                    aria-label={t.score.uncertain}
                   >
                     ?
                   </span>

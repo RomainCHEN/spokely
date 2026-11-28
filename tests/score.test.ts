@@ -273,3 +273,69 @@ describe("paragraph reconstruction", () => {
     expect(score.stats.paragraphs).toBe(2);
   });
 });
+
+
+describe("second-round boundary regressions", () => {
+  it("does not pull a subject across a sentence boundary", () => {
+    const tokens = ["What", "are", "you", "waiting", "for?", "That", "is", "what", "I'm", "afraid", "of."];
+    const raw: RawGroup[] = [
+      { start: 0, end: 3, nucleus: 3, tone: "fall", pause: "breath" },
+      { start: 4, end: 10, nucleus: 9, tone: "fall", pause: "breath" },
+    ];
+    const groups = normalizePlan(raw, tokens).groups;
+    expect(groups[0].tokens.at(-1)?.text).toBe("for?");
+    expect(groups[1].tokens[0].text).toBe("That");
+  });
+
+  it("does not move a demonstrative pronoun across a sentence", () => {
+    const tokens = ["I", "want", "this.", "It", "is", "good."];
+    const raw: RawGroup[] = [
+      { start: 0, end: 1, nucleus: 1, tone: "fall", pause: "breath" },
+      { start: 2, end: 5, nucleus: 5, tone: "fall", pause: "breath" },
+    ];
+    const groups = normalizePlan(raw, tokens).groups;
+    expect(groups[0].tokens.at(-1)?.text).toBe("this.");
+    expect(groups[1].tokens[0].text).toBe("It");
+  });
+
+  it("leaves no one-token tail on a long clause", () => {
+    const tokens = "When the team finally shipped the feature that we had been arguing about for six weeks, nobody celebrated,".split(" ");
+    const raw: RawGroup[] = [{ start: 0, end: tokens.length - 1, nucleus: 6, tone: "fall", pause: "breath" }];
+    const groups = normalizePlan(raw, tokens).groups;
+    expect(Math.min(...groups.map((group) => group.tokens.length))).toBeGreaterThan(1);
+    expect(groups.some((group) => group.tokens.length === 1)).toBe(false);
+  });
+
+  it("does not split a title from a name", () => {
+    const tokens = ["My", "mentor,", "Dr.", "Chen,", "used", "to", "say,"];
+    const raw: RawGroup[] = [{ start: 0, end: 6, nucleus: 6, tone: "fall", pause: "breath" }];
+    const groups = normalizePlan(raw, tokens).groups;
+    expect(groups.some((group) => group.tokens.at(-1)?.text === "Dr.")).toBe(false);
+  });
+
+  it("caps a group at nucleus plus one secondary peak", () => {
+    const tokens = ["Do", "you", "really", "think", "this", "is", "enough?"];
+    const raw: RawGroup[] = [{ start: 0, end: 6, nucleus: 6, anchor: 3, tone: "fall", pause: "breath" }];
+    const group = normalizePlan(raw, tokens).groups[0];
+    expect(group.tokens.filter((token) => token.stress === 2).length).toBeLessThanOrEqual(2);
+    expect(group.tokens[3].stress).toBe(2);
+    expect(group.tokens[2].stress).not.toBe(2);
+  });
+
+  it("rejects voiced/voiceless false gemination", () => {
+    expect(isPlausibleLink("gemination", "has", "said")).toBe(false);
+    expect(isPlausibleLink("gemination", "was", "sure")).toBe(false);
+    expect(isPlausibleLink("gemination", "his", "sister")).toBe(false);
+    expect(isPlausibleLink("gemination", "good", "day")).toBe(true);
+  });
+
+  it("moves a trailing how into its infinitival clause", () => {
+    const tokens = ["I'm", "going", "to", "show", "you", "how", "to", "land", "the", "line."];
+    const raw: RawGroup[] = [
+      { start: 0, end: 5, nucleus: 3, tone: "fall", pause: "breath" },
+      { start: 6, end: 9, nucleus: 9, tone: "fall", pause: "breath" },
+    ];
+    const groups = normalizePlan(raw, tokens).groups;
+    expect(groups.some((group) => group.tokens.at(-1)?.text === "how")).toBe(false);
+  });
+});
