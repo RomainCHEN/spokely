@@ -551,7 +551,7 @@ body::after {
   border: 1px solid var(--score-rule);
   background: var(--score-paper);
   color: var(--score-muted);
-  opacity: 0.28;
+  opacity: 0.55;
   transform: translateX(0);
   border-color: transparent;
   background: transparent;
@@ -667,6 +667,8 @@ body::after {
   .score-play {
     width: 1.2em;
     height: 1.2em;
+    min-width: 24px;
+    min-height: 24px;
   }
 
   .score-line--dense {

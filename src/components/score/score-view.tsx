@@ -67,6 +67,7 @@ function Line({
   const chars = group.tokens.reduce((sum, token) => sum + token.text.length, 0) + Math.max(0, group.tokens.length - 1);
   return (
     <div
+      role="listitem"
       className={clsx(
         "score-line",
         playing && "score-line--playing",
@@ -84,7 +85,7 @@ function Line({
           className="score-play no-print"
           data-active={playing}
           onClick={() => onPlayGroup(groupId, text)}
-          aria-label={playing ? t.score.pauseLine : t.score.hearLine}
+          aria-label={`${playing ? t.score.pauseLine : t.score.hearLine}: ${text.slice(0, 48)}`}
         >
           {loading ? (
             <Loader2 size={11} strokeWidth={2.2} className="animate-spin" />
@@ -229,6 +230,7 @@ export function ScoreView({
 }: ScoreViewProps) {
   return (
     <div
+      lang="en"
       className={clsx(
         "score",
         size === "sm" && "score--sm",
@@ -238,7 +240,7 @@ export function ScoreView({
       )}
     >
       {score.paragraphs.map((paragraph) => (
-        <div className="score-para" key={paragraph.index}>
+        <div className="score-para" role="list" key={paragraph.index}>
           {paragraph.groups.map((group, groupIndex) => {
             const id = `${paragraph.index}-${groupIndex}`;
             return (

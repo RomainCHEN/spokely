@@ -462,7 +462,7 @@ export function StudioClient() {
   return (
     <div className="min-h-screen bg-paper">
       <SiteHeader showNav={false} studio className="no-print" />
-      <main className="container-page pb-20 pt-7">
+      <main className="container-page pb-28 pt-7 sm:pb-20">
         <div className="no-print mb-7 flex flex-wrap items-end justify-between gap-4">
           <div>
             <p className="eyebrow">{c.eyebrow}</p>
@@ -494,7 +494,7 @@ export function StudioClient() {
                 maxLength={14000}
                 spellCheck
                 placeholder={c.placeholder}
-                className="mt-3 min-h-[210px] w-full resize-y rounded-lg border border-transparent bg-transparent px-0 py-1 text-[15px] leading-[1.7] text-ink placeholder:text-muted/65 focus:border-transparent focus:outline-none"
+                className="mt-3 min-h-[210px] w-full resize-y rounded-lg border border-transparent bg-transparent px-0 py-1 text-[15px] leading-[1.7] text-ink placeholder:text-muted/65 focus:border-transparent focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent focus-visible:outline-offset-2"
               />
               {tooLong ? (
                 <p className="mt-1 rounded-md bg-accent-soft/50 px-2 py-1.5 text-[11px] text-accent-ink">
@@ -571,6 +571,7 @@ export function StudioClient() {
                       type="button"
                       role="switch"
                       aria-checked={deep}
+                      aria-label={c.deepRead}
                       onClick={() => setDeep((value) => !value)}
                       disabled={phase === "scoring"}
                       className={cn(
@@ -774,7 +775,7 @@ export function StudioClient() {
                 ) : null}
 
                 {shownScore && !onboarded && phase !== "scoring" ? (
-                  <div className="no-print mb-6 rounded-xl border border-ink/15 bg-paper px-4 py-3">
+                  <div className="no-print mb-6 max-h-44 overflow-y-auto overscroll-contain rounded-xl border border-ink/15 bg-paper px-4 py-3 pr-2 sm:max-h-none sm:overflow-visible sm:pr-4">
                     <div className="flex items-start justify-between gap-3">
                       <div>
                         <p className="font-mono text-[9px] uppercase tracking-[0.14em] text-accent-ink">{c.onboardingTitle}</p>
@@ -939,6 +940,20 @@ export function StudioClient() {
             </div>
           </section>
         </div>
+
+        {!shownScore ? (
+          <div className="no-print fixed inset-x-0 bottom-0 z-30 border-t border-rule bg-paper/95 px-4 py-3 backdrop-blur sm:hidden">
+            <button
+              type="button"
+              onClick={() => void handleScore()}
+              disabled={!canScore}
+              className={buttonClass("primary", "lg", "w-full")}
+            >
+              {phase === "scoring" ? c.scoring : c.scoreButton}
+              <ArrowRight size={16} />
+            </button>
+          </div>
+        ) : null}
       </main>
 
       <Teleprompter score={shownScore} open={rehearsal} onClose={() => setRehearsal(false)} />
