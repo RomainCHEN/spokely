@@ -1,15 +1,15 @@
 # Annotation evaluation
 
-Generated: 2026-11-28T20:43:19.128Z
+Generated: 2026-11-28T20:51:57.393Z
 
 | Sample | Preset | Words | Groups | Avg | Min | Max | <3 | 3-peak | Content exact | Function endings | Function nuclei | Anchors | Anchor problems | Invalid links | Weak content | Fusions | Fallbacks | Latency |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---|---:|---:|---:|---:|---:|---:|---|---:|---:|
-| launch | natural | 55 | 9 | 6.1 | 3 | 8 | 0 | 0 | yes | 0 | 0 | 4 | 0 | 0 | 0 | 1 | 0 | 2270 ms |
-| launch | clear | 55 | 9 | 6.1 | 3 | 8 | 0 | 0 | yes | 0 | 0 | 4 | 0 | 0 | 0 | 0 | 0 | 1677 ms |
-| talk | natural | 113 | 22 | 5.1 | 2 | 7 | 1 | 0 | yes | 0 | 0 | 5 | 0 | 0 | 1 | 0 | 0 | 3445 ms |
-| talk | clear | 113 | 22 | 5.1 | 2 | 7 | 1 | 0 | yes | 0 | 0 | 5 | 0 | 0 | 1 | 0 | 0 | 3265 ms |
-| interview | natural | 102 | 19 | 5.4 | 2 | 8 | 1 | 0 | yes | 0 | 0 | 3 | 0 | 0 | 0 | 0 | 0 | 2912 ms |
-| interview | clear | 102 | 19 | 5.4 | 2 | 8 | 1 | 0 | yes | 0 | 0 | 5 | 0 | 0 | 0 | 0 | 0 | 3247 ms |
+| launch | natural | 55 | 9 | 6.1 | 3 | 8 | 0 | 0 | yes | 0 | 0 | 4 | 0 | 0 | 0 | 1 | 0 | 2640 ms |
+| launch | clear | 55 | 9 | 6.1 | 3 | 8 | 0 | 0 | yes | 0 | 0 | 5 | 0 | 0 | 0 | 0 | 0 | 1918 ms |
+| talk | natural | 113 | 20 | 5.7 | 2 | 9 | 1 | 0 | yes | 0 | 0 | 6 | 0 | 0 | 1 | 0 | 0 | 3512 ms |
+| talk | clear | 113 | 20 | 5.7 | 2 | 9 | 1 | 0 | yes | 0 | 0 | 7 | 0 | 0 | 1 | 0 | 0 | 3104 ms |
+| interview | natural | 102 | 18 | 5.7 | 3 | 8 | 0 | 0 | yes | 0 | 0 | 6 | 0 | 0 | 0 | 0 | 0 | 3115 ms |
+| interview | clear | 102 | 18 | 5.7 | 3 | 8 | 0 | 0 | yes | 0 | 0 | 6 | 0 | 0 | 0 | 0 | 0 | 3208 ms |
 
 ## Details
 
@@ -21,7 +21,7 @@ Generated: 2026-11-28T20:43:19.128Z
 - fusions: I'm a
 - anchors: 4 (problems: none)
 - group sizes: min 3, max 8, <3: 0, 3-peak: 0
-- tones: {"fall-rise":2,"fall":6,"rise":1}
+- tones: {"fall-rise":3,"fall":5,"rise":1}
 
 ### launch · clear
 - function-word group endings: none
@@ -29,7 +29,7 @@ Generated: 2026-11-28T20:43:19.128Z
 - invalid links: none
 - weak content words: none
 - fusions: none
-- anchors: 4 (problems: none)
+- anchors: 5 (problems: none)
 - group sizes: min 3, max 8, <3: 0, 3-peak: 0
 - tones: {"fall-rise":2,"fall":5,"level":2}
 
@@ -39,9 +39,9 @@ Generated: 2026-11-28T20:43:19.128Z
 - invalid links: none
 - weak content words: —
 - fusions: none
-- anchors: 5 (problems: none)
-- group sizes: min 2, max 7, <3: 1, 3-peak: 0
-- tones: {"fall":12,"fall-rise":6,"rise":3,"level":1}
+- anchors: 6 (problems: none)
+- group sizes: min 2, max 9, <3: 1, 3-peak: 0
+- tones: {"fall":10,"fall-rise":7,"rise":2,"level":1}
 
 ### talk · clear
 - function-word group endings: none
@@ -49,9 +49,9 @@ Generated: 2026-11-28T20:43:19.128Z
 - invalid links: none
 - weak content words: —
 - fusions: none
-- anchors: 5 (problems: none)
-- group sizes: min 2, max 7, <3: 1, 3-peak: 0
-- tones: {"fall":10,"level":4,"fall-rise":7,"rise":1}
+- anchors: 7 (problems: none)
+- group sizes: min 2, max 9, <3: 1, 3-peak: 0
+- tones: {"fall":10,"level":3,"fall-rise":6,"rise":1}
 
 ### interview · natural
 - function-word group endings: none
@@ -59,9 +59,9 @@ Generated: 2026-11-28T20:43:19.128Z
 - invalid links: none
 - weak content words: none
 - fusions: none
-- anchors: 3 (problems: none)
-- group sizes: min 2, max 8, <3: 1, 3-peak: 0
-- tones: {"fall":12,"fall-rise":6,"rise":1}
+- anchors: 6 (problems: none)
+- group sizes: min 3, max 8, <3: 0, 3-peak: 0
+- tones: {"fall":12,"level":1,"fall-rise":5}
 
 ### interview · clear
 - function-word group endings: none
@@ -69,9 +69,9 @@ Generated: 2026-11-28T20:43:19.128Z
 - invalid links: none
 - weak content words: none
 - fusions: none
-- anchors: 5 (problems: none)
-- group sizes: min 2, max 8, <3: 1, 3-peak: 0
-- tones: {"fall":11,"fall-rise":6,"level":2}
+- anchors: 6 (problems: none)
+- group sizes: min 3, max 8, <3: 0, 3-peak: 0
+- tones: {"fall":11,"fall-rise":5,"level":2}
 
 ## Reading the numbers
 - `Content exact` compares the flattened token text with the submitted paragraph. It must always be yes.

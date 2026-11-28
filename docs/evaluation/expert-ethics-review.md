@@ -1302,3 +1302,98 @@ Place the same legend under the landing preset grid, not only in the studio.
 
 **Second-round bottom line:** the P0 surgery worked. The hero, Clear default, join arc, demo, and privacy P0-12 are materially fixed; 12 of 13 P0s are closed. The only original P0 still conditional is P0-13 (EU/UK privacy governance). The remaining launch risks are P1-level: research page omissions, the FAQ’s last efficacy claim, the mission title, the US/UK-only reference frame, the TTS per-preset mismatch, sample labelling, landing evidence legend, and accessibility. None of these require re-architecting the product; they require a disciplined copy/research/privacy pass.
 
+
+---
+
+# Third-round final spot check — `ee80602`
+
+**Snapshot:** clean tree at `ee80602` (`git status --porcelain` empty), live check against the dedicated `ee80602` build on `http://localhost:3002` and the main app on `:3000`; EN and ZH. No code edits.
+
+**Result: no remaining unconditional P0.** The privacy item that was P0-13 is now a P1/legal-review item (EU/UK only). Two P1s remain that I would treat as launch-blocking: one accessibility regression in the score view, and the research page's remaining factual overclaims/missing references.
+
+## T3.1 P0 status
+
+| P0 | Final status | Evidence in `ee80602` |
+|---|---|---|
+| P0-01 hero native-like | **Closed** | Hero EN/ZH: “A natural, connected flow — in your own accent.” / “自然的语流，用你自己的口音。” Live no `native-like` / `像母语者` on `/`. |
+| P0-02 Natural tagline | **Closed** | “Sound like speech, not a recital — a style choice, not a clarity requirement.” / “像说话一样自然，而不是朗诵——这是风格选择，不是清晰度的必要条件。” |
+| P0-03 stress-timing | **Closed** | Gap fact “English rhythm is built from stress and vowel reduction”; no stress-timed/syllable-timed text. |
+| P0-04 melody exclusivity | **Closed** | “The melody and the individual sounds both matter — prosody is one channel, the one this page can mark.” |
+| P0-05 mission headline | **Closed** | “Accent should not cost you credibility — but it often does.” |
+| P0-06 Clear “any room” | **Closed** | “Clearer grouping, fewer reductions — for global rooms.” |
+| P0-07 FAQ words | **Closed** | FAQ explains display layers, `I'm a → I'm‿a`, off switches, and original-spacing copy/export; `scoreToText` spaces every token; `copyOriginal` verbatim; JSON original. |
+| P0-08 “research-backed” | **Closed** | “Four presets with visible evidence labels — two evidence-informed, two experimental”; legend now on landing + studio. |
+| P0-09 demo efficacy | **Closed** | Demo/sample old claims removed; demo labelled fictional; sample note “Fictional examples — not customer stories or research findings”; conference sample now “A team I worked with”. |
+| P0-10 “I'ma” | **Closed** | Neutral join arc + small `a`; no user-facing `I'ma`; default Clear has no join; Natural shows arc with tooltip “read as one unit: ‘I'm a’”; copy/export preserve spacing. |
+| P0-11 default + boundary | **Closed** | `useState<PresetId>("clear")`, `layersForPreset("clear")`, API fallback `clear`; visible studio boundary; live EN/ZH default “Clear & global” / “清晰全球”. |
+| P0-12 “never stores” | **Closed** | “No server-side script database”; latency says script stays in browser until scored; privacy notice at the score button; privacy page explains providers, cache, browser cache. |
+| P0-13 privacy governance | **Downgraded to P1/legal (EU/UK only)** | Controller, private contact route, rights, age, cross-border, cache, ZH title all added. Still no lawful basis and no explicit retention period; “privacy” requests go through the security advisory. If EU/UK is in scope, treat as a blocking legal P1 until counsel signs off. |
+
+## T3.2 Remaining P1s that I would block launch on
+
+### T3-01 — Score view accessibility regression: every weak token is a tab stop
+
+**Evidence in `ee80602`:** `score-view.tsx` sets `tabIndex={isNucleus || isAnchor || token.stress === 0 || token.link || token.join ? 0 : undefined}` and builds an `aria-label` from the same condition, regardless of which layers are active.
+
+**Live measurement:** the six-group demo on `/studio` has **32 `tabindex="0"` elements, all 32 on `.score-token`**. A 1,000-word script will have hundreds. The default Clear preset has `weak`, `chunks`, and `links` off, yet the screen reader still announces “Weak form” / “Linking” / “Chunk” for words that are not visually marked (live examples: “I'm: Weak form”, “and: Weak form · Linking”, “a: Weak form · Chunk”).
+
+**Why it blocks:** keyboard users must tab through every function word to reach the controls; screen-reader users hear cues that are not on the page. This is a regression introduced by the aria-label fix, and it affects the core reading surface.
+
+**Fix (no code edits here, just direction):** gate `tabIndex` and the aria label by active layers (`layers.focus`, `layers.weak`, `layers.chunks`, `layers.links`); do not make every weak token focusable. Use one focusable “details” affordance per line, or `aria-describedby` on the line, and keep token-level labels only for visible marks. Add the tone value (fall/rise) to the label when tone is visible; currently it says “Tone” without the contour name.
+
+### T3-02 — Research page still has factual overclaims and four missing references
+
+**Evidence in `ee80602`:** the Michel/Greene “Two further limits” box is added (good), but the older accuracy issues are unchanged:
+
+- Summary 2: “Weak forms, linking, and tone are style layers, not clarity requirements (Jenkins; Munro & Derwing).” Overstated; Jenkins’ LFC includes nuclear stress, tone can carry meaning (the page’s own card 02 says so), and “Jenkins” has no reference entry.
+- Counter 02: “We can make the signal easier to process; we cannot fix the listener.” Still an efficacy claim; the meta-analysis does not show this product makes processing easier.
+- Counter 04: “Fischer et al. found extra stress information could increase errors unless it was sparse and introduced in stages.” Overstates the “stages” condition and conflates Fischer with Pataca’s readability finding.
+- Counter 05: “A 2026 survey of 75 studies found most pronunciation research still promotes native-like targets…” It is a review/chapter, not a survey; “promotes” is stronger than the note’s “targets”.
+- `REFERENCES` omits four works cited on the page: **Jenkins** (summary 2), **Sweller 1988** (science card 06), **LeVasseur et al. 2007** (chunking card), **Thomson & Derwing 2026** (counter 05).
+
+**Why it blocks:** this is the page that licenses the product’s “grounded” posture. Overclaims and missing citations on it are exactly the “marketing disguised as science” risk the review was set up to catch. I would either fix these before launch or remove the research page from the launch navigation until fixed.
+
+**Exact replacements:** use R2-01–R2-05 in the second-round section above; they are still valid. Add the four references. For Counter 05, say “A 2026 review of 75 studies found most pronunciation research still targets native-like…” and add Thomson & Derwing 2026.
+
+### T3-03 — Privacy legal basis/retention (conditional, EU/UK)
+
+**Evidence:** `privacy/page.tsx` now has “Who is responsible” (Romain Chen), “Your rights”, age 16+, cross-border, cache, and the ZH title fix. It still has no lawful basis and no explicit retention period for IP counters / in-memory cache; privacy requests route through GitHub’s private **security** advisory marked “privacy”. That is a private route, but not a privacy-specific contact.
+
+**Status:** no ethics P0; a legal P1. If the launch includes EU/UK users, block until counsel confirms lawful basis, retention, and the contact route. If the launch is US-only/invite-only, it can ship with a P1 follow-up.
+
+## T3.3 Requested spot checks — all pass
+
+| Check | Result |
+|---|---|
+| New hero | Pass. EN/ZH no native-like claim; live confirmed. H1 “Give your script a score” remains a P2 ambiguity (musical score vs grade). |
+| Clear default | Pass. Fresh EN and ZH studio both show “Clear & global” / “清晰全球”; API fallback clear; default layers structure+focus. |
+| Demo / no efficacy claims | Pass. “Most of us can write the words. The hard part is the music… We're not here to erase your accent; we're here to shape the line.” No “sound more confident”, “impossible to miss”, “rhythm problem”, “almost nothing to do with individual sounds”. Demo labelled fictional. |
+| Join arc | Pass. No `I'ma`; Natural shows a neutral arc + small `a`; tooltip “read as one unit: ‘I'm a’”; copy original/JSON preserve spacing. |
+| Privacy | Pass on P0-12; P0-13 downgraded to P1/legal. Controller, rights, age, cross-border, cache, ZH title added. No public-issue deletion. |
+| Research Michel/Greene | Pass as a labelled “Two further limits” box; missing citations/overclaims remain (T3-02). |
+| Evidence legend | Pass. Landing now shows the B/C/D legend; studio legend defines C as theoretical/linguistic basis, not “style layer”. |
+| Confidence marks | Pass on aria-label; new tab-stop/aria-visibility regression (T3-01). |
+| Both locales | Pass on hero/default/join/privacy title. ZH “自然示范音” remains P2 (synthetic note says otherwise). |
+
+## T3.4 Remaining P2s (not launch-blocking)
+
+- `rehearse.bullets[1]`: “Hear any line in a natural reference voice” / “听任意一行的自然示范音” — contradicts “synthetic General American voice”; use “synthetic reference voice” / “合成示范音”.
+- “A heavy accent” / “重口音” — use “a strong accent” / “口音较重”.
+- “A relative that nearly disappears” — “a relative pronoun nearly disappears”.
+- “Thought groups are breathing instructions” — “breathing guides”; add “adjust to your breath” in onboarding.
+- “No accent erasure” — “We don't erase accents” / “不抹掉口音”.
+- “Not vibes. Phonetics.” — “The evidence, and its limits.”
+- H1 “Give your script a score.” — consider “Give your script a rhythm.” or define score as musical at first use.
+- “US/UK prompt variants, not two different phonetic models” — the prompts do encode different phonetic conventions (flapping, yod); say “not two separate acoustic models” to avoid a new technical overclaim.
+- “audio cache keyed by text” — actually keyed by a SHA-256 hash; say “keyed by a hash of the line text”.
+- `research` still says “native-like flow” in Counter 05; it is a critical discussion, not a product claim, but “Natural flow” would be clearer.
+- Model-bias audit still absent; the prompt now forbids inferring L1/name/ethnicity/gender (good), but no audit is published. Add it post-launch or state “not yet measured”.
+
+## T3.5 Final recommendation
+
+**No remaining P0.** The P0 surgery is genuinely done: hero, Clear default, join arc, demo, FAQ, evidence labels, privacy P0-12, and both locales pass.
+
+**Block on T3-01 and T3-02.** The accessibility regression is concrete and measurable (32 tab stops in a six-group demo; hidden cues announced). The research page still overclaims and omits four cited references. Both are fixable without product redesign.
+
+**T3-03 is conditional.** Get counsel review before an EU/UK launch; otherwise it is a P1 follow-up. Everything else is P2 polish.
+

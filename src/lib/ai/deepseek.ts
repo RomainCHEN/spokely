@@ -5,6 +5,8 @@ export interface DeepSeekOptions {
   deep?: boolean;
   temperature?: number;
   timeoutMs?: number;
+  /** Total attempts for this call, including the first. Defaults to 2 (non-deep) / 1 (deep). */
+  attempts?: number;
 }
 
 export interface DeepSeekResult {
@@ -51,7 +53,7 @@ export async function callDeepSeek(options: DeepSeekOptions): Promise<DeepSeekRe
   }
 
   let lastError: unknown;
-  const maxAttempts = options.deep ? 1 : 2;
+  const maxAttempts = options.attempts ?? (options.deep ? 1 : 2);
   for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
     try {
       const response = await fetch(`${base}/chat/completions`, {

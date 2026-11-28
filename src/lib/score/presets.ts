@@ -65,17 +65,17 @@ export const PRESETS: Record<PresetId, Preset> = {
     id: "clear",
     name: "Clear & global",
     nameZh: "清晰全球",
-    short: "Clearer grouping, fewer reductions — for global rooms.",
-    shortZh: "更清晰的意群、更少的弱读——面向国际场合。",
+    short: "Clearer grouping, explicit focus — for global rooms.",
+    shortZh: "更清晰的意群、明确的焦点——面向国际场合。",
     evidence: "B",
     evidenceNote:
       "Built from the components with the strongest evidence: thought-grouping and nuclear stress. The combined page still needs a listener study.",
     evidenceNoteZh:
       "建立在证据最强的组件上：意群切分与调核。整体页面仍需要听者实验验证。",
     description:
-      "Intelligibility first: fewer reductions, shorter thought groups, more breathing room, and crisper stress. For international meetings, academic talks, and global audiences.",
+      "Intelligibility first: explicit grouping, more breathing room, and crisper stress. For international meetings, academic talks, and global audiences.",
     descriptionZh:
-      "可理解度优先：更少的弱读、更短的意群、更多呼吸空间、更清晰的焦点。适用于国际会议、学术报告与全球听众。",
+      "可理解度优先：更明确的意群、更多呼吸空间、更清晰的焦点。适用于国际会议、学术报告与全球听众。",
     bestFor: ["International meetings", "Academic talks", "Global teams"],
     bestForZh: ["国际会议", "学术报告", "全球团队"],
     accent: "us",

@@ -75,6 +75,7 @@ async function annotateChunk(
           signal,
           temperature: 0.2,
           timeoutMs: 15000,
+          attempts: 1,
         });
         const raw = parseRawPlan(retry.content);
         const normalized = normalizePlan(raw.groups, chunk.tokens, { fuse: preset !== "clear" });
@@ -124,6 +125,7 @@ export async function* annotateScript(options: AnnotateOptions): AsyncGenerator<
     accent: options.accent,
   };
 
+  const deadline = started + (options.deep ? 50_000 : 45_000);
   const concurrency = Math.max(1, Math.min(options.concurrency ?? 3, 4));
   const buffer = new Map<number, ParagraphScore>();
   const paragraphsOut: ParagraphScore[] = [];
@@ -136,7 +138,16 @@ export async function* annotateScript(options: AnnotateOptions): AsyncGenerator<
     while (startedChunks < chunks.length && pending.size < concurrency) {
       const chunk = chunks[startedChunks];
       startedChunks += 1;
-      const promise = annotateChunk(chunk, preset.id, options.accent, options.deep ?? false, options.variation ?? false, options.signal)
+      const promise = (Date.now() > deadline
+        ? Promise.resolve({
+            index: chunk.index,
+            paragraph: chunk.paragraph,
+            text: chunk.text,
+            groups: fallbackGroups(chunk.tokens),
+            source: "fallback" as const,
+            warning: "Deadline reached; offline rhythm rules used.",
+          })
+        : annotateChunk(chunk, preset.id, options.accent, options.deep ?? false, options.variation ?? false, options.signal))
         .then((paragraph) => {
           buffer.set(paragraph.index, paragraph);
           if (paragraph.source === "fallback") fallbacks += 1;

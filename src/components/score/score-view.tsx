@@ -160,19 +160,27 @@ function Line({
                         data-contour={layers.tones && isNucleus ? "true" : undefined}
                         data-anchor={isAnchor ? "true" : undefined}
                         tabIndex={
-                          isNucleus || isAnchor || token.stress === 0 || token.link || token.join
+                          (layers.focus && (isNucleus || isAnchor)) ||
+                          (chunkActive && token.join) ||
+                          (layers.links && token.link) ||
+                          (isLastRun && group.confidence !== undefined && group.confidence < 0.55)
                             ? 0
                             : undefined
                         }
                         aria-label={
-                          isNucleus || isAnchor || token.stress === 0 || token.link || token.join
+                          (layers.focus && (isNucleus || isAnchor)) ||
+                          (chunkActive && token.join) ||
+                          (layers.links && token.link) ||
+                          (isLastRun && group.confidence !== undefined && group.confidence < 0.55)
                             ? `${token.text}: ${[
-                                isNucleus ? t.legend.focus : null,
-                                isAnchor ? t.legend.anchor : null,
-                                token.stress === 0 ? t.legend.weak : null,
-                                token.join ? t.legend.chunk : null,
-                                token.link ? t.legend.linking : null,
-                                isNucleus ? t.legend.tone : null,
+                                layers.focus && isNucleus ? t.legend.focus : null,
+                                layers.focus && isAnchor ? t.legend.anchor : null,
+                                chunkActive && token.join ? t.legend.chunk : null,
+                                layers.links && token.link ? t.legend.linking : null,
+                                layers.tones && isNucleus ? t.legend.tone : null,
+                                isLastRun && group.confidence !== undefined && group.confidence < 0.55
+                                  ? t.score.uncertain
+                                  : null,
                               ]
                                 .filter(Boolean)
                                 .join(" · ")}`

@@ -21,7 +21,7 @@
 
 ## Residual risks (not hidden)
 
-- One real call is not a sample. The latest six-run eval is 6/6 content exact, 0 function endings, 0 function nuclei, 0 invalid links, 0 fallbacks, max 8 words; that is still an invariant/plausibility check, not an expert gold standard.
+- One real call is not a sample. The latest six-run eval is 6/6 content exact, 0 function endings, 0 function nuclei, 0 invalid links, 0 fallbacks, max 8 words except one deliberate 9-word group when every break would cut a phrase; that is still an invariant/plausibility check, not an expert gold standard.
 - Mobile dense lines can drop to ~13.8 px on a 375 px screen. That is a readability tradeoff for keeping one group on one line; the hanging indent is the fallback when a real long group still wraps.
 - Anchor and contrast are not yet separately typed. The current cap allows one secondary mark; a contrast that should move the nucleus can still be displayed as an anchor.
 - No listener pilot; no claim that the score improves comprehensibility.

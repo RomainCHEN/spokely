@@ -49,7 +49,7 @@ export const RESEARCH: { en: ResearchCopy; zh: ResearchCopy } = {
     summaryTitle: "The short version",
     summary: [
       "Prosody instruction generally helps, but the effect depends on what you measure. Technology feedback is stronger for segments than for suprasegmentals (Ngo & Chen, 2023).",
-      "Grouping and nuclear prominence are the best-supported dimensions. Weak forms, linking, and tone are style layers, not clarity requirements (Jenkins; Munro & Derwing).",
+      "Grouping and nuclear prominence are the best-supported dimensions. Weak forms, linking, and tone are style layers whose clarity benefit is not established (Jenkins; Munro & Derwing).",
       "Visual prosody is promising but not self-explanatory. Stylized contours with sparse stress marks perform best; extra symbols can cause overload (Fischer et al., 2026; Pataca et al., 2023).",
       "Accent bias is real, and a 2025 meta-analysis finds it is not explained by comprehensibility. Clarity helps communication; it does not cure prejudice (Maindidze & Randall, 2025).",
     ],
@@ -128,7 +128,7 @@ export const RESEARCH: { en: ResearchCopy; zh: ResearchCopy } = {
       {
         tag: "Counter 02",
         title: "Clarity does not erase bias",
-        body: "A 2025 meta-analysis of hiring interviews found a standard-accent advantage (d = 0.46) that was not moderated by comprehensibility. We can make the signal easier to process; we cannot fix the listener.",
+        body: "A 2025 meta-analysis of hiring interviews found a standard-accent advantage (d = 0.46) that was not moderated by comprehensibility. We can make the signal more predictable; whether that reduces effort is an open question, and we cannot fix the listener.",
         source: "Maindidze & Randall, 2025 · IJSA",
         href: "https://doi.org/10.1111/ijsa.12519",
       },
@@ -142,14 +142,14 @@ export const RESEARCH: { en: ResearchCopy; zh: ResearchCopy } = {
       {
         tag: "Counter 04",
         title: "More cues can hurt",
-        body: "Visual prosody can improve emphasis recognition while reducing readability. Fischer et al. found extra stress information could increase errors unless it was sparse and introduced in stages.",
+        body: "Visual prosody can improve emphasis recognition while reducing readability. Fischer et al. found extra stress information could increase errors; sparse presentation helped. The staged-introduction idea is our design hypothesis, not a tested finding from that study.",
         source: "Pataca et al., 2023; Fischer et al., 2026",
         href: "https://doi.org/10.1145/3544548.3581511",
       },
       {
         tag: "Counter 05",
         title: "Native-like is a style target",
-        body: "A 2026 survey of 75 studies found most pronunciation research still promotes native-like targets, while intelligibility research argues against it. We use native-like flow as a style preset, not a promise of accent change.",
+        body: "A 2026 review chapter on L2 pronunciation instruction notes that many studies still use native-like targets, while intelligibility research argues against making them the goal. We use native-like flow as a style preset, not a promise of accent change.",
         source: "Thomson & Derwing, 2026; Levis, 2024",
         href: "https://doi.org/10.4324/9781003763840-23",
       },
@@ -242,7 +242,7 @@ export const RESEARCH: { en: ResearchCopy; zh: ResearchCopy } = {
     summaryTitle: "一句话版本",
     summary: [
       "韵律教学总体有效，但效应取决于测什么。技术反馈对音段的效果强于超音段（Ngo & Chen, 2023）。",
-      "意群切分与调核是证据最强的维度。弱读、连读、语调是风格层，不是清晰度的必要条件（Jenkins；Munro & Derwing）。",
+      "意群切分与调核是证据最强的维度。弱读、连读、语调是风格层，其清晰度收益尚未被证实（Jenkins；Munro & Derwing）。",
       "视觉韵律有希望，但不是自明的。风格化轮廓 + 稀疏重音点表现最好；符号堆多了反而增加负荷（Fischer et al., 2026；Pataca et al., 2023）。",
       "口音偏见真实存在，而 2025 年的元分析发现它并不能由可理解度解释。清晰帮助沟通，不消除偏见（Maindidze & Randall, 2025）。",
     ],
@@ -321,7 +321,7 @@ export const RESEARCH: { en: ResearchCopy; zh: ResearchCopy } = {
       {
         tag: "反证 02",
         title: "清晰不消除偏见",
-        body: "2025 年招聘面试元分析发现标准口音优势 d = 0.46，且不被 comprehensibility 调节。我们能做的，是让信号更容易处理；修不好听者。",
+        body: "2025 年招聘面试元分析发现标准口音优势 d = 0.46，且不被 comprehensibility 调节。我们能做的是让信号更可预测；它是否降低加工费力仍是开放问题，而且修不好听者。",
         source: "Maindidze & Randall, 2025 · IJSA",
         href: "https://doi.org/10.1111/ijsa.12519",
       },
@@ -335,14 +335,14 @@ export const RESEARCH: { en: ResearchCopy; zh: ResearchCopy } = {
       {
         tag: "反证 04",
         title: "提示过多会反噬",
-        body: "视觉韵律能提升强调识别，却可能损害可读性。Fischer et al. 发现重音信息若不够稀疏、没有分步，反而增加错误。",
+        body: "视觉韵律能提升强调识别，却可能损害可读性。Fischer et al. 发现重音信息过多会增加错误；稀疏呈现有帮助。分步引入是我们的设计假设，不是该研究验证过的结论。",
         source: "Pataca et al., 2023; Fischer et al., 2026",
         href: "https://doi.org/10.1145/3544548.3581511",
       },
       {
         tag: "反证 05",
         title: "“像母语者”是风格目标",
-        body: "2026 年一项覆盖 75 项研究的综述发现，多数发音研究仍以 native-like 为目标；而可理解度研究反对把它当成学习目标。我们把 native-like flow 当作风格预设，不承诺换口音。",
+        body: "2026 年一篇关于二语发音教学的综述章节指出，许多研究仍以 native-like 为目标；而可理解度研究反对把它当成学习目标。我们把 native-like flow 当作风格预设，不承诺换口音。",
         source: "Thomson & Derwing, 2026; Levis, 2024",
         href: "https://doi.org/10.4324/9781003763840-23",
       },
@@ -457,4 +457,8 @@ export const REFERENCES: Reference[] = [
   { year: "2022", authors: "Zingler, T.", title: "Clitics, anti-clitics, and weak words", venue: "Language and Linguistics Compass", doi: "10.1111/lnc3.12453" },
   { year: "2021", authors: "Seifart, F., et al.", title: "The extent and degree of utterance-final word lengthening in spontaneous speech from 10 languages", venue: "Linguistics Vanguard", doi: "10.1515/lingvan-2019-0063" },
   { year: "2026", authors: "Xue, X.", title: "Is English pronunciation teaching in China ready for the Intelligibility Principle?", venue: "Language Teaching", doi: "10.1017/S0261444826101347" },
+  { year: "2000", authors: "Jenkins, J.", title: "The Phonology of English as an International Language", venue: "Oxford University Press" },
+  { year: "1988", authors: "Sweller, J.", title: "Cognitive load during problem solving: Effects on learning", venue: "Cognitive Science", doi: "10.1207/s15516709cog1202_4" },
+  { year: "2007", authors: "LeVasseur, V. M., et al.", title: "Promoting gains in reading fluency: A comparison of three approaches", venue: "Reading and Writing", doi: "10.1007/s11145-007-9070-1" },
+  { year: "2026", authors: "Thomson, R. I., & Derwing, T. M.", title: "The Effectiveness of L2 Pronunciation Instruction", venue: "Routledge", doi: "10.4324/9781003763840-23" },
 ];

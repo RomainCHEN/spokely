@@ -730,3 +730,68 @@ Add: `minGroup`, `groups<3`, `groupsWithThreePeaks`, `crossSentenceMoves`, `name
 8. Update the landing copy (“one thought group per rule/line”), add the 375 px long-group test, and keep the onboarding explanation.
 
 **Verdict:** the commit is materially improved, but **not release-ready**. The original P0-1/P0-3 mechanisms are fixed; the commit still has the cross-sentence `pullNextHead`, late `moveEdges`, cross-sentence merge, `Dr. | Chen` split, three-peak anchor, residual gemination, P1-7, and P1-9. The **dirty working tree** additionally has the 1-token `weeks,` and 10-token `noSplit` cap regressions, so it is worse than the commit for long clauses. P0-2 is appropriately downgraded to P1 with a copy fix. Do not tag either state as release-ready.
+
+---
+
+# Final snapshot `ee80602`
+
+**Snapshot:** `ee80602917e8d28f4029ff43ab136c09f205c6ca`, clean tree (only this review doc is edited by the reviewer). **Checks:** `pnpm test` 34/34 pass; 8 fresh API calls (stranded, quote/names, long clause, questions, fusion natural/clear, sarcasm) against the current server; direct `normalizePlan` probes for sentence-boundary pulls, moves, cap, title, anchor, gemination, and `noSplit`; current eval (04:43) and copy. No code edits.
+
+## Closed (verified)
+
+- **P0-1** original strandings: `What are you waiting for?` / `That is what I'm afraid of.` / `She said no,` are intact. `pullNextHead` no longer crosses `?` (`That is` stays together), and the sentence probe is clean.
+- **P0-3** original examples: `He told me,` is one 3-token group; `What happens if the client says no?` is one 7-token group; `a new | tune` is covered by the adjective+noun merge test. Late `moveEdges` is gone; `I want this.` / `It is good.` stays two groups; `I already told her.` does not merge with `She left.`.
+- **P1-5** titles: `My mentor, Dr. Chen,` is now one 4-token group; `used to say,` is 3; `Dr.` is not a sentence boundary. (The lead's 5+3 grouping differs by one token, but the failure is fixed.)
+- **P1-4** gemination: `has said`, `was sure`, `his sister` now false; `good day` true; `because everyone` false.
+- **P1-6** adjective nuclei: `small team` → **team**, `real advantage` → **advantage**, `better name` → **name**; list `clean backdrop`/`steady tripod` → nouns.
+- **P1-8** `say` removed; no `say` tokens in current output.
+- **Anchor cap:** synthetic `really/think/enough` has exactly 2 stress-2 tokens; `think` is the anchor and `really` is demoted.
+- **One-token tails:** the synthetic commit `long_clause` plan is 7 / 9 / 8 / 5; the live API is 7 / 9 / 2 / 4 / 5. No 1-token group; the 2-token group is the complete clause `nobody celebrated,`.
+- **P0-2:** copy now says “One thought group per breath” and explicitly says a narrow-screen group may continue; hanging indent + rule + long-line shrink are present. This is no longer a P0; it is an accepted responsive behavior.
+- **Clear joins:** `fusion · clear` has no `JOIN` marks; `tryJoin` respects `fuse:false`; launch·clear eval has 0 fusions. This part of P1-9 is fixed.
+
+## Remaining release blockers
+
+### 1. Hard cap is not enforced on the `noSplit` path (P0 code path)
+
+The current normalizer can still produce a **10-token group** under the “cap 8” rule:
+
+```text
+[I want] / [the big red car with a long roof and doors]   (10 tokens)
+warning: "shifted 1 function word(s) across group edges"
+```
+
+`moveEdges` moves the determiner `the` into the next group, sets `next.noSplit = true` because the next group is now >8, and `splitOversized` then skips it. The LLM sample I tried (`I want the big red car…`) did not trigger the 3+9 raw plan, so this is a code-path blocker rather than an observed sample failure — but it is deterministic for a valid model plan, and the eval's max 8 will not catch it. **Fix:** remove the `noSplit` shortcut or rebalance after the move; add the exact 3+9 test. This is a blocker because the product claims a hard cap.
+
+### 2. `was already | thinking` is still split (P0/P1, observed)
+
+Actual API `long_clause · natural`:
+
+```text
+G02  **nobody** celebrated,                                  2 tokens  fall-rise/micro
+G03  because everyone was **already**                        4 tokens  fall/breath
+G04  **thinking** about the next **deadline.**               5 tokens  fall/breath
+```
+
+The output pauses after `already` and starts a new group on the lexical verb `thinking`; `was already` is part of the auxiliary phrase and `thinking` is its complement. The user will read “because everyone was already [breath] thinking…”, an unnatural mid-predicate break. The prompt's own HARD RULE 1 forbids breaking an auxiliary from its verb. The `splitOversized` minimum-3 rule fixed the one-token tail but not this syntactic split. **Fix:** in `chooseSplit`/`splitOversized`, penalize a boundary after an auxiliary/degree adverb when the next token is a verb; prefer the comma after `celebrated,` or split before `about`/the PP. Add this exact sentence to the tests and eval (it is not in the three samples). This is release-blocking for long clauses.
+
+### 3. P1-7 is broader than “contrast” (P1, observed; blocker if focus is a product claim)
+
+The current API still puts the nucleus on the verb/earlier word where the complement or contrast is the information focus:
+
+```text
+She said no,                         nucleus "said"   (no is the object/focus)
+What happens if the client says no?  nucleus "says"   (no is the complement/focus)
+That was forty minutes ago.          nucleus "minutes" (forty is the contrast)
+And who is going to tell them?       nucleus "tell"   (who is the wh-focus/anchor only)
+```
+
+`She said no` and `says no?` are not contrast cases; they are ordinary complement focus. The public copy now says “nuclear and anchor prominence” and the FAQ says the score is an AI first draft; that scopes the promise but does not make the focus correct. If the launch claim is only “a suggested reading, may misread,” this is a P1 known limitation; if the page is sold as a focus/nucleus score, it is a remaining release blocker. The eval still has no nucleus-correctness metric (function-nuclei 0 is not it).
+
+### 4. P1-9 preset descriptions still overclaim (P1, copy)
+
+Clear joins are disabled and the accent copy is honest (“US/UK prompt variants, not two phonetic models”). But `presets.ts` still describes Clear as “fewer reductions, shorter thought groups, more breathing room” while the current natural/clear data are essentially the same weak/link/group-length profile. The selector is public copy; either enforce the preset rules or soften the description. This is not a boundary blocker, but it is not a clean pass.
+
+## Verdict
+
+**Not a pass yet.** The second-round P0-1/P0-3 mechanisms are genuinely closed, the title/anchor/gemination/one-token/P0-2/Clear-join fixes hold, and 34/34 tests pass. Two boundary issues remain release-blocking: the `noSplit` 10-token cap violation and the observed `was already | thinking` split. P1-7 is broader than contrast (ordinary complement/wh focus is also wrong); it is a blocker for a “nucleus/focus score,” and a scoped P1 limitation for an “AI first draft” beta. P1-9 is a copy/enforcement cleanup. I would not tag `ee80602` release-ready until 1 and 2 are fixed; 3 needs either a fix or an explicit copy/feature scope; 4 can ship as a documented limitation.

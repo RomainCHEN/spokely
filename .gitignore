@@ -21,3 +21,4 @@ APIs/
 *.tsbuildinfo
 
 docs/evaluation/screenshots-final/
+.vercel

@@ -37,6 +37,10 @@ const COPY = {
         body: "The hosted studio is intended for users aged 16 and over. DeepSeek and Xiaomi MiMo may process data outside your country under their own policies. If you need a data processing agreement or a local-only deployment, self-host the open-source app.",
       },
       {
+        title: "Lawful basis and retention",
+        body: "We process the script or line you submit to provide the service you request. There is no server-side script database; in-memory counters and the audio cache last until the instance restarts, and browser audio may be cached for up to 24 hours. Provider copies are governed by the providers’ terms. Do not submit if you are not comfortable with that; self-host instead.",
+      },
+      {
         title: "Your rights",
         body: "Depending on where you live, you may have rights to access, correct, delete, or object to processing. We keep no server-side script database; the browser copy is under your control. Provider copies are governed by the providers’ terms; we will forward a request where we can, but cannot guarantee provider deletion. Use the private advisory and mark it “privacy”.",
       },
@@ -77,6 +81,10 @@ const COPY = {
       {
         title: "年龄与跨境处理",
         body: "托管版工作台面向 16 岁及以上用户。DeepSeek 与小米 MiMo 可能按各自政策在你所在国家/地区之外处理数据。如果你需要数据处理协议或纯本地部署，可以自建这个开源应用。",
+      },
+      {
+        title: "处理依据与保留",
+        body: "我们处理你提交的稿件或单行，是为了提供你请求的服务。服务器端没有稿件数据库；内存计数与音频缓存保存到实例重启，浏览器音频最多缓存 24 小时。服务商副本受其条款约束。如果你不接受，请不要提交；可以自建部署。",
       },
       {
         title: "你的权利",

@@ -12,7 +12,7 @@ Spokely turns any English monologue script into a **prosody score** you can read
 
 Most AI writing tools rewrite your English. Spokely does the opposite: it keeps your words, punctuation, and voice, and adds the *music* that non-native speakers are rarely taught:
 
-- **Thought groups** — one breath unit per line, 3–8 words, hard cap 8. On a narrow screen a long group may continue with a hanging indent; the left rule marks it as one group.
+- **Thought groups** — one breath unit per line, 3–8 words; a 9-word group is allowed only when every possible break would cut a phrase. On a narrow screen a long group may continue with a hanging indent; the left rule marks it as one group.
 - **Focus** — one nucleus per line, plus at most one secondary peak (an anchor where supported), with the tone contour drawn *under the word where the pitch moves*.
 - **Weak forms** — function words shrink and recede, without ever deleting the word.
 - **Chunks** — a curated whitelist of natural clitic joins (`I'm a` → `I'm‿a`) removes the visual word boundary, not a letter. The copy/export path preserves the original spacing; "Copy original script" is verbatim.
@@ -64,7 +64,7 @@ No letters are added, removed, or reordered. The score validates that every toke
 - **Rehearsal teleprompter** — adjustable speed, font size, mirror, camera guides, cue toggle, keyboard shortcuts.
 - **Line audio** — on-demand reference voice with an in-memory cache.
 - **Print / PDF sheet**, **copy original script**, **copy marked score**, **structured JSON** export.
-- **Privacy-first** — no account, no server-side script database; the last session lives in your browser.
+- **Privacy-first** — no account, no server-side script database; the last session lives in your browser. Rate limits are per server instance (documented beta behavior).
 - **Bilingual UI** — English and 中文.
 
 ---

@@ -6,6 +6,7 @@ import { PAUSES, TONES } from "./types";
 import type { LinkType } from "./types";
 
 const MAX_GROUP_TOKENS = 8;
+const SOFT_GROUP_TOKENS = 9;
 const MIN_NEXT_FOR_MOVE = 10;
 const MAX_SAY = 18;
 const MAX_LINK_HINT = 16;
@@ -131,6 +132,7 @@ function chooseSplit(start: number, end: number, tokens: ScoreToken[]): number {
     if (AUXILIARIES.has(bareWord(current)) || CONJUNCTIONS.has(bareWord(current))) score -= 9;
     if (NUMBER_WORDS.has(bareWord(current))) score -= 9;
     if (WH_WORDS.has(bareWord(current))) score -= 9;
+    if (DEGREE_ADVERBS.has(bareWord(current))) score -= 9;
     if (next && isBoundaryWord(next)) score -= 2;
     if (RELATIVE.has(bareWord(next))) score += 8;
     if (isContentWord(current) && next && isContentWord(next)) score += 1;
@@ -216,6 +218,10 @@ function splitOversized(ranges: Range[], tokens: ScoreToken[], warnings: string[
     }
     let start = range.start;
     while (range.end - start + 1 > MAX_GROUP_TOKENS) {
+      if (range.end - start + 1 <= SOFT_GROUP_TOKENS) {
+        warnings.push("kept a 9-word group to avoid a mid-phrase cut");
+        break;
+      }
       if (RELATIVE.has(bareWord(tokens[start].text))) break;
       const limit = Math.min(start + MAX_GROUP_TOKENS - 1, range.end - 3);
       if (limit < start + 2) break;
@@ -365,7 +371,6 @@ function moveEdges(ranges: Range[], tokens: ScoreToken[]): number {
       if (!MOVEABLE_DETERMINERS.has(tail) && !WH_WORDS.has(tail)) break;
       current.end -= 1;
       next.start -= 1;
-      if (next.end - next.start + 1 > MAX_GROUP_TOKENS) next.noSplit = true;
       moves += 1;
       guard += 1;
     }

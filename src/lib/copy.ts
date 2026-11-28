@@ -251,7 +251,7 @@ const en = {
       },
       {
         q: "How accurate is the AI score?",
-        a: "It is a strong first draft grounded in rules and research, not a grade. Prosody is context-dependent, and the model can misread a line. Our current evaluation checks invariants and plausibility; we have not run an expert gold-standard study yet. Treat the score as a rehearsal aid; your ear has the final say.",
+        a: "It is a strong first draft grounded in rules and research, not a grade. Prosody is context-dependent, and the model can misread a line; focus and contrast are proposals. Our current evaluation checks invariants and plausibility; we have not run an expert gold-standard study yet. Treat the score as a rehearsal aid; your ear has the final say.",
       },
       {
         q: "Why not just ask ChatGPT?",
@@ -333,7 +333,7 @@ const en = {
     stale: "The script or settings changed after this score was made.",
     skeleton: "Reading the script, finding the thought groups…",
     scoringNext: "Scoring the next thought groups…",
-    aiNote: "An AI first draft, not a grade. Listen, adjust, make it yours.",
+    aiNote: "An AI first draft, not a grade. Focus placement is a proposal; listen, adjust, make it yours.",
     fallbackNote: "section(s) used offline rhythm rules.",
     demoBadge: "Example score",
     demoNote: "A fictional example, marked for the camera — not a customer story.",
@@ -670,7 +670,7 @@ COPY.zh = {
       },
       {
         q: "AI 标得准吗？",
-        a: "它是一份基于规则和研究的强初稿，不是评分。韵律依赖语境，模型会误读。我们目前的评估检查的是不变量与合理性，还没有做专家金标准研究。把它当排练助手，最后用你的耳朵判断。",
+        a: "它是一份基于规则和研究的强初稿，不是评分。韵律依赖语境，模型会误读；焦点与对比只是建议。我们目前的评估检查的是不变量与合理性，还没有做专家金标准研究。把它当排练助手，最后用你的耳朵判断。",
       },
       {
         q: "为什么不直接用 ChatGPT？",
@@ -745,7 +745,7 @@ COPY.zh = {
     stale: "稿子或设置在出谱之后改过了。",
     skeleton: "正在读稿，寻找意群…",
     scoringNext: "正在给后面的意群打谱…",
-    aiNote: "AI 初稿，不是评分。听一遍，调一调，让它变成你的。",
+    aiNote: "AI 初稿，不是评分。焦点位置只是建议；听一遍，调一调，让它变成你的。",
     fallbackNote: "段使用了离线节奏规则。",
     demoBadge: "示例谱面",
     demoNote: "一段虚构示例，按镜头前的读法标注——不是客户案例。",

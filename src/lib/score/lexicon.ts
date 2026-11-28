@@ -117,7 +117,10 @@ export const ATTRIBUTIVE_ADJECTIVES = new Set([
   "bad", "new", "old", "hard", "easy", "main", "other", "great", "important",
   "clear", "simple", "different", "same", "first", "last", "next", "public",
   "private", "strong", "weak", "high", "low", "long", "short", "young", "early",
-  "late", "clean", "steady", "whole", "own",
+  "late", "clean", "steady", "whole", "own", "red", "blue", "green", "black",
+  "white", "yellow", "orange", "purple", "pink", "gray", "grey", "brown", "golden",
+  "dark", "light", "bright", "quiet", "loud", "fast", "slow", "warm", "cold",
+  "open", "closed", "full", "empty", "free", "busy", "ready", "complex",
 ]);
 
 const VOWEL = /[aeiou]/;
