@@ -1,5 +1,18 @@
 # Changelog
 
+## v0.1.10 — 2026-11-30
+
+Adversarial loop follow-up.
+
+- Retry after a failed multi-chunk read now starts at the failed chunk instead of replaying the whole unit; successful chunks stay cached.
+- `Stop`, reset, and rescore clear the audio error toast, `lastPlayRef`, and the “Try again” action, so an old retry cannot play audio after the score is gone.
+- Playback failure state is now separate from clipboard failure state; the Retry button only appears for audio failures.
+- Cache-hit TTS requests no longer consume the hourly synthesis budget.
+- Full-script playback unlocks audio synchronously inside the click; strict autoplay policies no longer require a second tap.
+- Moved “Score again” above Fine print so it is visible without scrolling the sticky sidebar at 1024/1280.
+- Refined accessibility: visible labels in accessible names, pressed/busy state, Chinese language tagging, live playback status, and ≥3:1 playback borders.
+- All 41 unit tests, 13 Playwright tests, and the production build pass.
+
 ## v0.1.9 — 2026-11-30
 
 Adversarial review loop.

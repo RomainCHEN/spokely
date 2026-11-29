@@ -128,7 +128,7 @@ export function StudioClient() {
   const unlockRef = useRef<HTMLAudioElement | null>(null);
   const ttsCache = useRef<Map<string, string>>(new Map());
   const ttsAbortRef = useRef<AbortController | null>(null);
-  const lastPlayRef = useRef<{ id: string; text: string } | null>(null);
+  const lastPlayRef = useRef<{ id: string; text: string; failedAt?: number } | null>(null);
   const playToken = useRef(0);
 
   const handlePresetChange = useCallback((id: PresetId) => {
@@ -410,7 +410,7 @@ export function StudioClient() {
   }, [script, score, cancelPlayback, clearPlaybackNotice, c.clearConfirm]);
 
   const handlePlayGroup = useCallback(
-    (id: string, text: string) => {
+    (id: string, text: string, startAt = 0) => {
       if (playingGroup === id) {
         const audio = audioRef.current;
         if (paused && audio && !audio.ended) {
@@ -465,11 +465,12 @@ export function StudioClient() {
       }
 
       const tasks: Array<Promise<string> | undefined> = new Array(chunks.length);
-      let playIndex = 0;
-      let nextToPrefetch = 0;
+      let playIndex = startAt;
+      let nextToPrefetch = startAt;
 
-      const fail = (message: string) => {
+      const fail = (message: string, failedAt?: number) => {
         if (token !== playToken.current) return;
+        if (lastPlayRef.current?.id === id) lastPlayRef.current.failedAt = failedAt;
         controller.abort();
         setPlayingGroup(null);
         setLoadingGroup(null);
@@ -552,33 +553,40 @@ export function StudioClient() {
             unlockRef.current = null;
             audio.src = url;
             audioRef.current = audio;
-            setLoadingGroup(null);
-            setPlayingGroup(id);
-            setPaused(false);
             audio.onended = () => playFrom(index + 1);
             audio.onerror = () => {
               evictChunk(index);
-              fail(c.audioError);
+              fail(c.audioError, index);
             };
-            void audio.play().catch((error: unknown) => {
-              if (token !== playToken.current) return;
-              if (error instanceof DOMException && error.name === "NotAllowedError") {
-                setPaused(true);
-                setAudioError(true);
-                setTtsError(c.autoplayBlocked);
-                return;
-              }
-              evictChunk(index);
-              fail(c.ttsUnavailable);
-            });
+            void audio
+              .play()
+              .then(() => {
+                if (token !== playToken.current) return;
+                setLoadingGroup(null);
+                setPlayingGroup(id);
+                setPaused(false);
+              })
+              .catch((error: unknown) => {
+                if (token !== playToken.current) return;
+                setLoadingGroup(null);
+                setPlayingGroup(id);
+                if (error instanceof DOMException && error.name === "NotAllowedError") {
+                  setPaused(true);
+                  setAudioError(true);
+                  setTtsError(c.autoplayBlocked);
+                  return;
+                }
+                evictChunk(index);
+                fail(c.ttsUnavailable, index);
+              });
           })
           .catch((caught) => {
             if (token !== playToken.current) return;
-            fail(caught instanceof Error ? caught.message : c.ttsUnavailable);
+            fail(caught instanceof Error ? caught.message : c.ttsUnavailable, index);
           });
       };
 
-      playFrom(0);
+      playFrom(startAt);
     },
     [playingGroup, paused, cancelPlayback, c.audioError, c.autoplayBlocked, c.ttsUnavailable],
   );
@@ -1096,7 +1104,7 @@ export function StudioClient() {
                             const last = lastPlayRef.current;
                             setTtsError(null);
                             setAudioError(false);
-                            if (last) void handlePlayGroup(last.id, last.text);
+                            if (last) void handlePlayGroup(last.id, last.text, last.failedAt ?? 0);
                           }}
                           className="mt-1 font-medium text-accent-ink underline decoration-accent/30 underline-offset-2 hover:decoration-current"
                         >
