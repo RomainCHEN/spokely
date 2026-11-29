@@ -211,6 +211,16 @@ export function StudioClient() {
     };
   }, []);
 
+  useEffect(() => {
+    if (playingGroup !== "full" || activeParagraph == null) return;
+    const paragraph = document.getElementById(`score-paragraph-${activeParagraph}`);
+    if (!paragraph) return;
+    const rect = paragraph.getBoundingClientRect();
+    if (rect.top < 0 || rect.bottom > window.innerHeight) {
+      paragraph.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    }
+  }, [activeParagraph, playingGroup]);
+
   const scrollToScore = useCallback(() => {
     if (typeof window !== "undefined" && window.innerWidth < 1024) {
       window.setTimeout(() => {
@@ -755,11 +765,6 @@ export function StudioClient() {
                   {lang === "zh" ? presetMeta.nameZh : presetMeta.name}
                 </span>
               </div>
-              <div className="mt-3">
-                <PresetPicker value={preset} onChange={handlePresetChange} disabled={phase === "scoring"} />
-                <p className="mt-2 text-[11px] leading-relaxed text-muted">{c.evidenceLegend}</p>
-              </div>
-
               <button
                 type="button"
                 onClick={() => void handleScore()}
@@ -779,6 +784,11 @@ export function StudioClient() {
                   <ArrowRight size={16} />
                 )}
               </button>
+
+              <div className="mt-3">
+                <PresetPicker value={preset} onChange={handlePresetChange} disabled={phase === "scoring"} />
+                <p className="mt-2 text-[11px] leading-relaxed text-muted">{c.evidenceLegend}</p>
+              </div>
 
               <details className="group mt-3 border-t border-rule/70 pt-3">
                 <summary className="flex min-h-10 cursor-pointer list-none items-center justify-between gap-3 text-[11px] font-medium text-muted transition hover:text-ink">
@@ -882,11 +892,15 @@ export function StudioClient() {
             <p className="sr-only" role="status" aria-live="polite">
               {loadingGroup
                 ? t.score.loadingAudio
-                : playingGroup
-                  ? paused
-                    ? t.score.audioPaused
-                    : t.score.audioPlaying
-                  : ""}
+                : playingGroup === "full" && activeParagraph != null
+                  ? `${lang === "zh" ? `第 ${activeParagraph + 1} 段。` : `Paragraph ${activeParagraph + 1}. `}${
+                      paused ? t.score.audioPaused : t.score.audioPlaying
+                    }`
+                  : playingGroup
+                    ? paused
+                      ? t.score.audioPaused
+                      : t.score.audioPlaying
+                    : ""}
             </p>
             <div className="mb-3 flex flex-wrap items-end justify-between gap-3">
               <div>
@@ -968,7 +982,7 @@ export function StudioClient() {
                     aria-disabled={!shownScore}
                   >
                     <Download size={14} /> <span className="hidden sm:inline">{c.export}</span>
-                    <ChevronDown size={11} className="sm:hidden" aria-hidden="true" />
+                    <ChevronDown size={11} className="hidden sm:inline" aria-hidden="true" />
                   </summary>
                   <div className="absolute right-0 z-20 mt-2 w-48 overflow-hidden rounded-xl border border-rule bg-paper-raise p-1 shadow-lift">
                     <button

@@ -1,5 +1,15 @@
 # Changelog
 
+## v0.1.14 — 2026-11-30
+
+Playback cue correctness.
+
+- Mobile score lines now reserve 44px height before the 44px play button, so adjacent line buttons cannot overlap or steal each other’s taps.
+- The active paragraph is marked with `aria-current`, announced as “Paragraph N” in the live status, given a visible left rule, and scrolled into view when full playback moves to it off-screen.
+- “Score again” now sits at the top of the room card, above the preset picker, so it is visible without scrolling the sticky sidebar at 1024/1280.
+- The 320 English action row fits again: the Export chevron is hidden below `sm`, leaving the icon-only control and the full accessible name.
+- All 41 unit tests, 13 Playwright tests, and the production build pass.
+
 ## v0.1.13 — 2026-11-30
 
 Polish after the playback-position release.

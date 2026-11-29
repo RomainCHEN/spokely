@@ -271,8 +271,15 @@ export function ScoreView({
     >
       {score.paragraphs.map((paragraph, paragraphIndex) => {
         const units = speechUnits(paragraph);
+        const paragraphCurrent =
+          activeParagraph === paragraph.index || playingGroup === `para-${paragraph.index}`;
         return (
-          <div className="score-para" key={paragraph.index}>
+          <div
+            id={`score-paragraph-${paragraph.index}`}
+            className="score-para"
+            data-current={paragraphCurrent ? "true" : undefined}
+            key={paragraph.index}
+          >
             {showPlay && onPlayGroup ? (
               <div
                 className="score-para-actions no-print"
@@ -315,7 +322,7 @@ export function ScoreView({
                   : null}
               </div>
             ) : null}
-            <div role="list">
+            <div role="list" aria-current={paragraphCurrent ? "true" : undefined}>
             {paragraph.groups.map((group, groupIndex) => {
               const id = `${paragraph.index}-${groupIndex}`;
               const paraId = `para-${paragraph.index}`;
