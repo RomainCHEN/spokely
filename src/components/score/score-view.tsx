@@ -19,6 +19,7 @@ interface ScoreViewProps {
   showPlay?: boolean;
   playingGroup?: string | null;
   loadingGroup?: string | null;
+  paused?: boolean;
   onPlayGroup?: (id: string, text: string) => void;
   className?: string;
 }
@@ -53,6 +54,7 @@ function BlockPlay({
   ariaLabel,
   playing,
   loading,
+  paused,
   onPlay,
 }: {
   id: string;
@@ -61,19 +63,24 @@ function BlockPlay({
   ariaLabel: string;
   playing: boolean;
   loading: boolean;
+  paused: boolean;
   onPlay: (id: string, text: string) => void;
 }) {
+  const { t } = useLang();
+  const action = playing ? (paused ? t.score.resumeAudio : t.score.pauseAudio) : ariaLabel;
   return (
     <button
       type="button"
       className="score-block-play no-print"
       data-active={playing || undefined}
       onClick={() => onPlay(id, text)}
-      aria-label={`${ariaLabel}: ${text.slice(0, 48)}`}
+      aria-label={`${action}: ${label}`}
+      aria-pressed={playing && !paused}
+      aria-busy={loading}
     >
       {loading ? (
         <Loader2 size={11} className="animate-spin" />
-      ) : playing ? (
+      ) : playing && !paused ? (
         <Pause size={11} />
       ) : (
         <Play size={11} />
@@ -91,6 +98,7 @@ function Line({
   onPlayGroup,
   playing,
   loading,
+  paused,
 }: {
   group: ScoreGroup;
   groupId: string;
@@ -99,8 +107,9 @@ function Line({
   onPlayGroup?: (id: string, text: string) => void;
   playing: boolean;
   loading: boolean;
+  paused: boolean;
 }) {
-  const { t } = useLang();
+  const { t, lang } = useLang();
   const text = group.tokens.map((token) => token.text).join(" ");
   const chars = group.tokens.reduce((sum, token) => sum + token.text.length, 0) + Math.max(0, group.tokens.length - 1);
   return (
@@ -123,11 +132,14 @@ function Line({
           className="score-play no-print"
           data-active={playing}
           onClick={() => onPlayGroup(groupId, text)}
-          aria-label={`${playing ? t.score.pauseLine : t.score.hearLine}: ${text.slice(0, 48)}`}
+          aria-label={playing ? (paused ? t.score.resumeLine : t.score.pauseLine) : t.score.hearLine}
+          aria-pressed={playing && !paused}
+          aria-busy={loading}
+          lang={lang === "zh" ? "zh-CN" : "en"}
         >
           {loading ? (
             <Loader2 size={13} strokeWidth={2.2} className="animate-spin" />
-          ) : playing ? (
+          ) : playing && !paused ? (
             <Pause size={13} strokeWidth={2.2} />
           ) : (
             <Play size={13} strokeWidth={2.2} className="ml-px" />
@@ -236,6 +248,7 @@ export function ScoreView({
   showPlay = false,
   playingGroup,
   loadingGroup,
+  paused = false,
   onPlayGroup,
   className,
 }: ScoreViewProps) {
@@ -256,7 +269,12 @@ export function ScoreView({
         return (
           <div className="score-para" key={paragraph.index}>
             {showPlay && onPlayGroup ? (
-              <div className="score-para-actions no-print" role="group" aria-label={t.score.listenOptions}>
+              <div
+                className="score-para-actions no-print"
+                role="group"
+                aria-label={t.score.listenOptions}
+                lang={lang === "zh" ? "zh-CN" : "en"}
+              >
                 <BlockPlay
                   id={`para-${paragraph.index}`}
                   text={paragraph.text}
@@ -264,18 +282,28 @@ export function ScoreView({
                   ariaLabel={t.score.hearParagraph}
                   playing={playingGroup === `para-${paragraph.index}`}
                   loading={loadingGroup === `para-${paragraph.index}`}
+                  paused={paused}
                   onPlay={onPlayGroup}
                 />
                 {units.length > 1
-                  ? units.map((unit, unitIndex) => (
+                  ? units.map((unit) => (
                       <BlockPlay
                         key={unit.id}
                         id={unit.id}
                         text={unit.text}
-                        label={lang === "zh" ? `句群 ${unitIndex + 1}` : `Sentence group ${unitIndex + 1}`}
+                        label={
+                          lang === "zh"
+                            ? unit.firstSentence === unit.lastSentence
+                              ? `第 ${unit.firstSentence + 1} 句`
+                              : `第 ${unit.firstSentence + 1}–${unit.lastSentence + 1} 句`
+                            : unit.firstSentence === unit.lastSentence
+                              ? `Sentence ${unit.firstSentence + 1}`
+                              : `Sentences ${unit.firstSentence + 1}–${unit.lastSentence + 1}`
+                        }
                         ariaLabel={t.score.hearUnit}
                         playing={playingGroup === unit.id}
                         loading={loadingGroup === unit.id}
+                        paused={paused}
                         onPlay={onPlayGroup}
                       />
                     ))
@@ -295,6 +323,7 @@ export function ScoreView({
                   onPlayGroup={onPlayGroup}
                   playing={playingGroup === id}
                   loading={loadingGroup === id}
+                  paused={paused}
                 />
               );
             })}

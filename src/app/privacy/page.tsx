@@ -14,7 +14,7 @@ const COPY = {
     sections: [
       {
         title: "At a glance",
-        body: "No account, no server-side script database. Your last session lives in this browser’s localStorage and never leaves it unless you score. “Clear this session” removes it; a private window avoids persistence.",
+        body: "No account, no server-side script database. Your last session lives in this browser’s localStorage and never leaves it unless you score or play a line. “Clear this session” removes it; a private window avoids persistence.",
       },
       {
         title: "What you can do",
@@ -48,7 +48,7 @@ const COPY = {
     sections: [
       {
         title: "先说重点",
-        body: "不用注册，服务器端也没有稿件数据库。上一次会话只留在浏览器 localStorage；不生成谱面就不会离开浏览器。点“清空这次会话”即可删除，用无痕窗口则不会留下记录。",
+        body: "不用注册，服务器端也没有稿件数据库。上一次会话只留在浏览器 localStorage；不生成谱面、也不播放示范音，就不会离开浏览器。点“清空这次会话”即可删除，用无痕窗口则不会留下记录。",
       },
       {
         title: "你可以做什么",

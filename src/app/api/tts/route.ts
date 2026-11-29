@@ -1,6 +1,6 @@
 import { NextRequest } from "next/server";
 import { z } from "zod";
-import { synthesizeSpeech } from "@/lib/ai/mimo";
+import { hasCachedSpeech, synthesizeSpeech } from "@/lib/ai/mimo";
 import { TTS_REQUEST_MAX } from "@/lib/speech";
 import { checkTtsRate, clientIp } from "@/lib/rate-limit";
 
@@ -25,7 +25,9 @@ export async function POST(request: NextRequest) {
     return Response.json({ error: `Text must be between 1 and ${TTS_REQUEST_MAX} characters.` }, { status: 400 });
   }
 
-  const limit = checkTtsRate(clientIp(request.headers));
+  const limit = hasCachedSpeech(parsed.data.text, parsed.data.voice)
+    ? { ok: true as const }
+    : checkTtsRate(clientIp(request.headers));
   if (!limit.ok) {
     return Response.json(
       { error: "Voice preview limit reached. Try again later." },

@@ -207,9 +207,9 @@ export const RESEARCH: { en: ResearchCopy; zh: ResearchCopy } = {
     ],
     evalTitle: "How we evaluate",
     evalBody:
-      "These are the gates we would use before claiming efficacy. The first two are cheap and continuous; the third is planned. Current status: six simulated runs passed the plausibility checks. The 20–30-script golden set and the listener study have not been run.",
+      "These are the gates we would use before claiming efficacy. The first two are cheap and continuous; the third is planned. Current status: three scripts were scored with two presets each to check score completeness and plausibility. The 20–30-script expert annotation set and the listener study have not been run.",
     evalSteps: [
-      "Golden set: 20–30 scripts with expert boundary, nucleus, weak-form, and link labels; measure precision/recall and content reconstruction.",
+      "Expert annotation set: 20–30 scripts with expert boundary, nucleus, weak-form, and link labels; measure precision/recall and content reconstruction.",
       "Simulated users: first-time, mobile, Chinese, low-vision, and expert personas complete paste → score → rehearse → export; record task success, time, SUS, and confusion points.",
       "Read-aloud pilot: within-subject plain vs structure+focus vs full flow; listener ratings of comprehensibility, fluency measures, confidence, and NASA-TLX.",
     ],
@@ -233,7 +233,7 @@ export const RESEARCH: { en: ResearchCopy; zh: ResearchCopy } = {
     eyebrow: "研究笔记 · v1.0",
     title: "谱面背后的研究。",
     intro:
-      "Spokely 是一个建立在韵律研究上的设计假设，不是已经验证有效的做法。这一页把三件事分开写：研究支持什么，不支持什么，还需要验证什么。",
+      "Spokely 的标注建立在韵律研究上，但它还是一个设计假设，还没被证明有效。",
     stats: [
       { value: "176", label: "前三份笔记的引用" },
       { value: "40", label: "时效性审计新增的 2023–2026 文献" },
@@ -281,7 +281,7 @@ export const RESEARCH: { en: ResearchCopy; zh: ResearchCopy } = {
       {
         tag: "短语",
         title: "短语要短，重音要少",
-        body: "英语的韵律短语通常四个词左右，很少超过七个；一句话里通常只有一到两个重音（调核和次峰）。",
+        body: "英语的韵律短语通常四个词左右，很少超过七个；每个短语通常只有一到两个重音（调核和次峰）。",
         source: "Skarnitzl, 2026 · Language Teaching",
         href: "https://doi.org/10.1017/S0261444826101451",
       },
@@ -400,7 +400,7 @@ export const RESEARCH: { en: ResearchCopy; zh: ResearchCopy } = {
     ],
     evalTitle: "我们怎么评估",
     evalBody:
-      "这些是我们在说“有效”之前要过的关。前两道成本低，可以经常跑；第三道还没做。当前状态：只做了 6 轮模拟走查；20–30 条专家基准和小样本听者研究都还没做。",
+      "这些是我们在说“有效”之前要过的关。前两道成本低，可以经常跑；第三道还没做。当前状态：只在 3 篇稿子上各用 2 个预设标了一遍，检查的是谱面是否完整、标得是否合理；20–30 篇的专家标注集和听者实验都还没做。",
     evalSteps: [
       "专家标注集：请专家给 20–30 篇稿子标出意群边界、调核、弱读和连读，再测准确率、召回率，并检查原文是否完整还原。",
       "模拟用户：请第一次用的人、手机用户、中文用户、低视力用户和专家分别走完“贴上稿子 → 生成谱面 → 排练 → 导出”，记录完成率、耗时、SUS 可用性评分和卡住的地方。",
@@ -419,7 +419,7 @@ export const RESEARCH: { en: ResearchCopy; zh: ResearchCopy } = {
       { label: "04 · 2023–2026 时效性审计", href: "https://github.com/RomainCHEN/spokely/blob/main/research/04-recency-audit.md", note: "反证、合读理论、更新后的主张矩阵" },
     ],
     caveat:
-      "这一页是设计依据，不是效果证明。如果以后的研究推翻某条原则，我们就改原则。引用放在这里，就是方便你查。",
+      "这些原则来自设计依据，不是效果证明。以后的研究如果推翻其中一条，我们就改；引用都放在这里，方便核对。",
     cta: "进入工作台",
   },
 };

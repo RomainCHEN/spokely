@@ -43,6 +43,16 @@ function config() {
 export const TTS_STYLE =
   "Warm, confident American English speaker in their late twenties. Natural connected speech, relaxed jaw, clear consonants, conversational rather than announcer-like. Medium pace with honest pauses. Do not over-articulate; let weak forms reduce.";
 
+/** Cache hits should not consume the synthesis rate budget. */
+export function hasCachedSpeech(text: string, voice?: string): boolean {
+  const model = process.env.TTS_MODEL || "mimo-v2.5-tts";
+  const selectedVoice = voice || process.env.TTS_VOICE || "mimo_default";
+  const key = createHash("sha256")
+    .update(`${model}|${selectedVoice}|${TTS_STYLE}|${text.trim()}`)
+    .digest("hex");
+  return cache.has(key);
+}
+
 export async function synthesizeSpeech(options: TtsOptions): Promise<TtsResult> {
   const started = Date.now();
   const { key, base, model, voice: defaultVoice } = config();

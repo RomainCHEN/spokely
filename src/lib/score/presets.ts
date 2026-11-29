@@ -104,7 +104,7 @@ export const PRESETS: Record<PresetId, Preset> = {
     description:
       "Contrastive stress, authoritative falls, and strategic floor-holding rises. For interviews, pitches, and on-camera introductions.",
     descriptionZh:
-      "用对比重音把观点顶出来，用降调收住结论，需要时用升调把话接住。适合面试、路演和镜头前自我介绍。",
+      "用对比重音把观点顶出来，用降调收住结论，需要时用升调把话接下去。适合面试、路演和镜头前自我介绍。",
     bestFor: ["Interviews", "Pitches", "Self-introduction"],
     bestForZh: ["面试", "路演", "自我介绍"],
     accent: "us",

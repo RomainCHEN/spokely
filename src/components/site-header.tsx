@@ -110,14 +110,16 @@ export function SiteHeader({ className, showNav = true, studio = false }: { clas
           <button
             type="button"
             onClick={toggle}
-            aria-label={lang === "en" ? "Switch to Chinese" : "切换到英文"}
+            aria-label={lang === "en" ? `${t.header.switchLabel} — Switch to Chinese` : `${t.header.switchLabel} — 切换到英文`}
             className="inline-flex h-10 shrink-0 items-center whitespace-nowrap rounded-full border border-rule px-3 font-mono text-[10px] uppercase tracking-[0.08em] text-muted transition hover:border-ink hover:text-ink"
           >
             {t.header.switchLabel}
           </button>
           {studio ? (
             <Link href="/" className={buttonClass("secondary", "sm", "h-10 shrink-0 gap-1.5 whitespace-nowrap px-4")}>
-              <ArrowLeft size={13} /> {t.header.backHome}
+              <ArrowLeft size={13} />
+              <span className="sm:hidden">{t.header.backHomeShort}</span>
+              <span className="hidden sm:inline">{t.header.backHome}</span>
             </Link>
           ) : (
             <Link

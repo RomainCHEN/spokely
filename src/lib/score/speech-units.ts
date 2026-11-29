@@ -12,6 +12,8 @@ export interface SpeechUnit {
   id: string;
   text: string;
   sentenceCount: number;
+  firstSentence: number;
+  lastSentence: number;
 }
 
 function groupText(group: ScoreGroup): string {
@@ -59,7 +61,17 @@ export function speechUnits(paragraph: ParagraphScore): SpeechUnit[] {
   const sentences = sentenceSpans(paragraph);
   if (sentences.length <= 1) {
     const text = paragraph.text.trim() || sentences[0]?.text || "";
-    return text ? [{ id: `unit-${paragraph.index}-0`, text, sentenceCount: sentences.length || 1 }] : [];
+    return text
+      ? [
+          {
+            id: `unit-${paragraph.index}-0`,
+            text,
+            sentenceCount: sentences.length || 1,
+            firstSentence: 0,
+            lastSentence: Math.max(0, sentences.length - 1),
+          },
+        ]
+      : [];
   }
 
   const units: SpeechUnit[] = [];
@@ -71,6 +83,8 @@ export function speechUnits(paragraph: ParagraphScore): SpeechUnit[] {
       id: `unit-${paragraph.index}-${units.length}`,
       text: current.map((sentence) => sentence.text).join(" "),
       sentenceCount: current.length,
+      firstSentence: sentences.indexOf(current[0]),
+      lastSentence: sentences.indexOf(current[current.length - 1]),
     });
     current = [];
   };

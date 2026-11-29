@@ -1,0 +1,36 @@
+# Adversarial review loop — v0.1.9
+
+**Scope:** homepage, studio, score playback, teleprompter, research, privacy, Chinese copy, mobile 320–1440, keyboard, print, and TTS.
+
+**Method:** four independent adversarial reviewers first tried to break the product; fixes were made from root causes; three reviewers re-checked the changed surfaces. This document records the loop, not a general praise pass.
+
+## Round 1 — attempted failures
+
+- **Product:** two layer controls unreachable at 320–390; Pause restarted the unit; audio errors appeared above the viewport; sentence-group controls were undefined; scoring feedback was off-screen and duplicated; 320 header/actions collided; privacy summary missed playback egress; teleprompter claimed line audio it did not have.
+- **Accessibility:** sticky sidebar taller than the viewport hid focused controls; 320 wordmark overlapped the language chip; layer strip was clipped; playback names/state and non-text contrast failed; Chinese controls sat inside `lang="en"`.
+- **Audio:** reset/navigation left ghost playback; the 128-entry URL cache evicted queued URLs; prefetch ran to the end of the script; pause restarted from chunk 0; empty audio was cached permanently; delayed `play()` lost autoplay activation; chunk cuts could split surrogate pairs.
+- **Copy:** research claimed six simulated user runs when the work was 3 scripts × 2 presets; B/C/D counts were wrong; “每条标注都有研究依据” overclaimed; several meta sentences described the page instead of the evidence.
+
+## Round 1 fixes — first principles
+
+1. **Layout is a width contract, not a padding problem.** Layer controls wrap into rows at narrow widths; the sticky sidebar is capped to the viewport and scrolls internally; the 320 header uses a short Back label and Export becomes an icon-only control with a visible chevron.
+2. **Playback is a session, not a boolean.** Each play session has a token, an AbortController, a chunk queue, a current audio element, and a paused state. Pause keeps the element and position. Reset, rescore, Stop, scope changes, and unmount invalidate the token and abort the queue.
+3. **The error must be where the action is.** TTS failures now appear in a fixed, viewport-visible toast with Retry, not only above the score.
+4. **Prefetch is a window, not a dump.** Only the current and next chunk are fetched. Cache eviction cannot remove a queued URL. Empty/corrupt clips are rejected and evicted; speech splitting is surrogate-safe.
+5. **Name the unit by what it contains.** The middle tier is labelled “Sentences 1–2” / “第 1–2 句” (or “Sentence 3”) instead of an undefined “Sentence group 1”. Controls expose pressed/busy state and the correct language.
+6. **Claims are part of the interface.** Research status now says 3 scripts × 2 presets, not six simulated user runs. Preset evidence is one controlled, one theory-based, two design hypotheses. Privacy and teleprompter copy match the actual playback egress.
+7. **Audio permission belongs to the gesture.** A silent audio element is started synchronously inside the click and reused for the real chunk, so strict autoplay policies do not require a second tap.
+
+## Round 2 verification
+
+- All four product P1s closed; 320 score actions fit one row; layer controls all reachable at 320/390; sticky sidebar focus visible; pause/resume uses the same audio position; error toast visible.
+- Audio reset/navigation ghost playback: 0 plays and 0 post-unmount URLs. 129-chunk playback completed with no cache-eviction error. Empty-clip retry refetches and plays. Pause now stops prefetch at two requests.
+- Accessibility: block controls expose visible label + action + pressed/busy; Chinese playback chrome carries `lang="zh-CN"`; playback borders pass 3:1; sticky focus and layer rings are no longer clipped.
+- Copy review: applied all ten remaining editor findings; music metaphor remains absent.
+
+## Residual
+
+- TTS throttling is still per-process in memory; cache hits are no longer charged, but a multi-instance deployment would need a shared store for a global quota.
+- Block controls are 36px and line audio 36px: above WCAG 2.2 AA’s 24px minimum, below the 44px mobile comfort target.
+- Retry after a failed multi-chunk read starts that unit from chunk 0, though already-generated chunks are cached.
+- The app still uses the term “谱面/韵律谱” as its notation name; it is a reading-layout term, not a music claim.

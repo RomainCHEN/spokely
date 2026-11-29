@@ -36,6 +36,17 @@ describe("splitSpeechText", () => {
     expect(chunks.every((chunk) => chunk.length <= PLAY_CHUNK_CHARS)).toBe(true);
     expect(chunks.join("")).toBe(text);
   });
+
+  it("does not split a surrogate pair", () => {
+    const text = "a" + "😀".repeat(150);
+    const chunks = splitSpeechText(text);
+    expect(chunks.every((chunk) => chunk.length <= PLAY_CHUNK_CHARS)).toBe(true);
+    expect(chunks.join("")).toBe(text);
+    for (const chunk of chunks) {
+      expect(chunk).not.toMatch(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])/);
+      expect(chunk).not.toMatch(/(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/);
+    }
+  });
 });
 
 describe("sentenceSpans and speechUnits", () => {

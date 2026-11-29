@@ -49,7 +49,7 @@ export default function ResearchPage() {
         <section className="container-page py-16 md:py-24">
           <div className="grid gap-10 lg:grid-cols-[0.3fr_0.7fr]">
             <div>
-              <h2 className="mt-3 font-serif text-3xl leading-tight tracking-[-0.02em]">{r.summaryTitle}</h2>
+              <h2 className="font-serif text-3xl leading-tight tracking-[-0.02em]">{r.summaryTitle}</h2>
             </div>
             <ol className="space-y-5">
               {r.summary.map((item, index) => (
@@ -98,6 +98,7 @@ export default function ResearchPage() {
                 </article>
               ))}
             </div>
+            <h3 className="sr-only">{lang === "zh" ? "另外两条限制" : "Two further limits"}</h3>
             <div className="mt-3 grid gap-3 text-[13px] leading-relaxed text-paper/80 sm:grid-cols-2">
               <p>
                 {lang === "zh" ? "示范音是合成的通用美音，不是中立标准。" : "The reference audio is a synthetic General American voice, not a neutral standard."}{" "}
@@ -120,8 +121,8 @@ export default function ResearchPage() {
           </div>
         </section>
 
-        <section id="principles" className="container-page py-16 md:py-24">
-          <h2 className="mt-3 max-w-xl font-serif text-4xl leading-[1.05] tracking-[-0.025em]">{r.principlesTitle}</h2>
+        <section id="principles" className="container-page scroll-mt-24 py-16 md:py-24">
+          <h2 className="max-w-xl font-serif text-4xl leading-[1.05] tracking-[-0.025em]">{r.principlesTitle}</h2>
           <div className="mt-10 grid gap-px overflow-hidden rounded-2xl border border-rule bg-rule sm:grid-cols-2">
             {r.principles.map((item) => (
               <div key={item.n} className="bg-paper-raise p-6">
@@ -139,7 +140,7 @@ export default function ResearchPage() {
         <section className="border-y border-rule bg-paper-deep/40">
           <div className="container-page grid gap-12 py-16 md:py-24 lg:grid-cols-2 lg:gap-20">
             <div>
-              <h2 className="mt-3 font-serif text-3xl leading-tight tracking-[-0.02em]">{r.questionsTitle}</h2>
+              <h2 className="font-serif text-3xl leading-tight tracking-[-0.02em]">{r.questionsTitle}</h2>
               <ul className="mt-6 space-y-4">
                 {r.questions.map((question) => (
                   <li key={question} className="flex gap-3 border-t border-rule pt-4 text-[13px] leading-[1.7] text-ink-soft">
@@ -150,7 +151,7 @@ export default function ResearchPage() {
               </ul>
             </div>
             <div>
-              <h2 className="mt-3 font-serif text-3xl leading-tight tracking-[-0.02em]">{r.evalTitle}</h2>
+              <h2 className="font-serif text-3xl leading-tight tracking-[-0.02em]">{r.evalTitle}</h2>
               <p className="mt-4 text-[14px] leading-[1.75] text-ink-soft">{r.evalBody}</p>
               <ol className="mt-6 space-y-4">
                 {r.evalSteps.map((step, index) => (
@@ -164,11 +165,11 @@ export default function ResearchPage() {
           </div>
         </section>
 
-        <section id="references" className="container-page py-16 md:py-24">
+        <section id="references" className="container-page scroll-mt-24 py-16 md:py-24">
           <h2 className="font-serif text-4xl leading-tight tracking-[-0.025em]">{r.refsTitle}</h2>
           <div className="mt-8 grid gap-x-10 gap-y-4 border-t border-rule pt-6 sm:grid-cols-2">
-            {REFERENCES.map((ref) => (
-              <div key={`${ref.authors}-${ref.title}`} className="text-[11.5px] leading-[1.65] text-muted">
+            {REFERENCES.map((ref, index) => (
+              <div id={`ref-${index}`} key={`${ref.authors}-${ref.title}`} className="scroll-mt-24 text-[12.5px] leading-[1.65] text-muted">
                 <span className="text-ink-soft">{ref.authors}</span> ({ref.year}). <span className="italic">{ref.title}</span>. {ref.venue}.
                 {ref.doi ? (
                   <>
@@ -191,7 +192,7 @@ export default function ResearchPage() {
 
         <section className="border-t border-rule bg-paper-deep/40">
           <div className="container-page py-16 md:py-24">
-            <h2 className="mt-3 font-serif text-4xl leading-tight tracking-[-0.025em]">{r.notesTitle}</h2>
+            <h2 className="font-serif text-4xl leading-tight tracking-[-0.025em]">{r.notesTitle}</h2>
             <div className="mt-8 grid gap-3 sm:grid-cols-2">
               {r.notes.map((note) => (
                 <a key={note.href} href={note.href} target="_blank" rel="noreferrer" className="group flex items-start justify-between gap-4 rounded-xl border border-rule bg-paper-raise p-4 transition hover:border-ink/30">

@@ -16,6 +16,27 @@ const ndjson = [
   .map((event) => JSON.stringify(event))
   .join("\n") + "\n";
 
+
+function silentWav(seconds = 2): Buffer {
+  const rate = 8000;
+  const samples = rate * seconds;
+  const buffer = Buffer.alloc(44 + samples * 2);
+  buffer.write("RIFF", 0);
+  buffer.writeUInt32LE(36 + samples * 2, 4);
+  buffer.write("WAVE", 8);
+  buffer.write("fmt ", 12);
+  buffer.writeUInt32LE(16, 16);
+  buffer.writeUInt16LE(1, 20);
+  buffer.writeUInt16LE(1, 22);
+  buffer.writeUInt32LE(rate, 24);
+  buffer.writeUInt32LE(rate * 2, 28);
+  buffer.writeUInt16LE(2, 32);
+  buffer.writeUInt16LE(16, 34);
+  buffer.write("data", 36);
+  buffer.writeUInt32LE(samples * 2, 40);
+  return buffer;
+}
+
 async function mockStudio(page: import("@playwright/test").Page) {
   await page.route("**/api/annotate", (route) =>
     route.fulfill({
@@ -215,4 +236,41 @@ test("offers full, paragraph, and sentence-group playback", async ({ page }) => 
   await page.getByRole("button", { name: /Read the full script/i }).click();
   await expect.poll(() => ttsBody?.text ?? "").toContain("Most of us can write the words.");
   expect(ttsBody!.text).toContain("we're here to shape the line.");
+});
+
+
+test("audio pause resumes the same playback instead of restarting", async ({ page }) => {
+  await mockStudio(page);
+  await page.route("**/api/tts", (route) =>
+    route.fulfill({ status: 200, contentType: "audio/wav", body: silentWav(8) }),
+  );
+  await page.goto("/studio");
+  await page.fill("#script", DEMO_SCRIPT);
+  await page.getByRole("button", { name: /Score this script/i }).click();
+  await page.waitForFunction(() => document.querySelectorAll(".score-line").length > 3);
+  await page.getByRole("button", { name: /Read the full script/i }).click();
+  await expect(page.getByRole("button", { name: /Pause full script/i })).toBeVisible();
+  await page.waitForTimeout(400);
+  await page.getByRole("button", { name: /Pause full script/i }).click();
+  await expect(page.getByRole("button", { name: /Resume full script/i })).toBeVisible();
+  await page.getByRole("button", { name: /Resume full script/i }).click();
+  await expect(page.getByRole("button", { name: /Pause full script/i })).toBeVisible();
+});
+
+test("audio failure is visible at the current scroll position", async ({ page }) => {
+  await mockStudio(page);
+  await page.route("**/api/tts", (route) =>
+    route.fulfill({ status: 502, contentType: "application/json", body: JSON.stringify({ error: "nope" }) }),
+  );
+  await page.goto("/studio");
+  await page.fill("#script", DEMO_SCRIPT);
+  await page.getByRole("button", { name: /Score this script/i }).click();
+  await page.waitForFunction(() => document.querySelectorAll(".score-line").length > 3);
+  await page.getByRole("button", { name: /Read the full script/i }).click();
+  const retry = page.getByRole("button", { name: "Try again", exact: true });
+  await expect(retry).toBeVisible();
+  const box = await retry.boundingBox();
+  expect(box).not.toBeNull();
+  expect(box!.y).toBeGreaterThan(0);
+  expect(box!.y + box!.height).toBeLessThan(page.viewportSize()!.height);
 });

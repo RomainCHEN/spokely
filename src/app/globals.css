@@ -302,12 +302,13 @@ body::after {
 
 .score-block-play {
   display: inline-flex;
-  min-height: 2rem;
+  min-height: 2.25rem;
   align-items: center;
   gap: 0.32rem;
-  border: 1px solid var(--score-rule);
+  border: 1px solid color-mix(in srgb, var(--score-ink) 55%, transparent);
   border-radius: 999px;
   padding: 0 0.55rem;
+  background: color-mix(in srgb, var(--score-paper) 94%, var(--score-ink) 6%);
   color: var(--score-muted);
   font-family: var(--font-mono);
   font-size: 11px;
@@ -320,7 +321,7 @@ body::after {
 .score-block-play[data-active="true"] {
   border-color: var(--score-ink);
   color: var(--score-ink);
-  background: var(--score-paper);
+  background: color-mix(in srgb, var(--score-paper) 86%, var(--score-ink) 14%);
 }
 
 .score-line {
@@ -639,12 +640,11 @@ body::after {
   min-width: 36px;
   min-height: 36px;
   border-radius: 999px;
-  border: 1px solid var(--score-rule);
-  background: var(--score-paper);
+  border: 1px solid color-mix(in srgb, var(--score-ink) 45%, transparent);
+  background: color-mix(in srgb, var(--score-paper) 94%, var(--score-ink) 6%);
   color: var(--score-ink-soft);
   opacity: 1;
   transform: translateX(0);
-  background: transparent;
   transition: opacity 180ms ease, color 180ms ease, border-color 180ms ease;
 }
 
@@ -652,8 +652,8 @@ body::after {
 .score-line:focus-within .score-play,
 .score-play[data-active="true"] {
   opacity: 1;
-  border-color: var(--score-rule);
-  background: var(--score-paper);
+  border-color: var(--score-ink);
+  background: color-mix(in srgb, var(--score-paper) 86%, var(--score-ink) 14%);
 }
 
 .score-play:hover {

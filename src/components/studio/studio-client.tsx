@@ -23,7 +23,7 @@ import {
 } from "lucide-react";
 import { SiteHeader } from "@/components/site-header";
 import { ScoreView } from "@/components/score/score-view";
-import { splitSpeechText } from "@/lib/speech";
+import { SILENT_AUDIO, splitSpeechText } from "@/lib/speech";
 import { DEFAULT_LAYERS, layersForPreset, type ScoreLayers } from "@/lib/score/layers";
 import { Legend } from "@/components/score/legend";
 import Link from "next/link";
@@ -113,7 +113,9 @@ export function StudioClient() {
   const [rehearsal, setRehearsal] = useState(false);
   const [playingGroup, setPlayingGroup] = useState<string | null>(null);
   const [loadingGroup, setLoadingGroup] = useState<string | null>(null);
+  const [paused, setPaused] = useState(false);
   const [ttsError, setTtsError] = useState<string | null>(null);
+  const [audioError, setAudioError] = useState(false);
   const [copied, setCopied] = useState<"score" | "original" | null>(null);
   const [hydrated, setHydrated] = useState(false);
   const [printedAt, setPrintedAt] = useState("");
@@ -123,7 +125,10 @@ export function StudioClient() {
   const previewRef = useRef<HTMLDivElement>(null);
   const errorRef = useRef<HTMLHeadingElement>(null);
   const audioRef = useRef<HTMLAudioElement | null>(null);
+  const unlockRef = useRef<HTMLAudioElement | null>(null);
   const ttsCache = useRef<Map<string, string>>(new Map());
+  const ttsAbortRef = useRef<AbortController | null>(null);
+  const lastPlayRef = useRef<{ id: string; text: string } | null>(null);
   const playToken = useRef(0);
 
   const handlePresetChange = useCallback((id: PresetId) => {
@@ -190,7 +195,10 @@ export function StudioClient() {
   useEffect(() => {
     return () => {
       abortRef.current?.abort();
+      playToken.current += 1;
+      ttsAbortRef.current?.abort();
       audioRef.current?.pause();
+      unlockRef.current?.pause();
       for (const url of ttsCache.current.values()) URL.revokeObjectURL(url);
     };
   }, []);
@@ -211,6 +219,25 @@ export function StudioClient() {
     }, 80);
     return () => window.clearTimeout(timer);
   }, [phase, scrollToScore]);
+
+  const clearPlaybackNotice = useCallback(() => {
+    setTtsError(null);
+    setAudioError(false);
+    lastPlayRef.current = null;
+  }, []);
+
+  const cancelPlayback = useCallback(() => {
+    playToken.current += 1;
+    ttsAbortRef.current?.abort();
+    ttsAbortRef.current = null;
+    audioRef.current?.pause();
+    audioRef.current = null;
+    unlockRef.current?.pause();
+    unlockRef.current = null;
+    setPlayingGroup(null);
+    setLoadingGroup(null);
+    setPaused(false);
+  }, []);
 
   const handleScore = useCallback(async (variation = false) => {
     const scriptToScore = script;
@@ -234,6 +261,7 @@ export function StudioClient() {
 
     setPhase("scoring");
     setError(null);
+    scrollToScore();
     setFallbacks(0);
     setPartial(new Map());
     setMeta({ total: 0, words: count });
@@ -241,8 +269,8 @@ export function StudioClient() {
     setScoredScript(scriptToScore);
     setScoredDeep(deep);
     setView("score");
-    setPlayingGroup(null);
-    audioRef.current?.pause();
+    cancelPlayback();
+    clearPlaybackNotice();
 
     const collected: ParagraphScore[] = [];
     let sawDone = false;
@@ -354,12 +382,14 @@ export function StudioClient() {
       setPhase("error");
       scrollToScore();
     }
-  }, [script, preset, accent, deep, scrollToScore, c.errorFallback, c.tooShort, c.tooLong]);
+  }, [script, preset, accent, deep, scrollToScore, cancelPlayback, clearPlaybackNotice, c.errorFallback, c.tooShort, c.tooLong]);
 
   const stop = useCallback(() => {
     abortRef.current?.abort();
+    cancelPlayback();
+    clearPlaybackNotice();
     setPhase(score ? "ready" : "idle");
-  }, [score, c.clipboardBlocked]);
+  }, [score, cancelPlayback, clearPlaybackNotice]);
 
   const reset = useCallback(() => {
     if ((script.trim() || score) && !window.confirm(c.clearConfirm)) return;
@@ -370,28 +400,62 @@ export function StudioClient() {
     setPartial(new Map());
     setError(null);
     setPhase("idle");
-    setPlayingGroup(null);
-    audioRef.current?.pause();
+    cancelPlayback();
+    clearPlaybackNotice();
     try {
       window.localStorage.removeItem(STORAGE_KEY);
     } catch {
       // ignore
     }
-  }, [script, score, c.clearConfirm]);
+  }, [script, score, cancelPlayback, clearPlaybackNotice, c.clearConfirm]);
 
   const handlePlayGroup = useCallback(
     (id: string, text: string) => {
-      const token = ++playToken.current;
       if (playingGroup === id) {
-        audioRef.current?.pause();
-        setPlayingGroup(null);
-        setLoadingGroup(null);
+        const audio = audioRef.current;
+        if (paused && audio && !audio.ended) {
+          setTtsError(null);
+          setAudioError(false);
+          void audio
+            .play()
+            .then(() => setPaused(false))
+            .catch((error: unknown) => {
+              setPaused(true);
+              setAudioError(true);
+              setTtsError(
+                error instanceof DOMException && error.name === "NotAllowedError"
+                  ? c.autoplayBlocked
+                  : c.ttsUnavailable,
+              );
+            });
+          return;
+        }
+        if (audio && !audio.paused && !audio.ended) {
+          audio.pause();
+          setPaused(true);
+          return;
+        }
+        cancelPlayback();
         return;
       }
-      audioRef.current?.pause();
+
+      cancelPlayback();
+      const token = playToken.current;
+      const controller = new AbortController();
+      ttsAbortRef.current = controller;
       setTtsError(null);
+      setAudioError(false);
       setPlayingGroup(id);
       setLoadingGroup(id);
+      setPaused(false);
+      lastPlayRef.current = { id, text };
+
+      // Unlock audio inside the click gesture. The actual chunk is attached to
+      // this element later; a new element would be blocked on strict browsers.
+      const unlock = new Audio(SILENT_AUDIO);
+      unlock.preload = "auto";
+      unlockRef.current = unlock;
+      void unlock.play().catch(() => {});
 
       const chunks = splitSpeechText(text);
       if (!chunks.length) {
@@ -401,6 +465,26 @@ export function StudioClient() {
       }
 
       const tasks: Array<Promise<string> | undefined> = new Array(chunks.length);
+      let playIndex = 0;
+      let nextToPrefetch = 0;
+
+      const fail = (message: string) => {
+        if (token !== playToken.current) return;
+        controller.abort();
+        setPlayingGroup(null);
+        setLoadingGroup(null);
+        setPaused(false);
+        setAudioError(true);
+        setTtsError(message);
+      };
+
+      const evictChunk = (index: number) => {
+        const chunk = chunks[index];
+        const cached = ttsCache.current.get(chunk);
+        if (!cached) return;
+        URL.revokeObjectURL(cached);
+        ttsCache.current.delete(chunk);
+      };
 
       const fetchChunk = (index: number): Promise<string> => {
         const existing = tasks[index];
@@ -413,12 +497,15 @@ export function StudioClient() {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ text: chunk }),
+            signal: AbortSignal.any([controller.signal, AbortSignal.timeout(30_000)]),
           });
           if (!response.ok) {
-            const data = (await response.json().catch(() => ({}))) as { error?: string };
-            throw new Error(data.error || "The reference voice is unavailable.");
+            throw new Error(response.status === 429 ? c.ttsLimit : c.ttsUnavailable);
           }
           const blob = await response.blob();
+          if (!blob.size || !blob.type.startsWith("audio/")) {
+            throw new Error("The reference voice returned an empty clip.");
+          }
           const url = URL.createObjectURL(blob);
           if (ttsCache.current.size >= 128) {
             const oldest = ttsCache.current.keys().next().value;
@@ -435,62 +522,65 @@ export function StudioClient() {
         return task;
       };
 
-      // Fetch the next chunks while the current one plays. The first chunk is
-      // intentionally small, so full-script playback starts after one short
-      // request instead of waiting for the whole script.
-      let next = 0;
-      const workers = Array.from({ length: Math.min(2, chunks.length) }, async () => {
-        for (;;) {
-          const index = next;
-          next += 1;
-          if (index >= chunks.length) return;
-          try {
-            await fetchChunk(index);
-          } catch {
-            // The playback loop reports the error at the chunk it needs.
-          }
+      // Keep only the current chunk and one ahead in flight. The cache cannot
+      // evict a URL that is still queued, and a long script does not consume
+      // the whole hourly TTS budget while the user is paused.
+      const prefetch = () => {
+        while (nextToPrefetch < chunks.length && nextToPrefetch <= playIndex + 1) {
+          const index = nextToPrefetch;
+          nextToPrefetch += 1;
+          void fetchChunk(index).catch(() => {
+            // playFrom reports the error when it reaches this chunk.
+          });
         }
-      });
-      void Promise.all(workers);
+      };
 
       const playFrom = (index: number) => {
-        if (token !== playToken.current) return;
+        if (token !== playToken.current || controller.signal.aborted) return;
         if (index >= chunks.length) {
           setPlayingGroup(null);
           setLoadingGroup(null);
+          setPaused(false);
           return;
         }
+        playIndex = index;
+        prefetch();
         fetchChunk(index)
           .then((url) => {
-            if (token !== playToken.current) return;
-            const audio = new Audio(url);
+            if (token !== playToken.current || controller.signal.aborted) return;
+            const audio = unlockRef.current ?? new Audio();
+            unlockRef.current = null;
+            audio.src = url;
             audioRef.current = audio;
             setLoadingGroup(null);
             setPlayingGroup(id);
+            setPaused(false);
             audio.onended = () => playFrom(index + 1);
             audio.onerror = () => {
-              setPlayingGroup(null);
-              setLoadingGroup(null);
-              setTtsError(c.audioError);
+              evictChunk(index);
+              fail(c.audioError);
             };
-            void audio.play().catch(() => {
+            void audio.play().catch((error: unknown) => {
               if (token !== playToken.current) return;
-              setPlayingGroup(null);
-              setLoadingGroup(null);
-              setTtsError(c.ttsUnavailable);
+              if (error instanceof DOMException && error.name === "NotAllowedError") {
+                setPaused(true);
+                setAudioError(true);
+                setTtsError(c.autoplayBlocked);
+                return;
+              }
+              evictChunk(index);
+              fail(c.ttsUnavailable);
             });
           })
           .catch((caught) => {
             if (token !== playToken.current) return;
-            setPlayingGroup(null);
-            setLoadingGroup(null);
-            setTtsError(caught instanceof Error ? caught.message : c.ttsUnavailable);
+            fail(caught instanceof Error ? caught.message : c.ttsUnavailable);
           });
       };
 
       playFrom(0);
     },
-    [playingGroup, c.audioError, c.ttsUnavailable],
+    [playingGroup, paused, cancelPlayback, c.audioError, c.autoplayBlocked, c.ttsUnavailable],
   );
 
   const copyScore = useCallback(async () => {
@@ -500,6 +590,7 @@ export function StudioClient() {
       setCopied("score");
       window.setTimeout(() => setCopied(null), 1800);
     } catch {
+      setAudioError(false);
       setTtsError(c.clipboardBlocked);
     }
   }, [score, c.clipboardBlocked]);
@@ -570,7 +661,7 @@ export function StudioClient() {
         </div>
 
         <div className="grid gap-5 lg:grid-cols-[370px_minmax(0,1fr)] xl:grid-cols-[405px_minmax(0,1fr)]">
-          <aside className="no-print space-y-4 lg:sticky lg:top-[88px] lg:self-start">
+          <aside className="no-print space-y-4 lg:sticky lg:top-[88px] lg:max-h-[calc(100dvh-7rem)] lg:self-start lg:overflow-y-auto lg:overscroll-contain lg:pb-3 lg:[scrollbar-gutter:stable]">
             <section className="rounded-2xl border border-rule bg-paper-raise p-4 shadow-paper">
               <div className="flex items-center justify-between">
                 <label htmlFor="script" className="font-mono text-[10px] uppercase tracking-[0.16em] text-ink">
@@ -631,6 +722,26 @@ export function StudioClient() {
                 <PresetPicker value={preset} onChange={handlePresetChange} disabled={phase === "scoring"} />
                 <p className="mt-2 text-[11px] leading-relaxed text-muted">{c.evidenceLegend}</p>
               </div>
+
+              <button
+                type="button"
+                onClick={() => void handleScore()}
+                disabled={!canScore}
+                className={cn(
+                  buttonClass("primary", "lg", "mt-4 w-full justify-between px-5"),
+                  (!shownScore || phase === "scoring") && "hidden",
+                )}
+              >
+                <span className="flex items-center gap-2">
+                  {phase === "scoring" ? <Loader2 size={16} className="animate-spin" /> : <Sparkles size={16} />}
+                  {phase === "scoring" ? c.scoring : score ? c.scoreAgain : c.scoreButton}
+                </span>
+                {phase === "scoring" ? (
+                  <span className="font-mono text-[10px] text-paper/60">{partial.size}/{meta.total || "…"}</span>
+                ) : (
+                  <ArrowRight size={16} />
+                )}
+              </button>
 
               <details className="group mt-3 border-t border-rule/70 pt-3">
                 <summary className="flex min-h-10 cursor-pointer list-none items-center justify-between gap-3 text-[11px] font-medium text-muted transition hover:text-ink">
@@ -693,34 +804,7 @@ export function StudioClient() {
                 </div>
               </details>
 
-              <button
-                type="button"
-                onClick={() => void handleScore()}
-                disabled={!canScore}
-                className={cn(
-                  buttonClass("primary", "lg", "mt-4 w-full justify-between px-5"),
-                  (!shownScore || phase === "scoring") && "hidden",
-                )}
-              >
-                <span className="flex items-center gap-2">
-                  {phase === "scoring" ? <Loader2 size={16} className="animate-spin" /> : <Sparkles size={16} />}
-                  {phase === "scoring" ? c.scoring : score ? c.scoreAgain : c.scoreButton}
-                </span>
-                {phase === "scoring" ? (
-                  <span className="font-mono text-[10px] text-paper/60">{partial.size}/{meta.total || "…"}</span>
-                ) : (
-                  <ArrowRight size={16} />
-                )}
-              </button>
-              {phase === "scoring" ? (
-                <button
-                  type="button"
-                  onClick={stop}
-                  className="mt-2 flex w-full items-center justify-center gap-1.5 text-[11px] text-muted transition hover:text-ink"
-                >
-                  <Square size={10} /> {c.stop}
-                </button>
-              ) : score ? (
+              {score ? (
                 <button
                   type="button"
                   onClick={() => void handleScore(true)}
@@ -758,6 +842,15 @@ export function StudioClient() {
             <p className="sr-only" role="status" aria-live="polite">
               {phase === "scoring" ? c.scoring : shownScore ? c.scoreReady : ""}
             </p>
+            <p className="sr-only" role="status" aria-live="polite">
+              {loadingGroup
+                ? t.score.loadingAudio
+                : playingGroup
+                  ? paused
+                    ? t.score.audioPaused
+                    : t.score.audioPlaying
+                  : ""}
+            </p>
             <div className="mb-3 flex flex-wrap items-end justify-between gap-3">
               <div>
                 <p className="score-eyebrow eyebrow">{c.scoreEyebrow}</p>
@@ -765,9 +858,9 @@ export function StudioClient() {
                   {shownScore ? c.scoreTitle : c.emptyTitle}
                 </h2>
               </div>
-              <div className="no-print flex flex-wrap items-center justify-end gap-2">
+              <div className="no-print flex flex-wrap items-center justify-end gap-1.5 sm:gap-2">
                 {phase === "scoring" ? (
-                  <span className="inline-flex h-9 items-center gap-2 rounded-full border border-rule bg-paper px-4 text-[11px] text-muted">
+                  <span className="hidden h-9 items-center gap-2 rounded-full border border-rule bg-paper px-4 text-[11px] text-muted sm:inline-flex">
                     <Loader2 size={13} className="animate-spin" />
                     {c.scoring} {partial.size}/{meta.total || "…"}
                     <button type="button" onClick={stop} className="underline decoration-rule underline-offset-2 hover:text-ink">
@@ -780,20 +873,38 @@ export function StudioClient() {
                       type="button"
                       onClick={() => void handlePlayGroup("full", fullText)}
                       className={buttonClass("secondary", "sm", "shrink-0 gap-2 whitespace-nowrap")}
-                      aria-label={playingGroup === "full" ? t.score.pauseFull : t.score.playFull}
+                      aria-label={
+                        playingGroup === "full"
+                          ? paused
+                            ? `${t.score.resumeFullShort} — ${t.score.resumeFull}`
+                            : `${t.score.pauseFullShort} — ${t.score.pauseFull}`
+                          : `${t.score.playFullShort} — ${t.score.playFull}`
+                      }
+                      aria-pressed={playingGroup === "full" && !paused}
+                      aria-busy={loadingGroup === "full"}
                     >
                       {loadingGroup === "full" ? (
                         <Loader2 size={14} className="animate-spin" />
-                      ) : playingGroup === "full" ? (
+                      ) : playingGroup === "full" && !paused ? (
                         <Pause size={14} />
+                      ) : playingGroup === "full" ? (
+                        <Play size={14} />
                       ) : (
                         <Volume2 size={14} />
                       )}
                       <span className="sm:hidden">
-                        {playingGroup === "full" ? t.score.pauseFullShort : t.score.playFullShort}
+                        {playingGroup === "full"
+                          ? paused
+                            ? t.score.resumeFullShort
+                            : t.score.pauseFullShort
+                          : t.score.playFullShort}
                       </span>
                       <span className="hidden sm:inline">
-                        {playingGroup === "full" ? t.score.pauseFull : t.score.playFull}
+                        {playingGroup === "full"
+                          ? paused
+                            ? t.score.resumeFull
+                            : t.score.pauseFull
+                          : t.score.playFull}
                       </span>
                     </button>
                     <button
@@ -813,10 +924,12 @@ export function StudioClient() {
                       }}
                     >
                   <summary
-                    className={buttonClass("secondary", "sm", "cursor-pointer list-none gap-2 disabled:opacity-40")}
+                    className={buttonClass("secondary", "sm", "cursor-pointer list-none gap-2 whitespace-nowrap disabled:opacity-40")}
+                    aria-label={c.export}
                     aria-disabled={!shownScore}
                   >
-                    <Download size={14} /> {c.export}
+                    <Download size={14} /> <span className="hidden sm:inline">{c.export}</span>
+                    <ChevronDown size={11} className="sm:hidden" aria-hidden="true" />
                   </summary>
                   <div className="absolute right-0 z-20 mt-2 w-48 overflow-hidden rounded-xl border border-rule bg-paper-raise p-1 shadow-lift">
                     <button
@@ -885,7 +998,7 @@ export function StudioClient() {
               </div>
 
               {shownScore ? (
-                <div className="no-print flex flex-wrap items-center justify-between gap-3 border-b border-rule bg-paper/40 px-4 py-3">
+                <div className="no-print grid gap-3 border-b border-rule bg-paper/40 px-4 py-3 sm:flex sm:flex-wrap sm:items-center sm:justify-between">
                   <div className="flex items-center gap-3">
                     <div className="flex rounded-full border border-rule bg-paper-raise p-0.5">
                       {(["score", "plain"] as const).map((mode) => (
@@ -908,7 +1021,7 @@ export function StudioClient() {
                       {formatDuration(shownScore.stats.estimatedSeconds)}
                     </span>
                   </div>
-                  <div className="flex items-center gap-2">
+                  <div className="flex min-w-0 items-center gap-2 sm:justify-end">
                     {!layers.weak && !layers.links ? (
                       <button
                         type="button"
@@ -968,11 +1081,31 @@ export function StudioClient() {
                 ) : null}
 
                 {ttsError ? (
-                  <div role="status" aria-live="polite" className="no-print mb-5 flex items-start gap-2 rounded-lg border border-rule bg-paper px-3 py-2.5 text-[12px] text-muted">
-                    <Info size={14} className="mt-0.5 shrink-0" />
-                    <p className="flex-1">{ttsError}</p>
-                    <button type="button" onClick={() => setTtsError(null)} aria-label={c.dismiss}>
-                      <X size={13} />
+                  <div
+                    role="status"
+                    aria-live="polite"
+                    className="no-print fixed inset-x-4 bottom-4 z-50 mx-auto flex max-w-lg items-start gap-3 rounded-xl border border-rule bg-paper px-4 py-3 text-[13px] text-ink-soft shadow-lift"
+                  >
+                    <Info size={15} className="mt-0.5 shrink-0 text-accent-ink" />
+                    <div className="min-w-0 flex-1">
+                      <p>{ttsError}</p>
+                      {audioError ? (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const last = lastPlayRef.current;
+                            setTtsError(null);
+                            setAudioError(false);
+                            if (last) void handlePlayGroup(last.id, last.text);
+                          }}
+                          className="mt-1 font-medium text-accent-ink underline decoration-accent/30 underline-offset-2 hover:decoration-current"
+                        >
+                          {c.tryAgain}
+                        </button>
+                      ) : null}
+                    </div>
+                    <button type="button" onClick={() => { setTtsError(null); setAudioError(false); }} aria-label={c.dismiss} className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full hover:bg-paper-deep">
+                      <X size={14} />
                     </button>
                   </div>
                 ) : null}
@@ -1001,6 +1134,7 @@ export function StudioClient() {
                       showPlay
                       playingGroup={playingGroup}
                       loadingGroup={loadingGroup}
+                      paused={paused}
                       onPlayGroup={handlePlayGroup}
                     />
                     {phase === "scoring" ? (
@@ -1086,7 +1220,7 @@ export function StudioClient() {
           </section>
         </div>
 
-        {!shownScore || phase === "scoring" ? (
+        {(!shownScore && phase !== "error") || phase === "scoring" ? (
           <div className="no-print fixed inset-x-0 bottom-0 z-30 border-t border-rule bg-paper/95 px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur sm:hidden">
             <button
               type="button"
