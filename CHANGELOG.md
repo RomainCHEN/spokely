@@ -1,5 +1,16 @@
 # Changelog
 
+## v0.1.6 — 2026-11-29
+
+oil-tone Chinese writing pass.
+
+- Rewrote the privacy title from “稿子是你的，处理方式要讲清楚。” to “稿子怎么处理”, removing the topic-comment + abstract-noun construction and the sentence-level slogan rhythm.
+- Replaced the studio H1 with “把稿子变成能读的谱” and controlled the mobile line break so it reads “把稿子变成 / 能读的谱” instead of splitting a word.
+- Shortened and de-sloganized Chinese headings: “四步做出能读的谱”, “每条标注都有研究依据”, “口音会影响信任”, “常见问题”.
+- Applied oil-tone rules across the Chinese copy: natural subject–verb–object order, complete relations, no “不是 A，而是 B” scaffolding, no forced parallel clauses, no empty transitions, no title-colon slogans, and no invented facts.
+- Replaced remaining jargon with everyday Chinese: “调核”, “重音”, “连读”, “停顿” are kept where they are explained; “标注规则”, “专家标注集”, “重音位置”, “稿子” replace “标注习惯”, “金标准”, “焦点”, “脚本”.
+- All 34 unit tests, 10 Playwright tests, and the production build pass.
+
 ## v0.1.5 — 2026-11-29
 
 Chinese copy rewrite.

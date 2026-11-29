@@ -490,7 +490,13 @@ export function StudioClient() {
         <div className="no-print mb-7 flex flex-wrap items-end justify-between gap-4">
           <div>
             <h1 className="font-serif text-[2.6rem] leading-none tracking-[-0.03em] sm:text-5xl">
-              {c.title}
+              {lang === "zh" ? (
+                <>
+                  把稿子<span className="whitespace-nowrap">变成</span>能读的谱
+                </>
+              ) : (
+                c.title
+              )}
             </h1>
           </div>
 

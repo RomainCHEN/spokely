@@ -45,7 +45,7 @@ test("landing, language toggle, and research page", async ({ page }) => {
   }
 
   await page.goto("/privacy");
-  await expect(page.locator("h1")).toContainText("稿子是你的");
+  await expect(page.locator("h1")).toContainText("稿子怎么处理");
 });
 
 test("studio: score, toggle fusion, rehearse, and localize", async ({ page }) => {
@@ -68,7 +68,7 @@ test("studio: score, toggle fusion, rehearse, and localize", async ({ page }) =>
   await expect(page.getByText("Rehearsal", { exact: true })).toBeHidden();
 
   await page.getByRole("button", { name: /Switch to Chinese/ }).click();
-  await expect(page.locator("h1")).toContainText("稿子进来");
+  await expect(page.locator("h1")).toContainText("把稿子变成");
 });
 
 

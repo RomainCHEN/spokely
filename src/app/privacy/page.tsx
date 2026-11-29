@@ -43,7 +43,7 @@ const COPY = {
   },
   zh: {
     eyebrow: "隐私",
-    title: "稿子是你的，处理方式要讲清楚。",
+    title: "稿子怎么处理",
     updated: "最后更新 · 2026 年 11 月 29 日",
     sections: [
       {

@@ -241,14 +241,14 @@ export const RESEARCH: { en: ResearchCopy; zh: ResearchCopy } = {
     ],
     summaryTitle: "先说结论",
     summary: [
-      "韵律教学总体有帮助，但效果取决于测什么。技术反馈对单个音的帮助，比对语调、重音这些层面的帮助更稳定（Ngo & Chen, 2023）。",
+      "韵律教学总体有帮助，但效果取决于测什么。技术反馈对单个音更有效，对语调、重音这些层面则没那么稳定（Ngo & Chen, 2023）。",
       "意群和调核是证据最扎实的两块。弱读、连读、语调更像风格选择，它们能不能提高清晰度，目前还没有定论（Jenkins；Munro & Derwing）。",
-      "视觉提示有潜力，但不会自己把意思讲清楚。用简化的语调线，配少量重音标记，效果最好；符号一多，反而增加负担（Fischer et al., 2026；Pataca et al., 2023）。",
+      "视觉提示有潜力，但不能代替解释。用简化的语调线，配少量重音标记，效果最好；符号一多，反而增加负担（Fischer et al., 2026；Pataca et al., 2023）。",
       "口音偏见确实存在。2025 年的元分析发现，它不能只用可理解度来解释；说得清楚有帮助，但消不掉偏见（Maindidze & Randall, 2025）。",
     ],
     evidenceTitle: "我们依据什么",
     evidenceIntro:
-      "每个预设背后都是一组取舍。下面这些研究，是这套谱面每个“为什么”的出处。",
+      "每个预设背后都是一组取舍。下面这些研究，是这套谱面每条规则的出处。",
     evidence: [
       {
         tag: "分组",
@@ -314,7 +314,7 @@ export const RESEARCH: { en: ResearchCopy; zh: ResearchCopy } = {
       {
         tag: "反证 01",
         title: "韵律不是全部",
-        body: "Quamer et al. (2025) 把音段和韵律分开看，发现音段特征对可理解度的影响有时比韵律更大。我们不纠正单个音素。",
+        body: "Quamer et al. (2025) 把单个音和语调分开看，发现单个音对理解的影响有时比语调更大。我们不纠正单个音。",
         source: "Quamer et al., 2025 · IEEE TASLP",
         href: "https://doi.org/10.1109/TASLPRO.2025.3592320",
       },
