@@ -77,12 +77,7 @@ export function Method() {
   return (
     <section id="method" className="scroll-mt-20">
       <div className="container-page py-20 md:py-28">
-        <div className="flex flex-col gap-5 md:flex-row md:items-end md:justify-between">
-          <div>
-            <h2 className="mt-4 max-w-xl font-serif text-4xl leading-[1.04] tracking-[-0.025em] sm:text-5xl">{t.method.title}</h2>
-          </div>
-          <p className="max-w-sm text-[14px] leading-relaxed text-muted">{t.method.intro}</p>
-        </div>
+        <h2 className="max-w-xl font-serif text-4xl leading-[1.04] tracking-[-0.025em] sm:text-5xl">{t.method.title}</h2>
 
         <div className="mt-12 grid gap-px overflow-hidden rounded-2xl border border-rule bg-rule sm:grid-cols-2">
           {t.method.steps.map((step, index) => {

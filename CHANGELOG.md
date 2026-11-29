@@ -1,5 +1,16 @@
 # Changelog
 
+## v0.1.8 — 2026-11-30
+
+Remove research and method throat-clearing.
+
+- Removed the research-page stats strip (176 references / 40 recent works / 5 counter-findings). The reference list and notes still carry the detail.
+- Removed the three section preambles: “Here is a selected list…”, “A credible research page is mostly a list of limits…”, and “Each preset is a set of priorities…”.
+- Removed the one-line “Two further limits” kicker; the two notes below it are self-explanatory.
+- Removed the method intro (“No notation to learn…”) from the homepage. The four steps and their descriptions now carry the method directly.
+- Raised the remaining research caveat and evaluation text to 14px so the limits stay readable.
+- All 40 unit tests, 11 Playwright tests, and the production build pass.
+
 ## v0.1.7 — 2026-11-29
 
 Full-script and block-level reference audio.

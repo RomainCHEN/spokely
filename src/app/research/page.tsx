@@ -4,7 +4,7 @@ import Link from "next/link";
 import { ArrowLeft, ArrowRight, ArrowUpRight, FlaskConical, Quote } from "lucide-react";
 import { SiteHeader } from "@/components/site-header";
 import { SiteFooter } from "@/components/site-footer";
-import { ButtonLink, Pill } from "@/components/ui";
+import { ButtonLink } from "@/components/ui";
 import { useLang } from "@/lib/i18n";
 import { REFERENCES, RESEARCH } from "@/lib/research-content";
 
@@ -41,14 +41,6 @@ export default function ResearchPage() {
               </div>
               <div className="flex flex-col justify-end">
                 <p className="max-w-md text-[15px] leading-[1.8] text-ink-soft">{r.intro}</p>
-                <div className="mt-4 flex flex-wrap gap-2">
-                  {r.stats.map((stat) => (
-                    <Pill key={stat.label} className="normal-case tracking-normal">
-                      <span className="font-mono text-[13px] text-ink">{stat.value}</span>
-                      <span className="text-[10px]">{stat.label}</span>
-                    </Pill>
-                  ))}
-                </div>
               </div>
             </div>
           </div>
@@ -57,7 +49,6 @@ export default function ResearchPage() {
         <section className="container-page py-16 md:py-24">
           <div className="grid gap-10 lg:grid-cols-[0.3fr_0.7fr]">
             <div>
-              <p className="eyebrow">{lang === "zh" ? "01 / 摘要" : "01 / Summary"}</p>
               <h2 className="mt-3 font-serif text-3xl leading-tight tracking-[-0.02em]">{r.summaryTitle}</h2>
             </div>
             <ol className="space-y-5">
@@ -73,13 +64,7 @@ export default function ResearchPage() {
 
         <section className="border-y border-rule bg-paper-deep/40">
           <div className="container-page py-16 md:py-24">
-            <div className="flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
-              <div>
-                <p className="eyebrow">{lang === "zh" ? "02 / 证据" : "02 / Evidence"}</p>
-                <h2 className="mt-3 max-w-xl font-serif text-4xl leading-[1.05] tracking-[-0.025em]">{r.evidenceTitle}</h2>
-              </div>
-              <p className="max-w-md text-[13px] leading-relaxed text-muted">{r.evidenceIntro}</p>
-            </div>
+            <h2 className="max-w-xl font-serif text-4xl leading-[1.05] tracking-[-0.025em]">{r.evidenceTitle}</h2>
             <div className="mt-10 grid gap-4 sm:grid-cols-2">
               {r.evidence.map((item) => (
                 <article key={item.title} className="flex flex-col justify-between rounded-2xl border border-rule bg-paper-raise p-5">
@@ -98,13 +83,7 @@ export default function ResearchPage() {
 
         <section className="bg-ink text-paper">
           <div className="container-page py-16 md:py-24">
-            <div className="flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
-              <div>
-                <p className="font-mono text-[10px] uppercase tracking-[0.16em] text-accent">{lang === "zh" ? "03 / 反证" : "03 / Counter-evidence"}</p>
-                <h2 className="mt-3 max-w-2xl font-serif text-4xl leading-[1.05] tracking-[-0.025em]">{r.counterTitle}</h2>
-              </div>
-              <p className="max-w-md text-[13px] leading-relaxed text-paper/55">{r.counterIntro}</p>
-            </div>
+            <h2 className="max-w-2xl font-serif text-4xl leading-[1.05] tracking-[-0.025em]">{r.counterTitle}</h2>
             <div className="mt-10 grid gap-4 sm:grid-cols-2">
               {r.counter.map((item) => (
                 <article key={item.title} className="rounded-2xl border border-paper/15 bg-paper/[0.04] p-5">
@@ -119,9 +98,6 @@ export default function ResearchPage() {
                 </article>
               ))}
             </div>
-            <p className="mt-8 font-mono text-[11px] uppercase tracking-[0.14em] text-paper/70">
-              {lang === "zh" ? "还有两条限制" : "Two further limits"}
-            </p>
             <div className="mt-3 grid gap-3 text-[13px] leading-relaxed text-paper/80 sm:grid-cols-2">
               <p>
                 {lang === "zh" ? "示范音是合成的通用美音，不是中立标准。" : "The reference audio is a synthetic General American voice, not a neutral standard."}{" "}
@@ -145,7 +121,6 @@ export default function ResearchPage() {
         </section>
 
         <section id="principles" className="container-page py-16 md:py-24">
-          <p className="eyebrow">{lang === "zh" ? "04 / 原则" : "04 / Principles"}</p>
           <h2 className="mt-3 max-w-xl font-serif text-4xl leading-[1.05] tracking-[-0.025em]">{r.principlesTitle}</h2>
           <div className="mt-10 grid gap-px overflow-hidden rounded-2xl border border-rule bg-rule sm:grid-cols-2">
             {r.principles.map((item) => (
@@ -164,7 +139,6 @@ export default function ResearchPage() {
         <section className="border-y border-rule bg-paper-deep/40">
           <div className="container-page grid gap-12 py-16 md:py-24 lg:grid-cols-2 lg:gap-20">
             <div>
-              <p className="eyebrow">{lang === "zh" ? "05 / 待研究的问题" : "05 / Open questions"}</p>
               <h2 className="mt-3 font-serif text-3xl leading-tight tracking-[-0.02em]">{r.questionsTitle}</h2>
               <ul className="mt-6 space-y-4">
                 {r.questions.map((question) => (
@@ -176,9 +150,8 @@ export default function ResearchPage() {
               </ul>
             </div>
             <div>
-              <p className="eyebrow">{lang === "zh" ? "06 / 评估" : "06 / Evaluation"}</p>
               <h2 className="mt-3 font-serif text-3xl leading-tight tracking-[-0.02em]">{r.evalTitle}</h2>
-              <p className="mt-4 text-[13px] leading-[1.75] text-ink-soft">{r.evalBody}</p>
+              <p className="mt-4 text-[14px] leading-[1.75] text-ink-soft">{r.evalBody}</p>
               <ol className="mt-6 space-y-4">
                 {r.evalSteps.map((step, index) => (
                   <li key={step} className="flex gap-3 border-t border-rule pt-4 text-[13.5px] leading-[1.7] text-muted">
@@ -192,13 +165,7 @@ export default function ResearchPage() {
         </section>
 
         <section id="references" className="container-page py-16 md:py-24">
-          <div className="flex flex-col gap-3 md:flex-row md:items-end md:justify-between">
-            <div>
-              <p className="eyebrow">{lang === "zh" ? "07 / 参考文献" : "07 / References"}</p>
-              <h2 className="mt-3 font-serif text-4xl leading-tight tracking-[-0.025em]">{r.refsTitle}</h2>
-            </div>
-            <p className="max-w-md text-[12px] leading-relaxed text-muted">{r.refsIntro}</p>
-          </div>
+          <h2 className="font-serif text-4xl leading-tight tracking-[-0.025em]">{r.refsTitle}</h2>
           <div className="mt-8 grid gap-x-10 gap-y-4 border-t border-rule pt-6 sm:grid-cols-2">
             {REFERENCES.map((ref) => (
               <div key={`${ref.authors}-${ref.title}`} className="text-[11.5px] leading-[1.65] text-muted">
@@ -224,22 +191,20 @@ export default function ResearchPage() {
 
         <section className="border-t border-rule bg-paper-deep/40">
           <div className="container-page py-16 md:py-24">
-            <p className="eyebrow">{lang === "zh" ? "08 / 完整笔记" : "08 / Full notes"}</p>
             <h2 className="mt-3 font-serif text-4xl leading-tight tracking-[-0.025em]">{r.notesTitle}</h2>
-            <p className="mt-4 max-w-2xl text-[13px] leading-[1.75] text-muted">{r.notesIntro}</p>
             <div className="mt-8 grid gap-3 sm:grid-cols-2">
               {r.notes.map((note) => (
                 <a key={note.href} href={note.href} target="_blank" rel="noreferrer" className="group flex items-start justify-between gap-4 rounded-xl border border-rule bg-paper-raise p-4 transition hover:border-ink/30">
                   <div>
                     <p className="text-[13px] font-medium text-ink">{note.label}</p>
-                    <p className="mt-1 text-[11px] text-muted">{note.note}</p>
+                    <p className="mt-1 text-[12px] text-muted">{note.note}</p>
                   </div>
                   <ArrowUpRight size={14} className="mt-1 shrink-0 text-muted transition group-hover:-translate-y-0.5 group-hover:translate-x-0.5" />
                 </a>
               ))}
             </div>
             <div className="mt-10 flex flex-col gap-5 rounded-2xl border border-ink/15 bg-paper-raise p-5 sm:flex-row sm:items-center sm:justify-between">
-              <p className="max-w-2xl text-[12px] leading-relaxed text-ink-soft">{r.caveat}</p>
+              <p className="max-w-2xl text-[14px] leading-relaxed text-ink-soft">{r.caveat}</p>
               <ButtonLink href="/studio" className="shrink-0">
                 {r.cta} <ArrowUpRight size={15} />
               </ButtonLink>
