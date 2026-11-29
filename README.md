@@ -17,7 +17,7 @@
   <a href="https://spokely-studio.vercel.app"><img alt="Live demo" src="https://img.shields.io/badge/live-spokely--studio.vercel.app-C2412B?style=flat-square"></a>
   <a href="https://github.com/RomainCHEN/spokely/releases"><img alt="Latest release" src="https://img.shields.io/github/v/release/RomainCHEN/spokely?style=flat-square&amp;color=191510"></a>
   <a href="./LICENSE"><img alt="MIT license" src="https://img.shields.io/badge/license-MIT-5F7355?style=flat-square"></a>
-  <img alt="Tests" src="https://img.shields.io/badge/tests-41%20unit%20%C2%B7%2013%20e2e-5F7355?style=flat-square">
+  <img alt="Tests" src="https://img.shields.io/badge/tests-45%20unit%20%C2%B7%2013%20e2e-5F7355?style=flat-square">
   <img alt="Next.js 16" src="https://img.shields.io/badge/Next.js-16-191510?style=flat-square">
 </p>
 
@@ -99,7 +99,7 @@ Keys stay **server-side**. Never prefix them with `NEXT_PUBLIC_`.
 | `pnpm dev` | Next.js dev server |
 | `pnpm build` | production build |
 | `pnpm lint` | TypeScript check (`tsc --noEmit`) |
-| `pnpm test` | 41 Vitest tests for the score engine and speech units |
+| `pnpm test` | 45 Vitest tests for the score engine and speech units |
 | `pnpm e2e` | 13 Playwright UI tests (mocked annotation API) |
 | `pnpm eval` | real-model annotation report → `docs/evaluation/annotation-eval.md` |
 
