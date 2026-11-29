@@ -34,3 +34,12 @@
 - Block controls are 36px and line audio 36px: above WCAG 2.2 AA’s 24px minimum, below the 44px mobile comfort target.
 - Retry after a failed multi-chunk read starts that unit from chunk 0, though already-generated chunks are cached.
 - The app still uses the term “谱面/韵律谱” as its notation name; it is a reading-layout term, not a music claim.
+
+## Post-loop follow-up — v0.1.10
+
+The second round left four playback issues. They were fixed and verified:
+
+- Retry after a failed multi-chunk read starts at the failed chunk, not chunk 0.
+- Reset, Stop, and rescore clear the toast, `lastPlayRef`, and the saved failed index, so an old Retry cannot play after the score is gone.
+- The Pause state is set only after `play()` resolves; loading no longer exposes a Pause label before audio starts.
+- Cache-hit TTS requests bypass the synthesis budget, and audio is unlocked synchronously inside the click so strict autoplay policies work on the first tap.
