@@ -23,6 +23,7 @@ import {
 } from "lucide-react";
 import { SiteHeader } from "@/components/site-header";
 import { ScoreView } from "@/components/score/score-view";
+import { ttsLinkHints } from "@/lib/score/tts";
 import { SILENT_AUDIO, splitSpeechText } from "@/lib/speech";
 import { DEFAULT_LAYERS, layersForPreset, type ScoreLayers } from "@/lib/score/layers";
 import { Legend } from "@/components/score/legend";
@@ -135,6 +136,7 @@ export function StudioClient() {
     id: string;
     text: string;
     chunks?: PlaybackChunk[];
+    hints?: string[];
     failedAt?: number;
   } | null>(null);
   const playToken = useRef(0);
@@ -434,7 +436,7 @@ export function StudioClient() {
   }, [script, score, cancelPlayback, clearPlaybackNotice, c.clearConfirm]);
 
   const handlePlayGroup = useCallback(
-    (id: string, text: string, startAt = 0, chunkMeta?: PlaybackChunk[]) => {
+    (id: string, text: string, hints?: string[], startAt = 0, chunkMeta?: PlaybackChunk[]) => {
       if (playingGroup === id) {
         const audio = audioRef.current;
         if (paused && audio && !audio.ended) {
@@ -482,7 +484,7 @@ export function StudioClient() {
 
       const chunks: PlaybackChunk[] =
         chunkMeta?.length ? chunkMeta : splitSpeechText(text).map((chunk) => ({ text: chunk }));
-      lastPlayRef.current = { id, text, chunks: chunkMeta };
+      lastPlayRef.current = { id, text, chunks: chunkMeta, hints };
       setPlaybackProgress({ index: 0, total: chunks.length });
       if (!chunks.length) {
         setPlayingGroup(null);
@@ -508,10 +510,11 @@ export function StudioClient() {
       const evictChunk = (index: number) => {
         const chunk = chunks[index]?.text;
         if (!chunk) return;
-        const cached = ttsCache.current.get(chunk);
+        const cacheKey = `${chunk}\u0000${(hints ?? []).join("\u0000")}`;
+        const cached = ttsCache.current.get(cacheKey);
         if (!cached) return;
         URL.revokeObjectURL(cached);
-        ttsCache.current.delete(chunk);
+        ttsCache.current.delete(cacheKey);
       };
 
       const fetchChunk = (index: number): Promise<string> => {
@@ -520,12 +523,13 @@ export function StudioClient() {
         const task = (async () => {
           const chunk = chunks[index]?.text;
           if (!chunk) throw new Error(c.ttsUnavailable);
-          const cached = ttsCache.current.get(chunk);
+          const cacheKey = `${chunk}\u0000${(hints ?? []).join("\u0000")}`;
+          const cached = ttsCache.current.get(cacheKey);
           if (cached) return cached;
           const response = await fetch("/api/tts", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ text: chunk }),
+            body: JSON.stringify({ text: chunk, hints }),
             signal: AbortSignal.any([controller.signal, AbortSignal.timeout(30_000)]),
           });
           if (!response.ok) {
@@ -544,7 +548,7 @@ export function StudioClient() {
               ttsCache.current.delete(oldest);
             }
           }
-          ttsCache.current.set(chunk, url);
+          ttsCache.current.set(cacheKey, url);
           return url;
         })();
         tasks[index] = task;
@@ -689,6 +693,11 @@ export function StudioClient() {
       ) ?? [],
     [shownScore],
   );
+  const fullHints = useMemo(
+    () => ttsLinkHints(shownScore?.paragraphs.flatMap((paragraph) => paragraph.groups) ?? []),
+    [shownScore],
+  );
+
   const showDemo = !shownScore && phase === "idle" && script.trim().length === 0;
   const presetMeta = PRESETS[preset];
 
@@ -927,7 +936,7 @@ export function StudioClient() {
                     <button
                       type="button"
                       onClick={() =>
-                      void handlePlayGroup("full", fullText, 0, fullChunks)
+                      void handlePlayGroup("full", fullText, fullHints, 0, fullChunks)
                     }
                       className={buttonClass("secondary", "sm", "h-11 shrink-0 gap-2 whitespace-nowrap")}
                       aria-label={
@@ -1178,6 +1187,7 @@ export function StudioClient() {
                               void handlePlayGroup(
                                 last.id,
                                 last.text,
+                                last.hints,
                                 last.failedAt ?? 0,
                                 last.chunks,
                               );

@@ -6,6 +6,7 @@ import { clsx } from "clsx";
 import type { Score, ScoreGroup, ScoreToken } from "@/lib/score/types";
 import { isPunctuationToken, isWeakable } from "@/lib/score/lexicon";
 import { speechUnits } from "@/lib/score/speech-units";
+import { ttsLinkHints } from "@/lib/score/tts";
 import type { ScoreLayers } from "@/lib/score/layers";
 import { DEFAULT_LAYERS } from "@/lib/score/layers";
 import { useLang } from "@/lib/i18n";
@@ -21,7 +22,7 @@ interface ScoreViewProps {
   loadingGroup?: string | null;
   paused?: boolean;
   activeParagraph?: number | null;
-  onPlayGroup?: (id: string, text: string) => void;
+  onPlayGroup?: (id: string, text: string, hints?: string[]) => void;
   className?: string;
 }
 
@@ -56,6 +57,7 @@ function BlockPlay({
   playing,
   loading,
   paused,
+  hints,
   onPlay,
 }: {
   id: string;
@@ -65,7 +67,8 @@ function BlockPlay({
   playing: boolean;
   loading: boolean;
   paused: boolean;
-  onPlay: (id: string, text: string) => void;
+  hints: string[];
+  onPlay: (id: string, text: string, hints?: string[]) => void;
 }) {
   const { t } = useLang();
   const action = playing ? (paused ? t.score.resumeAudio : t.score.pauseAudio) : ariaLabel;
@@ -74,7 +77,7 @@ function BlockPlay({
       type="button"
       className="score-block-play no-print"
       data-active={playing || undefined}
-      onClick={() => onPlay(id, text)}
+      onClick={() => onPlay(id, text, hints)}
       aria-label={`${action}: ${label}`}
       aria-pressed={playing && !paused}
       aria-busy={loading}
@@ -106,7 +109,7 @@ function Line({
   groupId: string;
   layers: ScoreLayers;
   showPlay: boolean;
-  onPlayGroup?: (id: string, text: string) => void;
+  onPlayGroup?: (id: string, text: string, hints?: string[]) => void;
   playing: boolean;
   loading: boolean;
   paused: boolean;
@@ -135,7 +138,7 @@ function Line({
           type="button"
           className="score-play no-print"
           data-active={playing}
-          onClick={() => onPlayGroup(groupId, text)}
+          onClick={() => onPlayGroup(groupId, text, ttsLinkHints([group]))}
           aria-label={playing ? (paused ? t.score.resumeLine : t.score.pauseLine) : t.score.hearLine}
           aria-pressed={playing && !paused}
           aria-busy={loading}
@@ -295,6 +298,7 @@ export function ScoreView({
                   playing={playingGroup === `para-${paragraph.index}`}
                   loading={loadingGroup === `para-${paragraph.index}`}
                   paused={paused}
+                  hints={ttsLinkHints(paragraph.groups)}
                   onPlay={onPlayGroup}
                 />
                 {units.length > 1
@@ -316,6 +320,7 @@ export function ScoreView({
                         playing={playingGroup === unit.id}
                         loading={loadingGroup === unit.id}
                         paused={paused}
+                        hints={ttsLinkHints(paragraph.groups.slice(unit.startGroup, unit.endGroup + 1))}
                         onPlay={onPlayGroup}
                       />
                     ))

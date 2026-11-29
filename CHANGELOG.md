@@ -1,5 +1,14 @@
 # Changelog
 
+## v0.1.19 — 2026-11-30
+
+Make the voice follow the page.
+
+- TTS requests now carry the link pairs the score actually marked, scoped to the line, paragraph, sentence group or full script. The voice gets “connect control of”, “connect reword and” and similar instructions for the same joins the page draws.
+- The browser and server TTS caches now include those link hints, so changing the annotation cannot silently reuse the old, unlinked audio.
+- Initialism pronunciation follows convention instead of spelling every letter with long pauses: LLM → “ell-ell-em”, API → “ay-pee-eye”, LLMs → “ell-ell-ems”; PET → “pet”, KET → “ket”, SQL → “sequel”, NASA/NATO keep their word readings. Displayed script and score remain unchanged.
+- The TTS style explicitly asks for smooth hyphenated letter names and consonant→vowel linking.
+- Added tests for scoped link hints and conventional initialism normalization. 47 unit tests and 14 Playwright tests pass.
 ## v0.1.18 — 2026-11-30
 
 The film, on the site.

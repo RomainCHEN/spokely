@@ -61,14 +61,30 @@ export function splitSpeechText(text: string, max = PLAY_CHUNK_CHARS): string[] 
 }
 
 /**
- * Initialisms that should be spoken as a word, not letter by letter.
- * Everything else that is an all-caps short token is expanded for the TTS
- * request only; the script and score always keep the original spelling.
+ * Initialisms with a conventional spoken form. The displayed script never
+ * changes; this table only shapes the TTS request.
  */
-const ACRONYMS_AS_WORDS = new Set([
-  "AIDS", "ANZAC", "GIF", "GUI", "JPEG", "LASER", "NATO", "NASA", "PIN",
-  "RADAR", "SCUBA", "SQL", "STEM", "SWOT", "UNESCO", "UNICEF", "VAR",
-]);
+const PRONOUNCED_AS_WORD: Record<string, string> = {
+  AIDS: "aids",
+  ANZAC: "anzac",
+  GIF: "gif",
+  GUI: "gooey",
+  JPEG: "jay-peg",
+  KET: "ket",
+  LASER: "laser",
+  NATO: "NATO",
+  NASA: "NASA",
+  PET: "pet",
+  PIN: "pin",
+  RADAR: "radar",
+  SCUBA: "scuba",
+  SQL: "sequel",
+  STEM: "stem",
+  SWOT: "swot",
+  UNESCO: "you-nes-koh",
+  UNICEF: "you-ni-sef",
+  VAR: "var",
+};
 
 /** Common all-caps words that are not initialisms (usually emphasis). */
 const CAPS_WORDS = new Set([
@@ -83,18 +99,33 @@ const CAPS_WORDS = new Set([
   "JUST", "LIKE", "WELL",
 ]);
 
+const LETTER_NAMES: Record<string, string> = {
+  A: "ay", B: "bee", C: "see", D: "dee", E: "ee", F: "eff", G: "gee",
+  H: "aitch", I: "eye", J: "jay", K: "kay", L: "ell", M: "em", N: "en",
+  O: "oh", P: "pee", Q: "cue", R: "ar", S: "ess", T: "tee", U: "you",
+  V: "vee", W: "double-you", X: "ex", Y: "why", Z: "zee",
+};
+
 /**
  * Audio-only pronunciation normalization. It never changes the displayed
- * script. Acronyms such as LLM, PET and KET are letter names in professional
- * speech, so they are expanded to spaced letters for the TTS provider.
+ * script. Initialisms become a smoothly linked letter-name phrase (LLM →
+ * ell-ell-em), while terms with a conventional word reading keep that reading
+ * (PET → pet, KET → ket, SQL → sequel). Hyphens keep letter names in one
+ * phrase instead of producing long letter-by-letter pauses.
  */
 export function normalizeTtsText(text: string): string {
   return text
     .replace(/\b([A-Z]{2,5})(s|['’]s)?\b/g, (match, letters: string, suffix: string | undefined) => {
       const whole = match.replace(/['’]s$/i, "").replace(/s$/i, "");
       if (letters === "OK") return `okay${suffix ? "s" : ""}`;
-      if (CAPS_WORDS.has(match) || ACRONYMS_AS_WORDS.has(letters) || CAPS_WORDS.has(whole)) return match;
-      return `${letters.split("").join(" ")}${suffix ? "'s" : ""}`;
+      if (CAPS_WORDS.has(match) || CAPS_WORDS.has(whole)) return match;
+      const word = PRONOUNCED_AS_WORD[letters];
+      if (word) return `${word}${suffix ? "s" : ""}`;
+      const spoken = letters
+        .split("")
+        .map((letter) => LETTER_NAMES[letter] ?? letter.toLowerCase())
+        .join("-");
+      return `${spoken}${suffix ? "s" : ""}`;
     })
     .replace(/\s+/g, " ")
     .trim();

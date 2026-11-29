@@ -11,6 +11,7 @@ export const dynamic = "force-dynamic";
 const BodySchema = z.object({
   text: z.string().min(1).max(TTS_REQUEST_MAX),
   voice: z.string().max(80).optional(),
+  hints: z.array(z.string().min(1).max(48)).max(8).optional(),
 });
 
 export async function POST(request: NextRequest) {
@@ -25,7 +26,7 @@ export async function POST(request: NextRequest) {
     return Response.json({ error: `Text must be between 1 and ${TTS_REQUEST_MAX} characters.` }, { status: 400 });
   }
 
-  const limit = hasCachedSpeech(parsed.data.text, parsed.data.voice)
+  const limit = hasCachedSpeech(parsed.data.text, parsed.data.voice, parsed.data.hints)
     ? { ok: true as const }
     : checkTtsRate(clientIp(request.headers));
   if (!limit.ok) {
@@ -36,7 +37,12 @@ export async function POST(request: NextRequest) {
   }
 
   try {
-    const result = await synthesizeSpeech({ text: parsed.data.text, voice: parsed.data.voice, signal: request.signal });
+    const result = await synthesizeSpeech({
+      text: parsed.data.text,
+      voice: parsed.data.voice,
+      hints: parsed.data.hints,
+      signal: request.signal,
+    });
     return new Response(new Uint8Array(result.audio), {
       headers: {
         "Content-Type": result.contentType,

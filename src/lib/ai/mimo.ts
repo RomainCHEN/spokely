@@ -5,6 +5,7 @@ export interface TtsOptions {
   text: string;
   voice?: string;
   style?: string;
+  hints?: string[];
   signal?: AbortSignal;
 }
 
@@ -42,14 +43,23 @@ function config() {
 }
 
 export const TTS_STYLE =
-  "Warm, confident American English speaker in their late twenties. Natural connected speech, relaxed jaw, clear consonants, conversational rather than announcer-like. Medium pace with honest pauses. Do not over-articulate; let weak forms reduce. Carry a final consonant into a following vowel instead of releasing it (control of, reword and). Read spaced capital letters as letter names, not as a word.";
+  "Warm, confident American English speaker in their late twenties. Natural connected speech, relaxed jaw, clear consonants, conversational rather than announcer-like. Medium pace with honest pauses. Do not over-articulate; let weak forms reduce. Carry a final consonant into a following vowel instead of releasing it (control of, reword and). Hyphenated letter names are one initialism; say them smoothly, without long pauses between letters.";
+
+function styleForHints(hints?: string[]): string {
+  const clean = (hints ?? [])
+    .map((hint) => hint.replace(/\s+/g, " ").trim())
+    .filter((hint) => hint.length > 0 && hint.length <= 48)
+    .slice(0, 8);
+  if (!clean.length) return TTS_STYLE;
+  return `${TTS_STYLE} In this line, connect these word pairs without a pause: ${clean.join("; ")}.`;
+}
 
 /** Cache hits should not consume the synthesis rate budget. */
-export function hasCachedSpeech(text: string, voice?: string): boolean {
+export function hasCachedSpeech(text: string, voice?: string, hints?: string[]): boolean {
   const model = process.env.TTS_MODEL || "mimo-v2.5-tts";
   const selectedVoice = voice || process.env.TTS_VOICE || "mimo_default";
   const key = createHash("sha256")
-    .update(`${model}|${selectedVoice}|${TTS_STYLE}|${normalizeTtsText(text)}`)
+    .update(`${model}|${selectedVoice}|${styleForHints(hints)}|${normalizeTtsText(text)}`)
     .digest("hex");
   return cache.has(key);
 }
@@ -58,7 +68,7 @@ export async function synthesizeSpeech(options: TtsOptions): Promise<TtsResult> 
   const started = Date.now();
   const { key, base, model, voice: defaultVoice } = config();
   const voice = options.voice || defaultVoice;
-  const style = options.style || TTS_STYLE;
+  const style = options.style || styleForHints(options.hints);
   const text = normalizeTtsText(options.text);
   if (!text) throw new Error("Nothing to say");
 
