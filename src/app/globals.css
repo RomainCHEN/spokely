@@ -293,9 +293,7 @@ body::after {
 }
 
 .score-para[data-current="true"] {
-  border-left: 2px solid var(--score-accent);
-  margin-left: -0.55rem;
-  padding-left: 0.55rem;
+  box-shadow: inset 2px 0 0 var(--score-accent);
 }
 
 .score-para-actions {
@@ -913,9 +911,7 @@ html[lang="zh-CN"] .hero-title {
 
 @media print {
   .score-para[data-current="true"] {
-    border-left: 0;
-    margin-left: 0;
-    padding-left: 0;
+    box-shadow: none;
   }
 
   .score-line--block-active {

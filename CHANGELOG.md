@@ -1,5 +1,14 @@
 # Changelog
 
+## v0.1.15 — 2026-11-30
+
+Remove the last page-referential copy.
+
+- The homepage gap no longer says prosody is “the one this page can mark” or that the score “只标语调”. It now states the actual scope: stress, grouping, and pauses, while individual sounds still affect understanding.
+- The first-score helper is titled “How to read the score” / “怎么读这份谱”, not “this page”.
+- The active paragraph uses an inset rule instead of a border, so starting playback does not shift the score.
+- All 41 unit tests, 13 Playwright tests, and the production build pass.
+
 ## v0.1.14 — 2026-11-30
 
 Playback cue correctness.

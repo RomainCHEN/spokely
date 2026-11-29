@@ -71,7 +71,7 @@ const en = {
     eyebrow: "The gap",
     title: "The dictionary taught you one word at a time.",
     paragraphs: [
-      "Real speech does not work that way. Words collide, shrink, and regroup. “My name is” becomes one gesture. A relative pronoun nearly disappears. The rise and fall and the individual sounds both matter — prosody is one channel, the one this page can mark.",
+      "Real speech does not work that way. Words collide, shrink, and regroup. “My name is” becomes one gesture. A relative pronoun nearly disappears. The rise and fall and the individual sounds both matter. Spokely works on the rise and fall: stress, grouping, and the pauses between them.",
       "Most scripts give every word the same weight. Your voice shouldn’t.",
     ],
     facts: [
@@ -324,7 +324,7 @@ const en = {
     groups: "groups",
     addFlow: "Add flow cues",
     chunkLayer: "Chunks",
-    onboardingTitle: "How to read this page",
+    onboardingTitle: "How to read the score",
     onboardingBody:
       "One line per breath. Bold with a contour is the nucleus; a hollow dot is the anchor; gray words are weak; arcs are links; extra space is a pause. A small ? means another reading may fit.",
     onboardingBodyCompact:
@@ -508,7 +508,7 @@ COPY.zh = {
     eyebrow: "断层",
     title: "字典教你一个词一个词地念。",
     paragraphs: [
-      "真实说话不是这样。词会连在一起，有的被压短，有的几乎听不见。“My name is”常常连成一片，that 也常常读得很轻。单个音发得准不准，也会影响理解。这份谱面只标语调。",
+      "真实说话不是这样。词会连在一起，有的被压短，有的几乎听不见。“My name is”常常连成一片，that 也常常读得很轻。单个音发得准不准，也会影响理解。Spokely 处理的是说话的起伏：重音、意群和停顿。",
       "很多稿子把每个词都读得一样重，一开口就像在念课文。",
     ],
     facts: [
@@ -753,7 +753,7 @@ COPY.zh = {
     groups: "意群",
     addFlow: "显示语流提示",
     chunkLayer: "合读",
-    onboardingTitle: "怎么读这一页",
+    onboardingTitle: "怎么读这份谱",
     onboardingBody:
       "一行读一口气。加粗、下面带语调线的是调核；空心点是次峰；灰色小词读轻；词间的弧线是连读；行间留白是停顿。手机屏幕上长意群会折到下一行，左边的竖线表示还是同一组。小问号表示这里不止一种读法。",
     onboardingBodyCompact:
