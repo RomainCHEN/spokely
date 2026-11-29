@@ -69,6 +69,18 @@ test("landing, language toggle, and research page", async ({ page }) => {
   await expect(page.locator("h1")).toContainText("稿子怎么处理");
 });
 
+
+test("homepage film is click-to-play with captions", async ({ page }) => {
+  await page.goto("/");
+  const video = page.locator("#film video");
+  await expect(video).toBeVisible();
+  await expect(video).toHaveAttribute("controls", "");
+  await expect(video).toHaveAttribute("preload", "none");
+  expect(await video.evaluate((el: HTMLVideoElement) => el.autoplay)).toBe(false);
+  await expect(video.locator("track")).toHaveCount(2);
+  await expect(page.getByRole("button", { name: "Play the film" })).toBeVisible();
+});
+
 test("studio: score, toggle fusion, rehearse, and localize", async ({ page }) => {
   await mockStudio(page);
   await page.goto("/studio");

@@ -67,6 +67,16 @@ const en = {
     cardPreset: "Fictional example · Natural flow",
     cardGroups: "thought groups",
   },
+  film: {
+    eyebrow: "The film",
+    title: "See the score move.",
+    note: "40 seconds · sound on",
+    cta: "Open the studio",
+    play: "Play the film",
+    aria: "Spokely product film: from a script to a prosody score.",
+    description:
+      "A 40-second product film. The only speech is the synthetic reference voice of the example line.",
+  },
   gap: {
     eyebrow: "The gap",
     title: "The dictionary taught you one word at a time.",
@@ -503,6 +513,15 @@ COPY.zh = {
     secondary: "看看方法",
     cardPreset: "虚构示例 · 自然语流",
     cardGroups: "个意群",
+  },
+  film: {
+    eyebrow: "宣传片",
+    title: "看谱面动起来。",
+    note: "40 秒 · 建议打开声音",
+    cta: "用你的稿子试一次",
+    play: "播放宣传片",
+    aria: "Spokely 产品宣传片：从稿子到韵律谱。",
+    description: "40 秒产品宣传片。片中的人声是示例句的合成参考音。",
   },
   gap: {
     eyebrow: "断层",

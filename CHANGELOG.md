@@ -1,5 +1,14 @@
 # Changelog
 
+## v0.1.18 — 2026-11-30
+
+The film, on the site.
+
+- Added a 40-second product film below the hero: 16:9, click-to-play, poster, native controls, no autoplay, `preload="none"`.
+- Served a 6.0 MB web encode from `public/media/`, with a 122 KB poster and English/Chinese caption tracks for the synthetic reference-voice line.
+- Added a centred play affordance, a one-line description, and a direct “Open the studio” CTA.
+- The film respects the page's bilingual language switch; captions default to the current language.
+- Added a Playwright check for controls, no autoplay, preload, and both caption tracks. 45 unit tests and 14 Playwright tests pass.
 ## v0.1.17 — 2026-11-30
 
 Connected speech and initialisms.
