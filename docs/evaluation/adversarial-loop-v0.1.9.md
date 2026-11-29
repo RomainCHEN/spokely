@@ -43,3 +43,16 @@ The second round left four playback issues. They were fixed and verified:
 - Reset, Stop, and rescore clear the toast, `lastPlayRef`, and the saved failed index, so an old Retry cannot play after the score is gone.
 - The Pause state is set only after `play()` resolves; loading no longer exposes a Pause label before audio starts.
 - Cache-hit TTS requests bypass the synthesis budget, and audio is unlocked synchronously inside the click so strict autoplay policies work on the first tap.
+
+## v0.1.14–v0.1.16 — playback position and copy scope
+
+The third verification round found three remaining issues; all were fixed:
+
+- Mobile line buttons were 44px but the rows were 27px, so the next line’s button covered the previous one. Mobile score lines now reserve 44px before the button.
+- Full playback could highlight a paragraph below the viewport with no visible cue or announcement. The active paragraph now has `aria-current`, a left rule, a “Paragraph N” live announcement, and forward-only auto-scroll that respects `prefers-reduced-motion`.
+- “Score again” was still below the sticky sidebar fold at 1024/1280; it now sits above the preset picker.
+- The 320 English action row was over by 2px after the action-height increase; the Export chevron is hidden below `sm`, so the icon-only Export and the full name fit in one row.
+
+Two copy residuals were also removed: the homepage no longer says prosody is “the one this page can mark” or that the score “只标语调”, and the first-score helper is “How to read the score” / “怎么读这份谱”.
+
+Known limits: TTS throttling remains per-process, and layer buttons remain 32px even though playback targets are 44px.
