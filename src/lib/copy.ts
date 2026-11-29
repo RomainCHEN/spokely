@@ -307,7 +307,7 @@ const en = {
     scoreAgain: "Score again",
     anotherReading: "Try another reading",
     stop: "Stop",
-    latency: "About 15–30 seconds · no signup · scoring sends the script to DeepSeek; don't paste confidential material",
+    latency: "Scoring sends the script to DeepSeek. Don't paste confidential material.",
     clearSession: "Clear this session",
     scoreEyebrow: "03 / The score",
     scoreTitle: "Your prosody score",
@@ -327,7 +327,7 @@ const en = {
     chunkLayer: "Chunks",
     onboardingTitle: "How to read this page",
     onboardingBody:
-      "Read one line per breath. A bold word with a contour underneath is the nucleus; the pitch moves there. A hollow dot marks the anchor, the earlier second peak. Small gray words are weak: faster and lighter. Joined words are read as one prosodic unit. Arcs are links; extra space between lines is a longer pause. On a narrow screen a long group may continue on a second line; the vertical rule and the indent show it is still one group. A small ? means more than one reading. Hover any mark for detail.",
+      "One line per breath. Bold with a contour is the nucleus; the hollow dot is the anchor; gray words are weak; arcs are links; extra space is a pause. On a narrow screen a group may wrap — the rule marks the same group. A small ? means another reading may fit. Hover any mark for detail.",
     onboardingBodyCompact:
       "One line per breath. Bold + contour = nucleus; hollow dot = anchor; gray words are weak; arcs are links; extra space is a pause. On a narrow screen the rule marks a wrapped group. A small ? means more than one reading.",
     gotIt: "Got it",
@@ -520,7 +520,7 @@ COPY.zh = {
       {
         n: "02",
         title: "选择场合",
-        body: "四个预设，对应四种表达目标。国际会议选 Clear，镜头前选 Natural，路演选 Executive，讲故事选 Storyteller。",
+        body: "四个预设对应四种表达目标：国际会议选“清晰优先”，镜头前选“自然语流”，路演选“高管气场”，讲故事选“故事感”。",
       },
       {
         n: "03",
@@ -719,7 +719,7 @@ COPY.zh = {
     scoreAgain: "重新生成",
     anotherReading: "换一种读法",
     stop: "停止",
-    latency: "约 15–30 秒 · 无需注册 · 生成时稿子会发给 DeepSeek，请不要贴机密材料",
+    latency: "生成时稿子会发给 DeepSeek，请不要贴机密材料。",
     clearSession: "清空这次会话",
     scoreEyebrow: "03 / 谱面",
     scoreTitle: "你的韵律谱",
@@ -739,7 +739,7 @@ COPY.zh = {
     chunkLayer: "合读",
     onboardingTitle: "怎么读这一页",
     onboardingBody:
-      "一行读一口气。加粗、下面有弧线的词是调核，音高落在那里。空心点标出次峰，是更早的第二个重音。灰色小词要读得又快又轻。合读的词连成一个单位。弧线表示连读；行与行之间留白越多，停顿越长。窄屏上长意群可能接到第二行，左侧竖线和缩进表示它还是同一组。小小的 ? 表示模型也拿不准。鼠标移上去可以看说明。",
+      "一行读一口气。加粗带弧线的是调核，空心点是次峰，灰色小词要读轻，弧线是连读，行间留白是停顿。窄屏上长意群会续行，左侧竖线表示还是同一组。小小的 ? 表示模型也拿不准；鼠标移上去可以看说明。",
     onboardingBodyCompact:
       "一行读一口气。加粗带弧线的是调核，空心点是次峰，灰色小词要读轻，弧线是连读，行间留白是停顿。窄屏上长意群会续行，左侧竖线表示还是同一组。小小的 ? 表示模型也拿不准。",
     gotIt: "知道了",

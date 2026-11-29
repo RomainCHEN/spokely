@@ -7,7 +7,7 @@ import { useLang } from "@/lib/i18n";
 function Cell({ children, label }: { children: React.ReactNode; label: string }) {
   return (
     <div className="flex min-w-0 flex-col gap-1.5">
-      <span className="font-mono text-[9px] uppercase tracking-[0.12em] text-muted">{label}</span>
+      <span className="font-mono text-[10px] uppercase tracking-[0.12em] text-muted">{label}</span>
       <div className="flex h-6 items-center">{children}</div>
     </div>
   );

@@ -37,36 +37,26 @@ export function Gap() {
                 {paragraph}
               </p>
             ))}
-            <div className="mt-9 grid gap-3 border-t border-rule pt-5 text-[11px] text-muted sm:grid-cols-2">
-              {g.facts.map((fact) => (
-                <span key={fact} className="flex items-start gap-2">
-                  <span className="mt-1.5 h-1 w-1 shrink-0 rounded-full bg-accent" />
-                  {fact}
-                </span>
-              ))}
-            </div>
           </div>
 
           <div className="relative">
             <div className="grid gap-4 sm:grid-cols-2">
               <div className="rounded-2xl border border-rule bg-paper/60 p-5">
                 <div className="flex items-center justify-between border-b border-rule pb-3">
-                  <span className="font-mono text-[9px] uppercase tracking-[0.14em] text-muted">{g.plainLabel}</span>
-                  <span className="font-mono text-[9px] uppercase tracking-[0.14em] text-muted">{g.plainMeta}</span>
+                  <span className="font-mono text-[10px] uppercase tracking-[0.14em] text-muted">{g.plainLabel}</span>
+                  <span className="font-mono text-[10px] uppercase tracking-[0.14em] text-muted">{g.plainMeta}</span>
                 </div>
                 <p className="mt-6 font-serif text-[1.6rem] leading-[1.5] text-ink-soft">{GAP_PLAIN}</p>
-                <p className="mt-6 text-[11px] leading-relaxed text-muted">{g.plainNote}</p>
               </div>
 
               <div className="relative rounded-2xl border border-ink/15 bg-paper-raise p-5 shadow-paper sm:translate-y-6">
                 <div className="flex items-center justify-between border-b border-rule pb-3">
                   <span className="font-mono text-[9px] uppercase tracking-[0.14em] text-accent-ink">{g.scoreLabel}</span>
-                  <span className="font-mono text-[9px] uppercase tracking-[0.14em] text-muted">{g.scoreMeta}</span>
+                  <span className="font-mono text-[10px] uppercase tracking-[0.14em] text-muted">{g.scoreMeta}</span>
                 </div>
                 <div className="mt-6">
                   <ScoreView score={GAP_SCORE} size="sm" layers={FLOW_LAYERS} />
                 </div>
-                <p className="mt-6 text-[11px] leading-relaxed text-muted">{g.scoreNote}</p>
               </div>
             </div>
 
@@ -133,45 +123,28 @@ export function Presets() {
           <p className="max-w-sm text-[14px] leading-relaxed text-muted">{t.presets.intro}</p>
         </div>
 
-        <p className="mt-5 max-w-3xl text-[11px] leading-relaxed text-ink-soft">{t.studio.evidenceLegend}</p>
-
-        <div className="mt-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           {PRESET_IDS.map((id, index) => {
             const preset = PRESETS[id];
             const Icon = PRESET_ICONS[index];
             const name = lang === "zh" ? preset.nameZh : preset.name;
             const short = lang === "zh" ? preset.shortZh : preset.short;
-            const bestFor = lang === "zh" ? preset.bestForZh : preset.bestFor;
-            const evidenceNote = lang === "zh" ? preset.evidenceNoteZh : preset.evidenceNote;
             return (
               <Link
                 key={id}
                 href={`/studio?preset=${id}`}
-                aria-label={`${name}. ${short} ${t.presets.evidence} ${preset.evidence}: ${evidenceNote}. ${t.presets.open}`}
-                className="group flex min-h-[270px] flex-col justify-between rounded-2xl border border-rule bg-paper-raise p-5 transition duration-300 hover:-translate-y-1 hover:border-ink/30 hover:shadow-lift"
+                aria-label={`${name}. ${short} ${t.presets.open}`}
+                className="group flex min-h-[220px] flex-col justify-between rounded-2xl border border-rule bg-paper-raise p-5 transition duration-300 hover:-translate-y-1 hover:border-ink/30 hover:shadow-lift"
               >
                 <div>
                   <div className="flex items-center justify-between">
                     <Icon size={19} className="text-accent-ink" strokeWidth={1.6} />
                   </div>
                   <h3 className="mt-7 font-serif text-[1.55rem] leading-tight tracking-[-0.02em] text-ink">{name}</h3>
-                  <p className="mt-2 text-[12.5px] leading-[1.65] text-muted">{short}</p>
+                  <p className="mt-2 text-[13.5px] leading-[1.65] text-muted">{short}</p>
                 </div>
                 <div>
-                  <div className="mt-5 flex flex-wrap items-center gap-1.5">
-                    <span
-                      title={evidenceNote}
-                      className="rounded-full border border-ink/20 bg-ink px-2 py-0.5 font-mono text-[10.5px] uppercase tracking-[0.08em] text-paper"
-                    >
-                      {t.presets.evidence} {preset.evidence}
-                    </span>
-                    {bestFor.slice(0, 2).map((tag) => (
-                      <span key={tag} className="rounded-full border border-rule px-2 py-0.5 font-mono text-[10.5px] uppercase tracking-[0.08em] text-muted">
-                        {tag}
-                      </span>
-                    ))}
-                  </div>
-                  <div className="mt-4 flex items-center justify-between border-t border-rule/70 pt-3 text-[11px] font-medium text-ink-soft">
+                  <div className="mt-4 flex items-center justify-between border-t border-rule/70 pt-3 text-[12px] font-medium text-ink-soft">
                     <span>{t.presets.open}</span>
                     <ArrowRight size={13} className="transition-transform group-hover:translate-x-0.5" />
                   </div>
@@ -190,41 +163,40 @@ export function Science() {
   return (
     <section id="science" className="scroll-mt-20 bg-ink text-paper">
       <div className="container-page py-20 md:py-28">
-        <div className="flex flex-col gap-5 md:flex-row md:items-end md:justify-between">
-          <div>
-            <p className="font-mono text-[10px] uppercase tracking-[0.16em] text-accent-soft">{t.science.eyebrow}</p>
-            <h2 className="mt-4 max-w-2xl font-serif text-4xl leading-[1.04] tracking-[-0.025em] sm:text-5xl">{t.science.title}</h2>
-          </div>
-          <p className="max-w-md text-[14px] leading-relaxed text-paper/75">{t.science.intro}</p>
-        </div>
+        <h2 className="max-w-2xl font-serif text-4xl leading-[1.04] tracking-[-0.025em] sm:text-5xl">
+          {t.science.title}
+        </h2>
 
-        <div className="mt-12 grid gap-px overflow-hidden rounded-2xl border border-paper/15 bg-paper/15 sm:grid-cols-2 lg:grid-cols-3">
+        <div className="mt-10 grid gap-3 md:grid-cols-2 xl:grid-cols-3">
           {t.science.cards.map((item) => (
             <a
-              key={item.label}
+              key={item.title}
               href={item.href}
               target={item.href.startsWith("http") ? "_blank" : undefined}
               rel={item.href.startsWith("http") ? "noreferrer" : undefined}
-              className="group flex min-h-[235px] flex-col justify-between bg-[#1e1a15] p-6 transition-colors hover:bg-[#241f18]"
+              className="group flex h-full flex-col justify-between rounded-2xl border border-paper/15 bg-[#1e1a15] p-5 transition-colors hover:border-paper/30 hover:bg-[#241f18]"
             >
               <div>
-                <p className="font-mono text-[9px] uppercase tracking-[0.14em] text-accent-soft">{item.label}</p>
-                <h3 className="mt-5 font-serif text-[1.5rem] leading-[1.15] tracking-[-0.02em] text-paper">{item.title}</h3>
-                <p className="mt-3 text-[13px] leading-[1.7] text-paper/75">{item.body}</p>
+                <h3 className="font-serif text-[1.5rem] leading-[1.15] tracking-[-0.02em] text-paper">{item.title}</h3>
+                <p className="mt-3 text-[14px] leading-[1.65] text-paper/80">{item.body}</p>
               </div>
-              <div className="mt-5 flex items-center justify-between gap-2 border-t border-paper/20 pt-3 font-mono text-[11px] uppercase tracking-[0.08em] text-paper/80">
+              <div className="mt-6 flex items-center justify-between gap-2 border-t border-paper/15 pt-3 font-mono text-[11px] uppercase tracking-[0.06em] text-paper/75">
                 <span>{item.source}</span>
-                {item.href.startsWith("http") ? <ArrowUpRight size={12} className="shrink-0 transition-transform group-hover:-translate-y-0.5 group-hover:translate-x-0.5" /> : <ArrowRight size={12} className="shrink-0 transition-transform group-hover:translate-x-0.5" />}
+                {item.href.startsWith("http") ? (
+                  <ArrowUpRight size={12} className="shrink-0 transition-transform group-hover:-translate-y-0.5 group-hover:translate-x-0.5" />
+                ) : (
+                  <ArrowRight size={12} className="shrink-0 transition-transform group-hover:translate-x-0.5" />
+                )}
               </div>
             </a>
           ))}
         </div>
 
-        <div className="mt-6 flex flex-col gap-4 rounded-xl border border-paper/20 bg-paper/[0.06] px-5 py-4 text-[13px] leading-relaxed text-paper/75 md:flex-row md:items-center md:justify-between">
-          <p className="max-w-prose">
-            <span className="font-medium text-paper/80">{t.science.caveatTitle}</span> {t.science.caveat}
+        <div className="mt-8 max-w-3xl border-t border-paper/15 pt-5">
+          <p className="text-[14px] leading-relaxed text-paper/80">
+            <span className="font-medium text-paper">{t.science.caveatTitle}</span> {t.science.caveat}
           </p>
-          <Link href="/research" className="inline-flex min-h-6 shrink-0 items-center gap-1.5 font-medium text-accent-soft transition hover:text-paper">
+          <Link href="/research" className="mt-3 inline-flex min-h-6 items-center gap-1.5 text-[13px] font-medium text-accent-soft transition hover:text-paper">
             {t.science.link} <ArrowRight size={13} />
           </Link>
         </div>
@@ -285,7 +257,6 @@ export function Rehearse() {
               <span className="flex h-4 w-4 items-center justify-center rounded-full bg-accent text-white">
                 <Check size={9} strokeWidth={3} />
               </span>
-              <span className="font-mono text-[10px] uppercase tracking-[0.1em] text-muted">{t.rehearse.mockNote}</span>
             </div>
           </div>
         </div>
@@ -397,7 +368,6 @@ export function Closing() {
   return (
     <section className="bg-ink py-20 text-paper md:py-28">
       <div className="container-page">
-        <p className="font-mono text-[10px] uppercase tracking-[0.18em] text-paper/65">{t.closing.label}</p>
         <h2 className="display mt-5 max-w-4xl text-[clamp(3rem,7vw,6.6rem)] text-paper">
           {t.closing.lineA} <span className="italic text-accent">{t.closing.accent}</span>
         </h2>

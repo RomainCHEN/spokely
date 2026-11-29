@@ -68,9 +68,8 @@ export function SiteFooter() {
             </div>
           </nav>
         </div>
-        <div className="mt-16 flex flex-col gap-4 border-t border-paper/10 pt-6 text-[11px] text-paper/65 sm:flex-row sm:items-center sm:justify-between">
+        <div className="mt-16 border-t border-paper/10 pt-6 text-[11px] text-paper/65">
           <p>{f.copyright}</p>
-          <p className="font-mono tracking-[0.08em]">{f.grounded}</p>
         </div>
       </div>
     </footer>

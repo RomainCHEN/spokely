@@ -22,12 +22,7 @@ export function Hero() {
 
       <div className="container-page relative grid items-center gap-14 pb-20 pt-12 lg:grid-cols-[1.02fr_0.98fr] lg:gap-10 lg:pb-28 lg:pt-20">
         <div className="relative z-10">
-          <div className="flex flex-wrap items-center gap-3">
-            <span className="h-px w-8 bg-accent" />
-            <p className="eyebrow">{h.eyebrow}</p>
-          </div>
-
-          <h1 className="hero-title display mt-6 text-[clamp(3.55rem,8.6vw,7.9rem)] text-ink">
+          <h1 className="hero-title display text-[clamp(3.55rem,8.6vw,7.9rem)] text-ink">
             {h.line1}
             <br />
             {h.line2}
@@ -69,16 +64,13 @@ export function Hero() {
 
           <figure className="relative rounded-2xl border border-rule bg-paper-raise p-5 shadow-lift sm:p-6">
             <div className="flex items-center justify-end gap-3 border-b border-rule/80 pb-3">
-              <Pill className="border-ink/15 bg-ink text-paper">{h.cardPreset}</Pill>
+              <Pill className="border-ink/15 bg-ink text-[10px] text-paper">{h.cardPreset}</Pill>
             </div>
 
             <div className="pt-5">
               <ScoreView score={DEMO_SCORE} size="sm" layers={FLOW_LAYERS} />
             </div>
 
-            <div className="mt-5 border-t border-rule/80 pt-3 font-mono text-[9px] uppercase tracking-[0.12em] text-muted">
-              {DEMO_SCORE.stats.groups} {h.cardGroups}
-            </div>
             <figcaption className="sr-only">
               {lang === "zh"
                 ? "虚构的六意群韵律谱示例，不是评分表，也不代表研究结论。"

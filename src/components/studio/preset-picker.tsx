@@ -63,7 +63,7 @@ export function PresetPicker({ value, onChange, disabled }: { value: PresetId; o
               )}
             </span>
             <span className="mt-1.5 block text-[11px] leading-[1.45] text-muted">{short}</span>
-            <span className="mt-2 inline-block font-mono text-[8px] uppercase tracking-[0.08em] text-muted">
+            <span className="mt-2 inline-block font-mono text-[10px] uppercase tracking-[0.08em] text-muted">
               {lang === "zh" ? "证据" : "Evidence"} {preset.evidence}
             </span>
           </button>

@@ -489,8 +489,7 @@ export function StudioClient() {
       <main id="main-content" tabIndex={-1} className="container-page pb-28 pt-7 sm:pb-20">
         <div className="no-print mb-7 flex flex-wrap items-end justify-between gap-4">
           <div>
-            <p className="eyebrow">{c.eyebrow}</p>
-            <h1 className="mt-2 font-serif text-[2.6rem] leading-none tracking-[-0.03em] sm:text-5xl">
+            <h1 className="font-serif text-[2.6rem] leading-none tracking-[-0.03em] sm:text-5xl">
               {c.title}
             </h1>
           </div>
@@ -523,7 +522,6 @@ export function StudioClient() {
                 </p>
               ) : null}
               <div className="mt-2 flex flex-wrap items-center gap-1.5 border-t border-rule/70 pt-3">
-                <span className="mr-1 font-mono text-[9px] uppercase tracking-[0.12em] text-muted">{c.tryLabel}</span>
                 {SAMPLES.map((sample) => (
                   <button
                     key={sample.id}
@@ -546,7 +544,7 @@ export function StudioClient() {
                   </button>
                 ))}
               </div>
-              <p className="mt-2 text-[10px] leading-relaxed text-muted">{c.sampleNote}</p>
+              <p className="mt-2 text-[11px] leading-relaxed text-muted">{c.sampleNote}</p>
             </section>
 
             <section className="rounded-2xl border border-rule bg-paper-raise p-4 shadow-paper">
@@ -558,7 +556,7 @@ export function StudioClient() {
               </div>
               <div className="mt-3">
                 <PresetPicker value={preset} onChange={handlePresetChange} disabled={phase === "scoring"} />
-                <p className="mt-2 text-[10px] leading-relaxed text-muted">{c.evidenceLegend}</p>
+                <p className="mt-2 text-[11px] leading-relaxed text-muted">{c.evidenceLegend}</p>
               </div>
 
               <details className="group mt-3 border-t border-rule/70 pt-3">
@@ -658,7 +656,7 @@ export function StudioClient() {
                   <Shuffle size={11} /> {c.anotherReading}
                 </button>
               ) : (
-                <p className="mt-2.5 text-center text-[10px] leading-relaxed text-muted">
+                <p className="mt-2.5 text-center text-[11px] leading-relaxed text-muted">
                   {c.latency}{" "}
                   <Link href="/privacy" className="underline decoration-rule underline-offset-2 hover:text-ink">
                     {c.privacyLink}
@@ -850,11 +848,11 @@ export function StudioClient() {
                   <div className="no-print mb-6 rounded-xl border border-ink/15 bg-paper px-4 py-3">
                     <div className="flex items-start justify-between gap-3">
                       <div>
-                        <p className="font-mono text-[9px] uppercase tracking-[0.14em] text-accent-ink">{c.onboardingTitle}</p>
-                        <p className="mt-1 text-[12px] leading-relaxed text-ink-soft sm:hidden">
+                        <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-accent-ink">{c.onboardingTitle}</p>
+                        <p className="mt-1 text-[13px] leading-relaxed text-ink-soft sm:hidden">
                           {c.onboardingBodyCompact}
                         </p>
-                        <p className="mt-1 hidden text-[12px] leading-relaxed text-ink-soft sm:block">
+                        <p className="mt-1 hidden text-[13px] leading-relaxed text-ink-soft sm:block">
                           {c.onboardingBody}
                         </p>
                       </div>
