@@ -9,7 +9,7 @@ Adversarial review loop.
 - The studio sidebar is capped to the viewport and scrolls internally, so “Clear this session” and “Score again” can receive keyboard focus.
 - The 320 studio header uses a short Back label; the three score actions fit in one row; Export becomes an icon-only control with an accessible name below `sm`.
 - Audio playback now has real pause/resume (same audio position) rather than restart; a fixed error toast with Retry appears at the current scroll position.
-- Playback sessions are cancellable: reset, rescore, Stop, pausing, scope changes, and unmount abort in-flight TTS work. Prefetch is capped at the current + next chunk, and empty/corrupt chunks are rejected and evicted.
+- Playback sessions are cancellable: reset, rescore, Stop, scope changes, and unmount abort in-flight TTS work. Pause keeps the current audio and stops the prefetch window from growing. Prefetch is capped at the current + next chunk; empty or corrupt chunks are rejected and evicted.
 - Audio is unlocked synchronously inside the play gesture, so strict autoplay policies no longer require a second tap.
 - Sentence-group controls are labelled by their real sentence range (“Sentences 1–2”), expose pressed/busy state, and Chinese playback chrome has its own language tag.
 - Playback controls now meet non-text contrast, cache hits no longer consume the TTS rate budget, and speech splitting is surrogate-safe.
