@@ -470,10 +470,7 @@ export function StudioClient() {
               {c.title}
             </h1>
           </div>
-          <div className="max-w-md">
-            <p className="text-[13px] leading-relaxed text-muted">{c.intro}</p>
-            <p className="mt-2 text-[11px] leading-relaxed text-ink-soft">{c.boundary}</p>
-          </div>
+
         </div>
 
         <div className="grid gap-5 lg:grid-cols-[370px_minmax(0,1fr)] xl:grid-cols-[405px_minmax(0,1fr)]">
@@ -624,15 +621,12 @@ export function StudioClient() {
                   <Shuffle size={11} /> {c.anotherReading}
                 </button>
               ) : (
-                <>
-                  <p className="mt-2.5 text-center text-[10px] leading-relaxed text-muted">{c.latency}</p>
-                  <p className="mt-1.5 text-center text-[10px] leading-relaxed text-muted">
-                    {c.privacyNotice}{" "}
-                    <Link href="/privacy" className="underline decoration-rule underline-offset-2 hover:text-ink">
-                      {c.privacyLink}
-                    </Link>
-                  </p>
-                </>
+                <p className="mt-2.5 text-center text-[10px] leading-relaxed text-muted">
+                  {c.latency}{" "}
+                  <Link href="/privacy" className="underline decoration-rule underline-offset-2 hover:text-ink">
+                    {c.privacyLink}
+                  </Link>
+                </p>
               )}
             </section>
 
@@ -863,13 +857,8 @@ export function StudioClient() {
                 ) : null}
 
                 {shownScore && view === "plain" ? (
-                  <div>
-                    <div className="whitespace-pre-wrap font-serif text-[clamp(1.3rem,1.6vw,1.65rem)] leading-[1.75] text-ink-soft">
-                      {shownScore.paragraphs.map((paragraph) => paragraph.text).join("\n\n")}
-                    </div>
-                    <p className="mt-6 border-t border-dashed border-rule pt-4 text-[11px] text-muted">
-                      {c.plainNote}
-                    </p>
+                  <div className="whitespace-pre-wrap font-serif text-[clamp(1.3rem,1.6vw,1.65rem)] leading-[1.75] text-ink-soft">
+                    {shownScore.paragraphs.map((paragraph) => paragraph.text).join("\n\n")}
                   </div>
                 ) : null}
 
@@ -879,7 +868,6 @@ export function StudioClient() {
                       <span className="inline-flex items-center gap-1.5 rounded-full bg-ink px-2.5 py-1 font-mono text-[9px] uppercase tracking-[0.12em] text-paper">
                         <Sparkles size={10} /> {c.demoBadge}
                       </span>
-                      <span className="text-[11px] text-muted">{c.demoNote}</span>
                     </div>
                     <ScoreView score={DEMO_SCORE} layers={layers} size="sm" />
                     <div className="mt-7 flex flex-wrap items-center gap-3 border-t border-dashed border-rule pt-5">
@@ -890,7 +878,6 @@ export function StudioClient() {
                       >
                         {c.useDemo} <ArrowRight size={13} />
                       </button>
-                      <span className="text-[11px] text-muted">{c.orPaste}</span>
                     </div>
                   </div>
                 ) : null}
@@ -930,16 +917,12 @@ export function StudioClient() {
                       <span>{formatDuration(shownScore.stats.estimatedSeconds)}</span>
                     </div>
                   </div>
-                  <p className="text-[10px] leading-relaxed text-muted">{c.voiceNote}</p>
                 </div>
               ) : null}
             </div>
 
-            <div className="no-print mt-4 flex flex-col gap-3 rounded-xl border border-rule/70 bg-paper/50 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
+            <div className="no-print mt-4 rounded-xl border border-rule/70 bg-paper/50 px-4 py-3">
               <Legend compact />
-              <p className="shrink-0 font-mono text-[9px] uppercase tracking-[0.12em] text-muted">
-                {t.legend.hover}
-              </p>
             </div>
           </section>
         </div>

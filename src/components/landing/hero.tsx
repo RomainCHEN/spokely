@@ -75,8 +75,7 @@ export function Hero() {
           <div className="pointer-events-none absolute -inset-8 rounded-[3rem] bg-[radial-gradient(ellipse_at_center,rgba(216,70,42,0.13),transparent_70%)] blur-2xl" />
 
           <div className="relative rounded-2xl border border-rule bg-paper-raise p-5 shadow-lift sm:p-6">
-            <div className="flex items-center justify-between gap-3 border-b border-rule/80 pb-3">
-              <span className="font-mono text-[9px] uppercase tracking-[0.16em] text-muted">{h.cardLabel}</span>
+            <div className="flex items-center justify-end gap-3 border-b border-rule/80 pb-3">
               <Pill className="border-ink/15 bg-ink text-paper">{h.cardPreset}</Pill>
             </div>
 
@@ -84,18 +83,11 @@ export function Hero() {
               <ScoreView score={DEMO_SCORE} size="sm" layers={FLOW_LAYERS} />
             </div>
 
-            <div className="mt-5 flex flex-wrap items-center justify-between gap-2 border-t border-rule/80 pt-3 font-mono text-[9px] uppercase tracking-[0.12em] text-muted">
-              <span>
-                {DEMO_SCORE.stats.groups} {h.cardGroups}
-              </span>
-              <span>{h.cardFoot}</span>
+            <div className="mt-5 border-t border-rule/80 pt-3 font-mono text-[9px] uppercase tracking-[0.12em] text-muted">
+              {DEMO_SCORE.stats.groups} {h.cardGroups}
             </div>
           </div>
 
-          <div className="absolute -bottom-4 -right-1 flex items-center gap-1.5 rounded-full border border-rule bg-paper px-3 py-1.5 shadow-paper sm:-right-3">
-            <Sparkles size={11} className="text-accent" />
-            <span className="font-mono text-[9px] uppercase tracking-[0.12em] text-muted">{h.badge}</span>
-          </div>
         </div>
       </div>
     </section>

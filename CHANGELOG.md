@@ -1,5 +1,15 @@
 # Changelog
 
+## v0.1.2 — 2026-11-29
+
+Small-print cleanup.
+
+- Removed the duplicated studio promise block and the separate top intro; the page title and the form now carry the workflow.
+- Removed decorative card metadata, the floating “rehearsal aid” badge, the hero’s third repeated promise, the demo note, the plain-view note, and the “or paste your own” helper.
+- Merged the latency and privacy lines into one, and folded the TTS voice disclosure into the single AI-draft note.
+- Shortened the B/C/D evidence legend and removed the legend hover hint.
+- Kept the disclosures that do real work: fictional samples, the DeepSeek request notice, the AI-draft/voice caveat, the evidence legend, and onboarding.
+
 ## v0.1.1 — 2026-11-29
 
 Chinese-language quality pass and UI polish.
