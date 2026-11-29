@@ -1,5 +1,15 @@
 # Changelog
 
+## v0.1.11 — 2026-11-30
+
+Playback position, visible.
+
+- Added a progress bar for full-script, paragraph, and sentence-group playback, with an accessible progress value and a chunk counter.
+- Paragraph and sentence-group playback now highlight the lines being heard; the active line is highlighted for a single-line playback. Full playback uses the progress bar instead of lighting the whole score.
+- Mobile playback targets are larger: block pills are 44px high, line play buttons are 44×44 with a wider gutter, and the three score actions are 40px high.
+- Retry after a failed multi-chunk read starts at the failed chunk; reset/Stop/rescore clear the saved failure.
+- All 41 unit tests, 13 Playwright tests, and the production build pass.
+
 ## v0.1.10 — 2026-11-30
 
 Adversarial loop follow-up.

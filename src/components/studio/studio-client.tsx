@@ -114,6 +114,7 @@ export function StudioClient() {
   const [playingGroup, setPlayingGroup] = useState<string | null>(null);
   const [loadingGroup, setLoadingGroup] = useState<string | null>(null);
   const [paused, setPaused] = useState(false);
+  const [playbackProgress, setPlaybackProgress] = useState<{ index: number; total: number } | null>(null);
   const [ttsError, setTtsError] = useState<string | null>(null);
   const [audioError, setAudioError] = useState(false);
   const [copied, setCopied] = useState<"score" | "original" | null>(null);
@@ -237,6 +238,7 @@ export function StudioClient() {
     setPlayingGroup(null);
     setLoadingGroup(null);
     setPaused(false);
+    setPlaybackProgress(null);
   }, []);
 
   const handleScore = useCallback(async (variation = false) => {
@@ -458,6 +460,7 @@ export function StudioClient() {
       void unlock.play().catch(() => {});
 
       const chunks = splitSpeechText(text);
+      setPlaybackProgress({ index: 0, total: chunks.length });
       if (!chunks.length) {
         setPlayingGroup(null);
         setLoadingGroup(null);
@@ -542,9 +545,11 @@ export function StudioClient() {
           setPlayingGroup(null);
           setLoadingGroup(null);
           setPaused(false);
+          setPlaybackProgress(null);
           return;
         }
         playIndex = index;
+        setPlaybackProgress({ index: index + 1, total: chunks.length });
         prefetch();
         fetchChunk(index)
           .then((url) => {
@@ -880,7 +885,7 @@ export function StudioClient() {
                     <button
                       type="button"
                       onClick={() => void handlePlayGroup("full", fullText)}
-                      className={buttonClass("secondary", "sm", "shrink-0 gap-2 whitespace-nowrap")}
+                      className={buttonClass("secondary", "sm", "h-10 shrink-0 gap-2 whitespace-nowrap")}
                       aria-label={
                         playingGroup === "full"
                           ? paused
@@ -918,7 +923,7 @@ export function StudioClient() {
                     <button
                       type="button"
                       onClick={() => setRehearsal(true)}
-                      className={buttonClass("secondary", "sm", "gap-2")}
+                      className={buttonClass("secondary", "sm", "h-10 gap-2")}
                     >
                       <MonitorPlay size={14} /> {c.rehearse}
                     </button>
@@ -932,7 +937,7 @@ export function StudioClient() {
                       }}
                     >
                   <summary
-                    className={buttonClass("secondary", "sm", "cursor-pointer list-none gap-2 whitespace-nowrap disabled:opacity-40")}
+                    className={buttonClass("secondary", "sm", "h-10 cursor-pointer list-none gap-2 whitespace-nowrap disabled:opacity-40")}
                     aria-label={c.export}
                     aria-disabled={!shownScore}
                   >
@@ -987,6 +992,27 @@ export function StudioClient() {
                 )}
               </div>
             </div>
+
+            {shownScore && playbackProgress ? (
+              <div
+                className="no-print mb-2 flex items-center gap-2"
+                role="progressbar"
+                aria-label={t.score.playbackProgress}
+                aria-valuemin={0}
+                aria-valuemax={playbackProgress.total}
+                aria-valuenow={playbackProgress.index}
+              >
+                <div className="h-0.5 flex-1 overflow-hidden rounded-full bg-rule">
+                  <div
+                    className="h-full rounded-full bg-accent transition-[width] duration-300"
+                    style={{ width: `${(playbackProgress.index / playbackProgress.total) * 100}%` }}
+                  />
+                </div>
+                <span className="font-mono text-[9px] tabular-nums text-muted">
+                  {playbackProgress.index}/{playbackProgress.total}
+                </span>
+              </div>
+            ) : null}
 
             <div className="overflow-hidden rounded-2xl border border-rule bg-paper-raise shadow-paper">
               <div className="hidden border-b border-rule px-6 py-5 print:block">

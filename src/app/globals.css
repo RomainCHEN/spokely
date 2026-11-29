@@ -335,6 +335,12 @@ body::after {
   opacity: 1;
 }
 
+.score-line--block-active {
+  border-radius: 0.35rem;
+  background: color-mix(in srgb, var(--score-accent) 7%, transparent);
+  box-shadow: 0 0 0 0.25rem color-mix(in srgb, var(--score-accent) 7%, transparent);
+}
+
 .score-line + .score-line {
   margin-top: 0.32em;
 }
@@ -787,18 +793,23 @@ body::after {
   }
 
   .score--gutter .score-line {
-    padding-left: 2.4em;
+    padding-left: 3em;
   }
 
   .score--gutter .score-line::before {
-    left: 1.75em;
+    left: 2.25em;
   }
 
   .score-play {
-    width: 36px;
-    height: 36px;
-    min-width: 36px;
-    min-height: 36px;
+    width: 44px;
+    height: 44px;
+    min-width: 44px;
+    min-height: 44px;
+    top: 0.08em;
+  }
+
+  .score-block-play {
+    min-height: 2.75rem;
   }
 }
 

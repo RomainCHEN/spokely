@@ -99,6 +99,7 @@ function Line({
   playing,
   loading,
   paused,
+  blockActive,
 }: {
   group: ScoreGroup;
   groupId: string;
@@ -108,6 +109,7 @@ function Line({
   playing: boolean;
   loading: boolean;
   paused: boolean;
+  blockActive: boolean;
 }) {
   const { t, lang } = useLang();
   const text = group.tokens.map((token) => token.text).join(" ");
@@ -118,6 +120,7 @@ function Line({
       className={clsx(
         "score-line",
         playing && "score-line--playing",
+        blockActive && "score-line--block-active",
         chars >= 52 && "score-line--xlong",
         chars >= 43 && chars < 52 && "score-line--long",
         chars >= 34 && chars < 43 && "score-line--dense",
@@ -313,6 +316,16 @@ export function ScoreView({
             <div role="list">
             {paragraph.groups.map((group, groupIndex) => {
               const id = `${paragraph.index}-${groupIndex}`;
+              const paraId = `para-${paragraph.index}`;
+              const activeUnit = units.find((unit) => unit.id === playingGroup);
+              const blockActive =
+                playingGroup === id ||
+                playingGroup === paraId ||
+                Boolean(
+                  activeUnit &&
+                    groupIndex >= activeUnit.startGroup &&
+                    groupIndex <= activeUnit.endGroup,
+                );
               return (
                 <Line
                   key={id}
@@ -324,6 +337,7 @@ export function ScoreView({
                   playing={playingGroup === id}
                   loading={loadingGroup === id}
                   paused={paused}
+                  blockActive={blockActive}
                 />
               );
             })}
