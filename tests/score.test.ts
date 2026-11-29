@@ -2,10 +2,12 @@ import { describe, expect, it } from "vitest";
 import { buildScore, buildStats, mergeParagraphs } from "@/lib/score/assemble";
 import { fallbackGroups } from "@/lib/score/fallback";
 import { DEFAULT_LAYERS } from "@/lib/score/layers";
+import { auditGroups } from "@/lib/score/audit";
 import { normalizePlan } from "@/lib/score/normalize";
 import { bareWord, isPlausibleLink, isPunctuationToken } from "@/lib/score/lexicon";
 import { tokenizeScript } from "@/lib/score/tokenize";
 import type { RawGroup } from "@/lib/score/schema";
+import type { ScoreGroup } from "@/lib/score/types";
 
 const flatten = (groups: ReturnType<typeof normalizePlan>["groups"]) =>
   groups.flatMap((group) => group.tokens.map((token) => token.text));
@@ -68,6 +70,20 @@ describe("normalizePlan", () => {
     expect(groups.flatMap((group) => group.tokens).some((token) => token.join)).toBe(false);
   });
 
+
+
+  it("flags a group that starts on a function word", () => {
+    const functionStart: ScoreGroup = {
+      tokens: [
+        { i: 0, text: "are", stress: 0 },
+        { i: 1, text: "terms.", stress: 2 },
+      ],
+      nucleus: 1,
+      tone: "fall",
+      pause: "breath",
+    };
+    expect(auditGroups([functionStart])).toEqual(expect.arrayContaining(["group 1: starts on “are”"]));
+  });
 
   it("fills real function-word links the model omitted", () => {
     const tokens = ["Take", "control", "of", "the", "room.", "Reword", "and", "rehearse."];

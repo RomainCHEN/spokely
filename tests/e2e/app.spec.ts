@@ -257,7 +257,7 @@ test("offers full, paragraph, and sentence-group playback", async ({ page }) => 
 test("audio pause resumes the same playback instead of restarting", async ({ page }) => {
   await mockStudio(page);
   await page.route("**/api/tts", (route) =>
-    route.fulfill({ status: 200, contentType: "audio/wav", body: silentWav(8) }),
+    route.fulfill({ status: 200, contentType: "audio/wav", body: silentWav(30) }),
   );
   await page.goto("/studio");
   await page.fill("#script", DEMO_SCRIPT);

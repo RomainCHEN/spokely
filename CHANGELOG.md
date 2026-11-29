@@ -1,5 +1,15 @@
 # Changelog
 
+## v0.1.20 — 2026-11-30
+
+Context-aware annotation loop.
+
+- Added a whole-script context pass before chunk annotation: genre, speaker intent, audience, register, paragraph roles, terminology and delivery notes are shared by every chunk.
+- Each chunk now runs through a deterministic audit for function-word nuclei, group edges, peak count, anchors, weak content and implausible links, followed by up to two review-repair calls when audit issues remain.
+- Review repairs preserve the token list and are accepted only when the audit improves; otherwise the first pass is kept.
+- TTS receives the same scoped link pairs the score marks, so the voice gets the annotation’s connected-speech instructions. Initialisms use conventional readings: LLM → ell-ell-em smoothly, PET → pet, KET → ket, API → ay-pee-eye, SQL → sequel.
+- Added `eval:quality`, a regression probe for control of, reword and, KET are, take it and a contrast/context case. The current probe reports 6/6 expected links, 4/4 exact content, 0 function-word nuclei and 0 function-word group endings; it is not a gold-standard corpus.
+- 48 unit tests and 14 Playwright tests pass.
 ## v0.1.19 — 2026-11-30
 
 Make the voice follow the page.

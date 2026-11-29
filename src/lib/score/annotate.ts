@@ -2,11 +2,14 @@ import { callDeepSeek } from "@/lib/ai/deepseek";
 import { fallbackGroups } from "./fallback";
 import { normalizePlan } from "./normalize";
 import { buildStats, mergeParagraphs } from "./assemble";
-import { buildSystemPrompt, buildUserPrompt } from "./prompt";
+import { buildReviewSystemPrompt, buildReviewUserPrompt, buildSystemPrompt, buildUserPrompt } from "./prompt";
 import { getPreset } from "./presets";
-import { parseRawPlan } from "./schema";
+import { parseRawPlan, type RawGroup } from "./schema";
+import { isWeakable } from "./lexicon";
 import type { ScriptChunk } from "./tokenize";
 import { tokenizeScript } from "./tokenize";
+import { buildScriptContext, formatContext } from "./context";
+import { auditGroups } from "./audit";
 import type { Accent, ParagraphScore, ScoreStats } from "./types";
 
 export type AnnotationEvent =
@@ -34,16 +37,53 @@ export interface AnnotateOptions {
   concurrency?: number;
 }
 
+function draftFromGroups(groups: ParagraphScore["groups"]): RawGroup[] {
+  let cursor = 0;
+  return groups.map((group) => {
+    const start = cursor;
+    cursor += group.tokens.length;
+    const stress: Record<string, number> = {};
+    const weak: number[] = [];
+    const join: number[] = [];
+    const peaks: Record<string, string> = {};
+    const links: { from: number; type?: string; hint?: string }[] = [];
+    group.tokens.forEach((token, local) => {
+      const global = start + local;
+      if (token.stress !== 1) stress[String(global)] = token.stress;
+      if (token.stress === 0 && isWeakable(token.text)) weak.push(global);
+      if (token.join) join.push(global);
+      if (token.peak) peaks[String(global)] = token.peak;
+      if (token.link) links.push({ from: global, type: token.link, hint: token.linkHint });
+    });
+    return {
+      start,
+      end: cursor - 1,
+      nucleus: start + group.nucleus,
+      anchor: typeof group.anchor === "number" ? start + group.anchor : undefined,
+      tone: group.tone,
+      pause: group.pause,
+      stress,
+      weak,
+      peaks,
+      links,
+      join,
+      confidence: group.confidence,
+    };
+  });
+}
+
 async function annotateChunk(
   chunk: ScriptChunk,
   preset: string,
   accent: Accent,
   deep: boolean,
   variation: boolean,
+  context: string,
+  deadline: number,
   signal?: AbortSignal,
 ): Promise<ParagraphScore> {
   const system = buildSystemPrompt(preset, accent);
-  const user = buildUserPrompt(chunk, variation);
+  const user = `${buildUserPrompt(chunk, variation)}\n\nWHOLE-SCRIPT CONTEXT (context only, do not annotate it):\n${context || "(none)"}`;
   try {
     const result = await callDeepSeek({
       system,
@@ -54,13 +94,45 @@ async function annotateChunk(
     });
     const raw = parseRawPlan(result.content);
     const normalized = normalizePlan(raw.groups, chunk.tokens, { fuse: preset !== "clear" });
+    let groups = normalized.groups;
+    let issues = auditGroups(groups);
+    const reviewedNotes: string[] = [];
+    for (let pass = 0; pass < 2 && issues.length > 0 && Date.now() < deadline - 7_000; pass += 1) {
+      const before = issues.length;
+      try {
+        const reviewed = await callDeepSeek({
+          system: buildReviewSystemPrompt(),
+          user: buildReviewUserPrompt(chunk, context, { groups: draftFromGroups(groups) }, issues),
+          signal,
+          temperature: pass === 0 ? 0.15 : 0.1,
+          timeoutMs: 13_000,
+          attempts: 1,
+        });
+        const reviewedRaw = parseRawPlan(reviewed.content);
+        const reviewedPlan = normalizePlan(reviewedRaw.groups, chunk.tokens, { fuse: preset !== "clear" });
+        const remaining = auditGroups(reviewedPlan.groups);
+        if (remaining.length < issues.length) {
+          groups = reviewedPlan.groups;
+          issues = remaining;
+          reviewedNotes.push(`pass ${pass + 1}: ${before}→${remaining.length}`);
+        } else {
+          break;
+        }
+      } catch {
+        break;
+      }
+    }
+    const warning = [
+      ...normalized.warnings.slice(0, 2),
+      ...(reviewedNotes.length ? [`review ${reviewedNotes.join(", ")}`] : []),
+    ].join("; ") || undefined;
     return {
       index: chunk.index,
       paragraph: chunk.paragraph,
       text: chunk.text,
-      groups: normalized.groups,
+      groups,
       source: "ai",
-      warning: normalized.warnings.length ? normalized.warnings.slice(0, 3).join("; ") : undefined,
+      warning,
     };
   } catch (error) {
     if (signal?.aborted) throw error;
@@ -126,6 +198,12 @@ export async function* annotateScript(options: AnnotateOptions): AsyncGenerator<
   };
 
   const deadline = started + (options.deep ? 50_000 : 45_000);
+  // One whole-script read before chunking: keeps terminology, speaker stance
+  // and paragraph movement consistent across independently annotated chunks.
+  const brief = options.signal?.aborted
+    ? null
+    : await buildScriptContext(options.script, preset.id, options.accent, options.signal);
+  const context = formatContext(brief);
   const concurrency = Math.max(1, Math.min(options.concurrency ?? 3, 4));
   const buffer = new Map<number, ParagraphScore>();
   const paragraphsOut: ParagraphScore[] = [];
@@ -147,7 +225,7 @@ export async function* annotateScript(options: AnnotateOptions): AsyncGenerator<
             source: "fallback" as const,
             warning: "Deadline reached; offline rhythm rules used.",
           })
-        : annotateChunk(chunk, preset.id, options.accent, options.deep ?? false, options.variation ?? false, options.signal))
+        : annotateChunk(chunk, preset.id, options.accent, options.deep ?? false, options.variation ?? false, context, deadline, options.signal))
         .then((paragraph) => {
           buffer.set(paragraph.index, paragraph);
           if (paragraph.source === "fallback") fallbacks += 1;

@@ -1,6 +1,6 @@
 {
   "name": "spokely",
-  "version": "0.1.19",
+  "version": "0.1.20",
   "private": true,
   "description": "Turn any English script into a prosody score you can read aloud.",
   "scripts": {
@@ -11,7 +11,8 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "e2e": "playwright test",
-    "eval": "tsx scripts/eval-annotations.ts"
+    "eval": "tsx scripts/eval-annotations.ts",
+    "eval:quality": "node --env-file=.env.local --import tsx scripts/eval-quality.ts"
   },
   "dependencies": {
     "clsx": "^2.1.1",
