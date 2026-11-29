@@ -796,6 +796,10 @@ body::after {
     padding-left: 3em;
   }
 
+  .score--gutter .score-line + .score-line {
+    margin-top: 0.4rem;
+  }
+
   .score--gutter .score-line::before {
     left: 2.25em;
   }

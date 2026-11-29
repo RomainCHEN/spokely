@@ -1,5 +1,14 @@
 # Changelog
 
+## v0.1.13 — 2026-11-30
+
+Polish after the playback-position release.
+
+- The progress bar only appears when playback has more than one chunk; a single paragraph or line is explained by the active-line highlight instead.
+- The three score actions are 44px high on mobile, matching the block and line playback targets.
+- Mobile score lines get a little more vertical separation so the 44px line buttons do not overlap.
+- All 41 unit tests, 13 Playwright tests, and the production build pass.
+
 ## v0.1.12 — 2026-11-30
 
 Full playback shows where it is.

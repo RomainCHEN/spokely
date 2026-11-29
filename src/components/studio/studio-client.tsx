@@ -911,7 +911,7 @@ export function StudioClient() {
                       onClick={() =>
                       void handlePlayGroup("full", fullText, 0, fullChunks)
                     }
-                      className={buttonClass("secondary", "sm", "h-10 shrink-0 gap-2 whitespace-nowrap")}
+                      className={buttonClass("secondary", "sm", "h-11 shrink-0 gap-2 whitespace-nowrap")}
                       aria-label={
                         playingGroup === "full"
                           ? paused
@@ -949,7 +949,7 @@ export function StudioClient() {
                     <button
                       type="button"
                       onClick={() => setRehearsal(true)}
-                      className={buttonClass("secondary", "sm", "h-10 gap-2")}
+                      className={buttonClass("secondary", "sm", "h-11 gap-2")}
                     >
                       <MonitorPlay size={14} /> {c.rehearse}
                     </button>
@@ -963,7 +963,7 @@ export function StudioClient() {
                       }}
                     >
                   <summary
-                    className={buttonClass("secondary", "sm", "h-10 cursor-pointer list-none gap-2 whitespace-nowrap disabled:opacity-40")}
+                    className={buttonClass("secondary", "sm", "h-11 cursor-pointer list-none gap-2 whitespace-nowrap disabled:opacity-40")}
                     aria-label={c.export}
                     aria-disabled={!shownScore}
                   >
@@ -1019,7 +1019,7 @@ export function StudioClient() {
               </div>
             </div>
 
-            {shownScore && playbackProgress ? (
+            {shownScore && playbackProgress && playbackProgress.total > 1 ? (
               <div
                 className="no-print mb-2 flex items-center gap-2"
                 role="progressbar"
