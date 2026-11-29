@@ -107,7 +107,7 @@ export default function PrivacyPage() {
   return (
     <div className="min-h-screen bg-paper">
       <SiteHeader />
-      <main className="container-page py-16 md:py-24">
+      <main id="main-content" tabIndex={-1} className="container-page py-16 md:py-24">
         <Link href="/studio" className="inline-flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-[0.12em] text-muted transition hover:text-ink">
           <ArrowLeft size={12} /> {c.back}
         </Link>

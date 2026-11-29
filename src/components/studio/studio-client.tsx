@@ -462,7 +462,7 @@ export function StudioClient() {
   return (
     <div className="min-h-screen bg-paper">
       <SiteHeader showNav={false} studio className="no-print" />
-      <main className="container-page pb-28 pt-7 sm:pb-20">
+      <main id="main-content" tabIndex={-1} className="container-page pb-28 pt-7 sm:pb-20">
         <div className="no-print mb-7 flex flex-wrap items-end justify-between gap-4">
           <div>
             <p className="eyebrow">{c.eyebrow}</p>
@@ -641,7 +641,15 @@ export function StudioClient() {
             ) : null}
           </aside>
 
-          <section ref={previewRef} id="score" className="min-w-0 scroll-mt-24">
+          <section
+            ref={previewRef}
+            id="score"
+            aria-busy={phase === "scoring"}
+            className="min-w-0 scroll-mt-24"
+          >
+            <p className="sr-only" role="status" aria-live="polite">
+              {phase === "scoring" ? c.scoring : shownScore ? c.scoreReady : ""}
+            </p>
             <div className="mb-3 flex flex-wrap items-end justify-between gap-3">
               <div>
                 <p className="eyebrow">{c.scoreEyebrow}</p>
@@ -809,7 +817,7 @@ export function StudioClient() {
                 ) : null}
 
                 {ttsError ? (
-                  <div className="no-print mb-5 flex items-start gap-2 rounded-lg border border-rule bg-paper px-3 py-2.5 text-[12px] text-muted">
+                  <div role="status" aria-live="polite" className="no-print mb-5 flex items-start gap-2 rounded-lg border border-rule bg-paper px-3 py-2.5 text-[12px] text-muted">
                     <Info size={14} className="mt-0.5 shrink-0" />
                     <p className="flex-1">{ttsError}</p>
                     <button type="button" onClick={() => setTtsError(null)} aria-label={c.dismiss}>
@@ -883,7 +891,7 @@ export function StudioClient() {
                 ) : null}
 
                 {phase === "error" && !shownScore ? (
-                  <div className="py-10 text-center">
+                  <div role="alert" className="py-10 text-center">
                     <AlertCircle size={24} className="mx-auto text-accent" />
                     <h3 className="mt-4 font-serif text-2xl">{c.errorTitle}</h3>
                     <p className="mx-auto mt-2 max-w-sm text-[13px] leading-relaxed text-muted">

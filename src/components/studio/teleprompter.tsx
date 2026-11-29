@@ -165,8 +165,8 @@ export function Teleprompter({ score, open, onClose }: TeleprompterProps) {
     >
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/10 px-3 py-2.5 sm:px-5">
         <div className="flex items-center gap-3">
-          <span className="font-mono text-[10px] uppercase tracking-[0.18em] text-white/40">{tp.rehearsal}</span>
-          <span className="hidden text-[11px] text-white/30 sm:inline">{tp.keyboard}</span>
+          <span className="font-mono text-[10px] uppercase tracking-[0.18em] text-white/65">{tp.rehearsal}</span>
+          <span className="hidden text-[11px] text-white/55 sm:inline">{tp.keyboard}</span>
         </div>
         <div className="flex flex-wrap items-center gap-1">
           <button
@@ -177,7 +177,7 @@ export function Teleprompter({ score, open, onClose }: TeleprompterProps) {
           >
             <Minus size={15} />
           </button>
-          <span className="w-9 text-center font-mono text-[10px] text-white/50">{Math.round(fontScale * 100)}%</span>
+          <span className="w-9 text-center font-mono text-[10px] text-white/70">{Math.round(fontScale * 100)}%</span>
           <button
             type="button"
             onClick={() => setFontScale((v) => Math.min(1.9, Number((v + 0.1).toFixed(2))))}
@@ -279,7 +279,7 @@ export function Teleprompter({ score, open, onClose }: TeleprompterProps) {
               } as CSSProperties
             }
           >
-            <div className="mb-10 flex items-center gap-3 font-mono text-[10px] uppercase tracking-[0.18em] text-white/25">
+            <div className="mb-10 flex items-center gap-3 font-mono text-[10px] uppercase tracking-[0.18em] text-white/55">
               <span className="h-px w-8 bg-accent" />
               {tp.about(
                 score.stats.words,
@@ -307,21 +307,9 @@ export function Teleprompter({ score, open, onClose }: TeleprompterProps) {
           </div>
         ) : null}
 
-        {!playing && countdown === 0 ? (
-          <div className="pointer-events-none absolute inset-x-0 bottom-8 flex justify-center">
-            <button
-              type="button"
-              onClick={toggle}
-              className="pointer-events-auto flex h-14 items-center gap-2 rounded-full border border-white/20 bg-white/5 px-5 text-[12px] font-medium text-paper backdrop-blur transition hover:scale-105 hover:bg-white/10"
-              aria-label={tp.startScroll}
-            >
-              <Play size={18} className="ml-0.5" /> {tp.startScroll}
-            </button>
-          </div>
-        ) : null}
       </div>
 
-      <div className="flex items-center justify-between border-t border-white/10 px-5 py-2 font-mono text-[9px] uppercase tracking-[0.16em] text-white/30">
+      <div className="flex items-center justify-between border-t border-white/10 px-5 py-2 font-mono text-[10px] uppercase tracking-[0.16em] text-white/55">
         <span>{tp.footerLeft}</span>
         <span className="hidden sm:inline">{tp.footerRight}</span>
       </div>

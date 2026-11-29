@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { Geist, Geist_Mono, Instrument_Serif } from "next/font/google";
 import "./globals.css";
 import { LanguageProvider } from "@/lib/i18n";
+import { SkipLink } from "@/components/skip-link";
 
 const geist = Geist({
   variable: "--font-geist",
@@ -24,7 +25,7 @@ const instrument = Instrument_Serif({
 });
 
 export const metadata: Metadata = {
-  metadataBase: new URL("https://spokely.vercel.app"),
+  metadataBase: new URL("https://spokely-studio.vercel.app"),
   title: {
     default: "Spokely — Give your script a score",
     template: "%s · Spokely",
@@ -46,7 +47,7 @@ export const metadata: Metadata = {
     description:
       "An AI prosody studio for non-native English speakers. Keep every word. Add the music.",
     type: "website",
-    url: "https://spokely.vercel.app",
+    url: "https://spokely-studio.vercel.app",
   },
   twitter: {
     card: "summary_large_image",
@@ -72,7 +73,10 @@ export default function RootLayout({
       <body
         className={`${geist.variable} ${geistMono.variable} ${instrument.variable} bg-paper font-sans text-ink antialiased`}
       >
-        <LanguageProvider>{children}</LanguageProvider>
+        <LanguageProvider>
+          <SkipLink />
+          {children}
+        </LanguageProvider>
       </body>
     </html>
   );

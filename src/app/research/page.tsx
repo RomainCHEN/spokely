@@ -29,7 +29,7 @@ export default function ResearchPage() {
   return (
     <div className="min-h-screen bg-paper">
       <SiteHeader />
-      <main>
+      <main id="main-content" tabIndex={-1}>
         <section className="border-b border-rule">
           <div className="container-page py-16 md:py-24">
             <Link href="/" className="inline-flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-[0.12em] text-muted transition hover:text-ink">

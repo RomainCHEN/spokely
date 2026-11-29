@@ -23,7 +23,7 @@ export function LayerToggles({
     { key: "pauses", label: t.legend.pause, glyph: "··", title: t.studio.layerTips.pauses },
   ];
   return (
-    <div className="flex flex-wrap items-center gap-1" aria-label={t.legend.focus}>
+    <div className="flex flex-wrap items-center gap-1" aria-label={t.studio.layerGroup}>
       {layers.map((layer) => {
         const active = value[layer.key];
         return (
