@@ -184,7 +184,7 @@ export const RESEARCH: { en: ResearchCopy; zh: ResearchCopy } = {
       {
         n: "06",
         title: "Pauses are space",
-        body: "We do not print pause dots that can be mistaken for punctuation. Extra leading is the pause; the JSON keeps the millisecond value.",
+        body: "We do not print pause dots that can be mistaken for punctuation. Extra leading is the pause; the JSON keeps the pause category.",
       },
       {
         n: "07",
@@ -207,7 +207,7 @@ export const RESEARCH: { en: ResearchCopy; zh: ResearchCopy } = {
     ],
     evalTitle: "How we evaluate",
     evalBody:
-      "Before claiming efficacy, we run three gates. The first two are cheap and continuous; the third is a small study.",
+      "These are the gates we would use before claiming efficacy. The first two are cheap and continuous; the third is planned. Current status: six simulated runs passed the plausibility checks. The 20–30-script golden set and the listener study have not been run.",
     evalSteps: [
       "Golden set: 20–30 scripts with expert boundary, nucleus, weak-form, and link labels; measure precision/recall and content reconstruction.",
       "Simulated users: first-time, mobile, Chinese, low-vision, and expert personas complete paste → score → rehearse → export; record task success, time, SUS, and confusion points.",
@@ -400,7 +400,7 @@ export const RESEARCH: { en: ResearchCopy; zh: ResearchCopy } = {
     ],
     evalTitle: "我们怎么评估",
     evalBody:
-      "在说“有效”之前，我们设了三道关。前两道便宜、可以常常跑；第三道是小样本研究。",
+      "这些是我们在声称“有效”之前要过的关。前两道便宜、可以常跑；第三道还没做。当前状态：只做了 6 轮模拟走查；20–30 条金标准和小样本听者研究都还没跑。",
     evalSteps: [
       "金标准：请专家标注 20–30 条脚本的边界、调核、弱读和连读，测准确率、召回率，并检查原文是否完整还原。",
       "模拟用户：请第一次用的人、手机用户、中文用户、低视力用户和专家分别走完“贴上稿子 → 生成谱面 → 排练 → 导出”，记录完成率、耗时、SUS 可用性评分和卡住的地方。",

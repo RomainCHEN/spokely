@@ -23,7 +23,7 @@ export function LayerToggles({
     { key: "pauses", label: t.legend.pause, glyph: "··", title: t.studio.layerTips.pauses },
   ];
   return (
-    <div className="flex flex-wrap items-center gap-1" aria-label={t.studio.layerGroup}>
+    <div className="flex flex-nowrap items-center gap-1 overflow-x-auto pb-1" aria-label={t.studio.layerGroup}>
       {layers.map((layer) => {
         const active = value[layer.key];
         return (
@@ -35,7 +35,7 @@ export function LayerToggles({
             disabled={disabled}
             onClick={() => onChange({ ...value, [layer.key]: !active })}
             className={cn(
-              "inline-flex h-7 shrink-0 items-center gap-1.5 rounded-full border px-2.5 font-mono text-[10px] uppercase tracking-[0.08em] transition",
+              "inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full border px-2.5 font-mono text-[10px] uppercase tracking-[0.08em] transition",
               active
                 ? "border-ink/20 bg-ink text-paper"
                 : "border-rule bg-transparent text-muted hover:border-muted hover:text-ink",

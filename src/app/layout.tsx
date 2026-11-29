@@ -69,9 +69,9 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en" className="scroll-smooth">
+    <html lang="en" className={`${geist.variable} ${geistMono.variable} ${instrument.variable} scroll-smooth`}>
       <body
-        className={`${geist.variable} ${geistMono.variable} ${instrument.variable} bg-paper font-sans text-ink antialiased`}
+        className="bg-paper font-sans text-ink antialiased"
       >
         <LanguageProvider>
           <SkipLink />

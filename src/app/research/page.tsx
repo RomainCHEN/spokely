@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { ArrowLeft, ArrowUpRight, BookOpen, FlaskConical, Quote } from "lucide-react";
+import { ArrowLeft, ArrowRight, ArrowUpRight, BookOpen, FlaskConical, Quote } from "lucide-react";
 import { SiteHeader } from "@/components/site-header";
 import { SiteFooter } from "@/components/site-footer";
 import { ButtonLink, Pill } from "@/components/ui";
@@ -11,14 +11,14 @@ import { REFERENCES, RESEARCH } from "@/lib/research-content";
 function SourceLink({ href, children }: { href: string; children: React.ReactNode }) {
   if (href.startsWith("http")) {
     return (
-      <a href={href} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-muted transition hover:text-ink">
+      <a href={href} target="_blank" rel="noreferrer" className="inline-flex min-h-6 items-center gap-1 py-1 text-muted transition hover:text-ink">
         {children} <ArrowUpRight size={11} />
       </a>
     );
   }
   return (
-    <Link href={href} className="inline-flex items-center gap-1 text-muted transition hover:text-ink">
-      {children} <ArrowUpRight size={11} />
+    <Link href={href} className="inline-flex min-h-6 items-center gap-1 py-1 text-muted transition hover:text-ink">
+      {children} <ArrowRight size={11} />
     </Link>
   );
 }
@@ -42,11 +42,6 @@ export default function ResearchPage() {
               </div>
               <div className="flex flex-col justify-end">
                 <p className="max-w-md text-[15px] leading-[1.8] text-ink-soft">{r.intro}</p>
-                <p className="mt-4 max-w-md text-[10px] leading-relaxed text-muted">
-                  {lang === "zh"
-                    ? "证据等级：B = 有相邻的对照研究支持 · C = 语言学/理论基础（风格层，未直接验证）· D = 设计假设，尚未验证。"
-                    : "Evidence: B = adjacent controlled evidence · C = style layer · D = design hypothesis."}
-                </p>
                 <div className="mt-4 flex flex-wrap gap-2">
                   {r.stats.map((stat) => (
                     <Pill key={stat.label} className="normal-case tracking-normal">
@@ -70,7 +65,7 @@ export default function ResearchPage() {
               {r.summary.map((item, index) => (
                 <li key={item} className="flex gap-4 border-t border-rule pt-4 first:border-t-0 first:pt-0">
                   <span className="font-mono text-[10px] text-accent-ink">{String(index + 1).padStart(2, "0")}</span>
-                  <p className="max-w-2xl text-[14px] leading-[1.8] text-ink-soft">{item}</p>
+                  <p className="max-w-prose text-[15px] leading-[1.8] text-ink-soft">{item}</p>
                 </li>
               ))}
             </ol>
@@ -95,9 +90,9 @@ export default function ResearchPage() {
                       <BookOpen size={14} className="text-muted" />
                     </div>
                     <h3 className="mt-4 font-serif text-[1.45rem] leading-tight tracking-[-0.02em]">{item.title}</h3>
-                    <p className="mt-2 text-[12.5px] leading-[1.7] text-muted">{item.body}</p>
+                    <p className="mt-2 text-[14px] leading-[1.7] text-muted">{item.body}</p>
                   </div>
-                  <div className="mt-5 border-t border-rule/70 pt-3 text-[10px]">
+                  <div className="mt-5 border-t border-rule/70 pt-3 text-[12px]">
                     <SourceLink href={item.href}>{item.source}</SourceLink>
                   </div>
                 </article>
@@ -118,21 +113,21 @@ export default function ResearchPage() {
             <div className="mt-10 grid gap-4 sm:grid-cols-2">
               {r.counter.map((item) => (
                 <article key={item.title} className="rounded-2xl border border-paper/15 bg-paper/[0.04] p-5">
-                  <span className="font-mono text-[9px] uppercase tracking-[0.12em] text-accent">{item.tag}</span>
+                  <span className="font-mono text-[11px] uppercase tracking-[0.12em] text-accent-soft">{item.tag}</span>
                   <h3 className="mt-4 font-serif text-[1.45rem] leading-tight">{item.title}</h3>
-                  <p className="mt-2 text-[12.5px] leading-[1.7] text-paper/60">{item.body}</p>
+                  <p className="mt-2 text-[14px] leading-[1.7] text-paper/75">{item.body}</p>
                   <div className="mt-5 border-t border-paper/10 pt-3 text-[10px]">
-                    <a href={item.href} target={item.href.startsWith("http") ? "_blank" : undefined} rel={item.href.startsWith("http") ? "noreferrer" : undefined} className="inline-flex items-center gap-1 text-paper/45 transition hover:text-paper">
+                    <a href={item.href} target={item.href.startsWith("http") ? "_blank" : undefined} rel={item.href.startsWith("http") ? "noreferrer" : undefined} className="inline-flex min-h-6 items-center gap-1 py-1 text-[12px] text-paper/75 transition hover:text-paper">
                       {item.source} <ArrowUpRight size={11} />
                     </a>
                   </div>
                 </article>
               ))}
             </div>
-            <p className="mt-8 font-mono text-[9px] uppercase tracking-[0.14em] text-paper/40">
+            <p className="mt-8 font-mono text-[11px] uppercase tracking-[0.14em] text-paper/70">
               {lang === "zh" ? "还有两条限制" : "Two further limits"}
             </p>
-            <div className="mt-3 grid gap-3 text-[11px] leading-relaxed text-paper/70 sm:grid-cols-2">
+            <div className="mt-3 grid gap-3 text-[13px] leading-relaxed text-paper/80 sm:grid-cols-2">
               <p>
                 {lang === "zh" ? "示范音是合成的通用美音，不是中立标准。" : "The reference audio is a synthetic General American voice, not a neutral standard."}{" "}
                 <a className="underline decoration-paper/25 underline-offset-2 hover:text-paper" href="https://doi.org/10.1145/3715275.3732018" target="_blank" rel="noreferrer">
@@ -165,7 +160,7 @@ export default function ResearchPage() {
                   <FlaskConical size={15} className="mt-1 text-muted" />
                 </div>
                 <h3 className="mt-5 text-[15px] font-semibold text-ink">{item.title}</h3>
-                <p className="mt-2 text-[12.5px] leading-[1.7] text-muted">{item.body}</p>
+                <p className="mt-2 text-[14px] leading-[1.7] text-muted">{item.body}</p>
               </div>
             ))}
           </div>
@@ -191,7 +186,7 @@ export default function ResearchPage() {
               <p className="mt-4 text-[13px] leading-[1.75] text-ink-soft">{r.evalBody}</p>
               <ol className="mt-6 space-y-4">
                 {r.evalSteps.map((step, index) => (
-                  <li key={step} className="flex gap-3 border-t border-rule pt-4 text-[12.5px] leading-[1.7] text-muted">
+                  <li key={step} className="flex gap-3 border-t border-rule pt-4 text-[13.5px] leading-[1.7] text-muted">
                     <span className="font-mono text-[10px] text-accent-ink">{String(index + 1).padStart(2, "0")}</span>
                     {step}
                   </li>
@@ -216,8 +211,14 @@ export default function ResearchPage() {
                 {ref.doi ? (
                   <>
                     {" "}
-                    <a href={`https://doi.org/${ref.doi}`} target="_blank" rel="noreferrer" className="font-mono text-[9px] text-accent-ink underline decoration-accent/30 underline-offset-2 hover:decoration-current">
-                      doi
+                    <a
+                      href={`https://doi.org/${ref.doi}`}
+                      target="_blank"
+                      rel="noreferrer"
+                      aria-label={`DOI: ${ref.title}`}
+                      className="inline-flex min-h-6 items-center py-1 font-mono text-[11px] text-accent-ink underline decoration-accent/30 underline-offset-2 hover:decoration-current"
+                    >
+                      DOI
                     </a>
                   </>
                 ) : null}

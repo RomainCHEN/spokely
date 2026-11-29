@@ -62,19 +62,12 @@ export function Hero() {
             </a>
           </div>
 
-          <div className="mt-9 flex flex-wrap items-center gap-x-5 gap-y-2 font-mono text-[10px] uppercase tracking-[0.13em] text-muted">
-            {h.notes.map((note) => (
-              <span key={note} className="flex items-center gap-1.5">
-                <span className="h-1 w-1 rounded-full bg-accent" /> {note}
-              </span>
-            ))}
-          </div>
         </div>
 
         <div className="relative z-10 lg:pl-4">
           <div className="pointer-events-none absolute -inset-8 rounded-[3rem] bg-[radial-gradient(ellipse_at_center,rgba(216,70,42,0.13),transparent_70%)] blur-2xl" />
 
-          <div className="relative rounded-2xl border border-rule bg-paper-raise p-5 shadow-lift sm:p-6">
+          <figure className="relative rounded-2xl border border-rule bg-paper-raise p-5 shadow-lift sm:p-6">
             <div className="flex items-center justify-end gap-3 border-b border-rule/80 pb-3">
               <Pill className="border-ink/15 bg-ink text-paper">{h.cardPreset}</Pill>
             </div>
@@ -86,7 +79,12 @@ export function Hero() {
             <div className="mt-5 border-t border-rule/80 pt-3 font-mono text-[9px] uppercase tracking-[0.12em] text-muted">
               {DEMO_SCORE.stats.groups} {h.cardGroups}
             </div>
-          </div>
+            <figcaption className="sr-only">
+              {lang === "zh"
+                ? "虚构的六意群韵律谱示例，不是评分表，也不代表研究结论。"
+                : "A fictional six-group prosody score, not a grading sheet and not a research finding."}
+            </figcaption>
+          </figure>
 
         </div>
       </div>

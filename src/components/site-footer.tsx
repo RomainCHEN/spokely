@@ -1,23 +1,21 @@
 "use client";
 
 import Link from "next/link";
-import { ArrowUpRight } from "lucide-react";
+import { ArrowRight } from "lucide-react";
 import { Logo } from "./logo";
 import { GitHubMark } from "./icons";
 import { ButtonLink } from "./ui";
 import { useLang } from "@/lib/i18n";
 
 export function SiteFooter() {
-  const { t } = useLang();
+  const { t, lang } = useLang();
   const f = t.footer;
   return (
     <footer className="border-t border-rule bg-ink text-paper">
       <div className="container-page py-16 md:py-20">
         <div className="grid gap-12 lg:grid-cols-[1.4fr_1fr]">
           <div>
-            <div className="[&_span:last-child]:text-paper">
-              <Logo />
-            </div>
+            <Logo inverted />
             <p className="mt-7 max-w-md font-serif text-3xl leading-[1.12] tracking-[-0.02em] text-paper/90 md:text-4xl">
               {f.taglineA}
               <br />
@@ -25,7 +23,7 @@ export function SiteFooter() {
             </p>
             <div className="mt-8 flex flex-wrap items-center gap-3">
               <ButtonLink href="/studio" className="bg-paper text-ink hover:bg-accent hover:text-white">
-                {f.open} <ArrowUpRight size={16} />
+                {f.open} <ArrowRight size={16} />
               </ButtonLink>
               <a
                 href="https://github.com/RomainCHEN/spokely"
@@ -37,10 +35,12 @@ export function SiteFooter() {
               </a>
             </div>
           </div>
-          <div className="grid grid-cols-2 gap-8 sm:grid-cols-3">
+          <nav aria-label={lang === "zh" ? "页脚" : "Footer"}>
+            <h2 className="sr-only">{lang === "zh" ? "页脚" : "Footer"}</h2>
+            <div className="grid grid-cols-2 gap-8 sm:grid-cols-3">
             {f.columns.map((column) => (
               <div key={column.title}>
-                <h3 className="font-mono text-[10px] uppercase tracking-[0.16em] text-paper/40">{column.title}</h3>
+                <h3 className="font-mono text-[11px] uppercase tracking-[0.16em] text-paper/65">{column.title}</h3>
                 <ul className="mt-4 space-y-2.5">
                   {column.links.map((link) =>
                     link.href.startsWith("http") ? (
@@ -49,14 +49,14 @@ export function SiteFooter() {
                           href={link.href}
                           target="_blank"
                           rel="noreferrer"
-                          className="text-[13px] text-paper/65 transition hover:text-paper"
+                          className="inline-flex min-h-6 items-center py-1 text-[13px] text-paper/80 transition hover:text-paper"
                         >
                           {link.label}
                         </a>
                       </li>
                     ) : (
                       <li key={link.href}>
-                        <Link href={link.href} className="text-[13px] text-paper/65 transition hover:text-paper">
+                        <Link href={link.href} className="inline-flex min-h-6 items-center py-1 text-[13px] text-paper/80 transition hover:text-paper">
                           {link.label}
                         </Link>
                       </li>
@@ -65,9 +65,10 @@ export function SiteFooter() {
                 </ul>
               </div>
             ))}
-          </div>
+            </div>
+          </nav>
         </div>
-        <div className="mt-16 flex flex-col gap-4 border-t border-paper/10 pt-6 text-[11px] text-paper/40 sm:flex-row sm:items-center sm:justify-between">
+        <div className="mt-16 flex flex-col gap-4 border-t border-paper/10 pt-6 text-[11px] text-paper/65 sm:flex-row sm:items-center sm:justify-between">
           <p>{f.copyright}</p>
           <p className="font-mono tracking-[0.08em]">{f.grounded}</p>
         </div>

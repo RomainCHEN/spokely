@@ -100,9 +100,9 @@ export function Method() {
           {t.method.steps.map((step, index) => {
             const Icon = icons[index];
             return (
-              <div key={step.n} className="group relative bg-paper-raise p-6 transition-colors hover:bg-paper sm:p-8">
+              <div key={step.n} className="relative bg-paper-raise p-6 sm:p-8">
                 <div className="flex items-start justify-between">
-                  <span className="font-serif text-[3.4rem] leading-none tracking-[-0.04em] text-rule transition-colors group-hover:text-accent/40">
+                  <span aria-hidden="true" className="font-serif text-[3.4rem] leading-none tracking-[-0.04em] text-muted/60">
                     {step.n}
                   </span>
                   <Icon size={19} className="mt-1 text-muted transition-colors group-hover:text-accent-ink" strokeWidth={1.6} />
@@ -115,26 +115,6 @@ export function Method() {
         </div>
       </div>
     </section>
-  );
-}
-
-function Dial({ preset }: { preset: (typeof PRESET_IDS)[number] }) {
-  const rules = PRESETS[preset].rules;
-  const bars = [
-    rules.reduction === "full" ? 3 : rules.reduction === "balanced" ? 2 : 1,
-    rules.linking === "rich" ? 3 : rules.linking === "moderate" ? 2 : 1,
-    rules.tone === "lively" ? 3 : rules.tone === "authoritative" ? 3 : rules.tone === "warm" ? 2 : 1,
-  ];
-  return (
-    <div className="flex items-end gap-1" aria-hidden="true">
-      {bars.map((value, index) => (
-        <span key={index} className="flex flex-col justify-end gap-1">
-          {[3, 2, 1].map((level) => (
-            <span key={level} className={cn("block h-1 w-3 rounded-sm", level <= value ? "bg-accent" : "bg-rule")} />
-          ))}
-        </span>
-      ))}
-    </div>
   );
 }
 
@@ -153,7 +133,9 @@ export function Presets() {
           <p className="max-w-sm text-[14px] leading-relaxed text-muted">{t.presets.intro}</p>
         </div>
 
-        <div className="mt-12 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <p className="mt-5 max-w-3xl text-[11px] leading-relaxed text-ink-soft">{t.studio.evidenceLegend}</p>
+
+        <div className="mt-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           {PRESET_IDS.map((id, index) => {
             const preset = PRESETS[id];
             const Icon = PRESET_ICONS[index];
@@ -165,12 +147,12 @@ export function Presets() {
               <Link
                 key={id}
                 href={`/studio?preset=${id}`}
+                aria-label={`${name}. ${short} ${t.presets.evidence} ${preset.evidence}: ${evidenceNote}. ${t.presets.open}`}
                 className="group flex min-h-[270px] flex-col justify-between rounded-2xl border border-rule bg-paper-raise p-5 transition duration-300 hover:-translate-y-1 hover:border-ink/30 hover:shadow-lift"
               >
                 <div>
                   <div className="flex items-center justify-between">
                     <Icon size={19} className="text-accent-ink" strokeWidth={1.6} />
-                    <Dial preset={id} />
                   </div>
                   <h3 className="mt-7 font-serif text-[1.55rem] leading-tight tracking-[-0.02em] text-ink">{name}</h3>
                   <p className="mt-2 text-[12.5px] leading-[1.65] text-muted">{short}</p>
@@ -179,26 +161,25 @@ export function Presets() {
                   <div className="mt-5 flex flex-wrap items-center gap-1.5">
                     <span
                       title={evidenceNote}
-                      className="rounded-full border border-ink/20 bg-ink px-2 py-0.5 font-mono text-[8.5px] uppercase tracking-[0.08em] text-paper"
+                      className="rounded-full border border-ink/20 bg-ink px-2 py-0.5 font-mono text-[10.5px] uppercase tracking-[0.08em] text-paper"
                     >
                       {t.presets.evidence} {preset.evidence}
                     </span>
                     {bestFor.slice(0, 2).map((tag) => (
-                      <span key={tag} className="rounded-full border border-rule px-2 py-0.5 font-mono text-[8.5px] uppercase tracking-[0.08em] text-muted">
+                      <span key={tag} className="rounded-full border border-rule px-2 py-0.5 font-mono text-[10.5px] uppercase tracking-[0.08em] text-muted">
                         {tag}
                       </span>
                     ))}
                   </div>
                   <div className="mt-4 flex items-center justify-between border-t border-rule/70 pt-3 text-[11px] font-medium text-ink-soft">
                     <span>{t.presets.open}</span>
-                    <ArrowUpRight size={13} className="transition-transform group-hover:-translate-y-0.5 group-hover:translate-x-0.5" />
+                    <ArrowRight size={13} className="transition-transform group-hover:translate-x-0.5" />
                   </div>
                 </div>
               </Link>
             );
           })}
         </div>
-        <p className="mt-5 max-w-3xl text-[10px] leading-relaxed text-ink-soft">{t.studio.evidenceLegend}</p>
       </div>
     </section>
   );
@@ -211,10 +192,10 @@ export function Science() {
       <div className="container-page py-20 md:py-28">
         <div className="flex flex-col gap-5 md:flex-row md:items-end md:justify-between">
           <div>
-            <p className="font-mono text-[10px] uppercase tracking-[0.16em] text-accent">{t.science.eyebrow}</p>
+            <p className="font-mono text-[10px] uppercase tracking-[0.16em] text-accent-soft">{t.science.eyebrow}</p>
             <h2 className="mt-4 max-w-2xl font-serif text-4xl leading-[1.04] tracking-[-0.025em] sm:text-5xl">{t.science.title}</h2>
           </div>
-          <p className="max-w-md text-[14px] leading-relaxed text-paper/65">{t.science.intro}</p>
+          <p className="max-w-md text-[14px] leading-relaxed text-paper/75">{t.science.intro}</p>
         </div>
 
         <div className="mt-12 grid gap-px overflow-hidden rounded-2xl border border-paper/15 bg-paper/15 sm:grid-cols-2 lg:grid-cols-3">
@@ -227,23 +208,23 @@ export function Science() {
               className="group flex min-h-[235px] flex-col justify-between bg-[#1e1a15] p-6 transition-colors hover:bg-[#241f18]"
             >
               <div>
-                <p className="font-mono text-[9px] uppercase tracking-[0.14em] text-accent/90">{item.label}</p>
+                <p className="font-mono text-[9px] uppercase tracking-[0.14em] text-accent-soft">{item.label}</p>
                 <h3 className="mt-5 font-serif text-[1.5rem] leading-[1.15] tracking-[-0.02em] text-paper">{item.title}</h3>
-                <p className="mt-3 text-[12.5px] leading-[1.7] text-paper/70">{item.body}</p>
+                <p className="mt-3 text-[13px] leading-[1.7] text-paper/75">{item.body}</p>
               </div>
-              <div className="mt-5 flex items-center justify-between gap-2 border-t border-paper/20 pt-3 font-mono text-[10px] uppercase tracking-[0.08em] text-paper/70">
+              <div className="mt-5 flex items-center justify-between gap-2 border-t border-paper/20 pt-3 font-mono text-[11px] uppercase tracking-[0.08em] text-paper/80">
                 <span>{item.source}</span>
-                <ArrowUpRight size={12} className="shrink-0 transition-transform group-hover:-translate-y-0.5 group-hover:translate-x-0.5" />
+                {item.href.startsWith("http") ? <ArrowUpRight size={12} className="shrink-0 transition-transform group-hover:-translate-y-0.5 group-hover:translate-x-0.5" /> : <ArrowRight size={12} className="shrink-0 transition-transform group-hover:translate-x-0.5" />}
               </div>
             </a>
           ))}
         </div>
 
-        <div className="mt-6 flex flex-col gap-4 rounded-xl border border-paper/20 bg-paper/[0.06] px-5 py-4 text-[12px] leading-relaxed text-paper/70 md:flex-row md:items-center md:justify-between">
-          <p className="max-w-3xl">
+        <div className="mt-6 flex flex-col gap-4 rounded-xl border border-paper/20 bg-paper/[0.06] px-5 py-4 text-[13px] leading-relaxed text-paper/75 md:flex-row md:items-center md:justify-between">
+          <p className="max-w-prose">
             <span className="font-medium text-paper/80">{t.science.caveatTitle}</span> {t.science.caveat}
           </p>
-          <Link href="/research" className="inline-flex shrink-0 items-center gap-1.5 font-medium text-accent transition hover:text-paper">
+          <Link href="/research" className="inline-flex min-h-6 shrink-0 items-center gap-1.5 font-medium text-accent-soft transition hover:text-paper">
             {t.science.link} <ArrowRight size={13} />
           </Link>
         </div>
@@ -289,8 +270,7 @@ export function Rehearse() {
                   <span className="h-2 w-2 rounded-full bg-white/15" />
                   <span className="h-2 w-2 rounded-full bg-white/15" />
                 </div>
-                <span className="font-mono text-[8px] uppercase tracking-[0.18em] text-white/30">{t.rehearse.mockLabel}</span>
-                <span className="font-mono text-[8px] uppercase tracking-[0.18em] text-white/30">{t.rehearse.mockCues}</span>
+                <span className="font-mono text-[10px] uppercase tracking-[0.18em] text-white/60">{t.rehearse.mockLabel}</span>
               </div>
               <div className="teleprompter relative max-h-[420px] overflow-hidden px-5 py-8 sm:px-8">
                 <ScoreView
@@ -305,7 +285,7 @@ export function Rehearse() {
               <span className="flex h-4 w-4 items-center justify-center rounded-full bg-accent text-white">
                 <Check size={9} strokeWidth={3} />
               </span>
-              <span className="font-mono text-[9px] uppercase tracking-[0.1em] text-muted">{t.rehearse.mockNote}</span>
+              <span className="font-mono text-[10px] uppercase tracking-[0.1em] text-muted">{t.rehearse.mockNote}</span>
             </div>
           </div>
         </div>
@@ -361,7 +341,7 @@ export function Mission() {
 export function PricingFaq() {
   const { t } = useLang();
   return (
-    <section id="faq" className="scroll-mt-20 border-t border-rule">
+    <section id="faq" aria-labelledby="faq-heading" className="scroll-mt-20 border-t border-rule">
       <div className="container-page py-20 md:py-28">
         <div className="grid gap-12 lg:grid-cols-[0.92fr_1.08fr] lg:gap-20">
           <div>
@@ -385,12 +365,12 @@ export function PricingFaq() {
               <ButtonLink href="/studio" className="mt-6 w-full justify-between">
                 {t.pricing.cta} <ArrowRight size={15} />
               </ButtonLink>
-              <p className="mt-3 text-center font-mono text-[9px] uppercase tracking-[0.12em] text-muted">{t.pricing.note}</p>
+              <p className="mt-3 text-center font-mono text-[11px] uppercase tracking-[0.12em] text-muted">{t.pricing.note}</p>
             </div>
           </div>
 
           <div>
-            <p className="eyebrow">{t.faq.eyebrow}</p>
+            <h2 id="faq-heading" className="eyebrow">{t.faq.eyebrow}</h2>
             <div className="mt-5 divide-y divide-rule border-y border-rule">
               {t.faq.items.map((item) => (
                 <details key={item.q} className="group py-1">
@@ -417,22 +397,17 @@ export function Closing() {
   return (
     <section className="bg-ink py-20 text-paper md:py-28">
       <div className="container-page">
-        <p className="font-mono text-[10px] uppercase tracking-[0.18em] text-paper/40">{t.closing.label}</p>
+        <p className="font-mono text-[10px] uppercase tracking-[0.18em] text-paper/65">{t.closing.label}</p>
         <h2 className="display mt-5 max-w-4xl text-[clamp(3rem,7vw,6.6rem)] text-paper">
           {t.closing.lineA} <span className="italic text-accent">{t.closing.accent}</span>
         </h2>
         <div className="mt-10 flex flex-wrap items-center gap-4">
           <ButtonLink href="/studio" size="lg" className="bg-paper text-ink hover:bg-accent hover:text-white">
-            {t.closing.cta} <ArrowUpRight size={17} />
+            {t.closing.cta} <ArrowRight size={17} />
           </ButtonLink>
           <Link href="/research" className="text-sm text-paper/55 transition hover:text-paper">
             {t.closing.secondary}
           </Link>
-        </div>
-        <div className="mt-16 flex flex-wrap gap-x-8 gap-y-2 border-t border-paper/10 pt-5 font-mono text-[9px] uppercase tracking-[0.14em] text-paper/35">
-          {t.closing.bottom.map((item) => (
-            <span key={item}>{item}</span>
-          ))}
         </div>
       </div>
     </section>

@@ -17,7 +17,7 @@ async function pageFor(viewport, lang = 'en') {
   await page.route('**/api/annotate', (route) => route.fulfill({ status: 200, contentType: 'application/x-ndjson', body: ndjson }));
   await page.goto('/', { waitUntil: 'networkidle' });
   if (lang === 'zh') {
-    await page.getByRole('button', { name: /切换到中文/ }).click();
+    await page.getByRole('button', { name: /Switch to Chinese/ }).click();
     await page.waitForTimeout(200);
   }
   return { context, page };

@@ -4,6 +4,7 @@ const en = {
     presets: "Presets",
     science: "Science",
     research: "Research",
+    privacy: "Privacy",
   },
   header: {
     openStudio: "Open the studio",
@@ -12,6 +13,11 @@ const en = {
     switchLabel: "中文",
     studio: "Studio",
     skip: "Skip to content",
+    menu: "Open menu",
+    close: "Close menu",
+    pauseMarquee: "Pause scrolling text",
+    playMarquee: "Resume scrolling text",
+    openStudioShort: "Studio",
   },
   footer: {
     taglineA: "Keep every word.",
@@ -49,16 +55,15 @@ const en = {
     grounded: "GROUNDED IN WELLS · BRAZIL · GILBERT · MUNRO & DERWING",
   },
   hero: {
-    eyebrow: "AI prosody studio · for non-native English",
+    eyebrow: "AI prosody studio · for non-native English speakers",
     line1: "Give your",
     line2: "script a",
     accent: "score.",
     subtitle:
-      "A natural, connected flow — in your own accent. Spokely marks the thought groups, focus words, weak forms, links, and tones in any English script, so you can look up and say it like you mean it.",
+      "A natural, connected flow — in your own accent. Spokely marks the thought groups, focus words, weak forms, links, and tones, without changing a word — so you can look up and say it like you mean it.",
     cta: "Open the studio",
     secondary: "See the method",
-    notes: ["No rewrites", "No accent erasure"],
-    cardPreset: "Style example · Natural flow",
+    cardPreset: "Fictional example · Natural flow",
     cardGroups: "thought groups",
   },
   marquee: ["Keep every word", "Add the music", "Thought groups", "Focus words", "Weak forms", "Linking", "Tone", "No rewrites"],
@@ -66,7 +71,7 @@ const en = {
     eyebrow: "The gap",
     title: "The dictionary taught you one word at a time.",
     paragraphs: [
-      "Real speech does not work that way. Words collide, shrink, and regroup. My name is becomes one gesture. A relative that nearly disappears. The melody and the individual sounds both matter — prosody is one channel, the one this page can mark.",
+      "Real speech does not work that way. Words collide, shrink, and regroup. “My name is” becomes one gesture. A relative pronoun nearly disappears. The melody and the individual sounds both matter — prosody is one channel, the one this page can mark.",
       "Most scripts give every word the same weight. Your voice shouldn’t.",
     ],
     facts: [
@@ -76,7 +81,7 @@ const en = {
       "Thought groups are breathing instructions",
     ],
     plainLabel: "On the page",
-    plainMeta: "Citation form",
+    plainMeta: "Dictionary form",
     plainNote: "Every word weighs the same. The reader has to invent the rhythm while speaking.",
     scoreLabel: "In the room",
     scoreMeta: "Connected speech",
@@ -86,7 +91,7 @@ const en = {
     eyebrow: "The method",
     title: "Four moves. One page you can actually read.",
     intro:
-      "No new notation to learn. The cues are typographic first: line breaks, weight, space, and a small set of marks with a legend.",
+      "No IPA to learn. The cues are typographic first: line breaks, weight, space, and a small set of marks with a legend.",
     steps: [
       {
         n: "01",
@@ -182,10 +187,9 @@ const en = {
       "Hear any line in a natural reference voice",
       "Print a clean rehearsal sheet, or export the structured JSON",
     ],
-    cta: "Try rehearsal mode",
-    mockLabel: "Rehearsal · 32 px/s",
-    mockCues: "● Cues on",
-    mockNote: "Eyes up, not down",
+    cta: "Open the studio to rehearse",
+    mockLabel: "Rehearsal preview",
+        mockNote: "Eyes up, not down",
   },
   mission: {
     eyebrow: "Why it matters",
@@ -279,6 +283,8 @@ const en = {
     privacyLink: "Privacy",
     sampleNote:
       "Fictional examples — not customer stories or research findings.",
+    replaceConfirm: "Replace your current script with this example?",
+    clearConfirm: "Clear this session? Your script and score will be removed.",
     evidenceLegend:
       "Evidence: B = controlled studies · C = theory / style layer · D = design hypothesis.",
     scriptLabel: "01 / Your script",
@@ -321,7 +327,7 @@ const en = {
     chunkLayer: "Chunks",
     onboardingTitle: "How to read this page",
     onboardingBody:
-      "Read one line per breath. A bold word with a contour underneath is the nucleus; the pitch moves there. A hollow dot marks the anchor, the earlier second peak. Small gray words are weak: faster and lighter. Joined words are read as one prosodic unit. Arcs are links; extra space between lines is a longer pause. On a narrow screen a long group may continue on a second line; the vertical rule and the indent show it is still one group. A small ? means more than one reading. Hover or focus any mark for detail.",
+      "Read one line per breath. A bold word with a contour underneath is the nucleus; the pitch moves there. A hollow dot marks the anchor, the earlier second peak. Small gray words are weak: faster and lighter. Joined words are read as one prosodic unit. Arcs are links; extra space between lines is a longer pause. On a narrow screen a long group may continue on a second line; the vertical rule and the indent show it is still one group. A small ? means more than one reading. Hover any mark for detail.",
     onboardingBodyCompact:
       "One line per breath. Bold + contour = nucleus; hollow dot = anchor; gray words are weak; arcs are links; extra space is a pause. On a narrow screen the rule marks a wrapped group. A small ? means more than one reading.",
     gotIt: "Got it",
@@ -418,6 +424,7 @@ COPY.zh = {
     presets: "预设",
     science: "证据",
     research: "研究",
+    privacy: "隐私",
   },
   header: {
     openStudio: "进入工作台",
@@ -426,6 +433,11 @@ COPY.zh = {
     switchLabel: "EN",
     studio: "工作台",
     skip: "跳到正文",
+    menu: "打开菜单",
+    close: "关闭菜单",
+    pauseMarquee: "暂停滚动文字",
+    playMarquee: "继续滚动文字",
+    openStudioShort: "工作台",
   },
   footer: {
     taglineA: "保留每一个字。",
@@ -468,11 +480,10 @@ COPY.zh = {
     line2: "像你",
     accent: "在说话。",
     subtitle:
-      "自然的语流，用你自己的口音。Spokely 把英文稿子拆成意群，标出重音、弱读、连读和语调，让你抬头也能说得自然。",
+      "自然的语流，用你自己的口音。Spokely 标出意群、重音、弱读、连读和语调，一个字不改，让你抬头也能说得自然。",
     cta: "进入工作台",
     secondary: "看看方法",
-    notes: ["不改写", "不抹掉口音"],
-    cardPreset: "风格示例 · 自然语流",
+    cardPreset: "虚构示例 · 自然语流",
     cardGroups: "个意群",
   },
   marquee: ["保留每一个字", "补上音乐", "意群", "焦点词", "弱读", "连读", "语调", "不改写"],
@@ -592,9 +603,8 @@ COPY.zh = {
       "听任意一行的示范音",
       "打印干净的排练稿，或导出 JSON",
     ],
-    cta: "试试排练模式",
-    mockLabel: "排练 · 32 px/s",
-    mockCues: "● 提示开",
+    cta: "进入工作台排练",
+    mockLabel: "排练预览",
     mockNote: "眼睛看镜头，不要盯稿",
   },
   mission: {
@@ -687,6 +697,8 @@ COPY.zh = {
     title: "稿子进来，谱面出去。",
     privacyLink: "隐私",
     sampleNote: "虚构示例，不代表客户案例或研究结论。",
+    replaceConfirm: "用这段示例替换当前稿子？",
+    clearConfirm: "清空这次会话？稿子和谱面都会被删除。",
     evidenceLegend: "证据：B = 有对照研究 · C = 理论基础（风格层）· D = 设计假设。",
     scriptLabel: "01 / 你的稿子",
     placeholder: "把你的英文口播稿贴在这里。\n\n一段路演、一条视频开场、一场演讲，或任何你要开口说的话。",
@@ -727,7 +739,7 @@ COPY.zh = {
     chunkLayer: "合读",
     onboardingTitle: "怎么读这一页",
     onboardingBody:
-      "一行读一口气。加粗、下面有弧线的词是调核，音高落在那里。空心点标出次峰，是更早的第二个重音。灰色小词要读得又快又轻。合读的词连成一个单位。弧线表示连读；行与行之间留白越多，停顿越长。窄屏上长意群可能接到第二行，左侧竖线和缩进表示它还是同一组。小小的 ? 表示模型也拿不准。鼠标移上去或键盘聚焦，可以看说明。",
+      "一行读一口气。加粗、下面有弧线的词是调核，音高落在那里。空心点标出次峰，是更早的第二个重音。灰色小词要读得又快又轻。合读的词连成一个单位。弧线表示连读；行与行之间留白越多，停顿越长。窄屏上长意群可能接到第二行，左侧竖线和缩进表示它还是同一组。小小的 ? 表示模型也拿不准。鼠标移上去可以看说明。",
     onboardingBodyCompact:
       "一行读一口气。加粗带弧线的是调核，空心点是次峰，灰色小词要读轻，弧线是连读，行间留白是停顿。窄屏上长意群会续行，左侧竖线表示还是同一组。小小的 ? 表示模型也拿不准。",
     gotIt: "知道了",

@@ -49,6 +49,8 @@ interface Session {
   accent: Accent;
   score: Score | null;
   scoredScript: string;
+  scoredDeep: boolean;
+  deep: boolean;
   layers: ScoreLayers;
 }
 
@@ -97,6 +99,7 @@ export function StudioClient() {
   const [phase, setPhase] = useState<Phase>("idle");
   const [score, setScore] = useState<Score | null>(null);
   const [scoredScript, setScoredScript] = useState("");
+  const [scoredDeep, setScoredDeep] = useState(false);
   const [partial, setPartial] = useState<Map<number, ParagraphScore>>(new Map());
   const [meta, setMeta] = useState<{ total: number; words: number }>({ total: 0, words: 0 });
   const [error, setError] = useState<string | null>(null);
@@ -114,6 +117,7 @@ export function StudioClient() {
 
   const abortRef = useRef<AbortController | null>(null);
   const previewRef = useRef<HTMLDivElement>(null);
+  const errorRef = useRef<HTMLHeadingElement>(null);
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const ttsCache = useRef<Map<string, string>>(new Map());
   const playToken = useRef(0);
@@ -128,7 +132,10 @@ export function StudioClient() {
   const canScore = words >= 4 && !tooLong && phase !== "scoring";
   const isStale = Boolean(
     score &&
-      (scoredScript !== script || score.preset !== preset || score.accent !== accent),
+      (scoredScript !== script ||
+        score.preset !== preset ||
+        score.accent !== accent ||
+        scoredDeep !== deep),
   );
 
   useEffect(() => {
@@ -143,6 +150,8 @@ export function StudioClient() {
         if (typeof data.script === "string") setScript(data.script);
         if (isPresetId(data.preset)) setPreset(data.preset);
         if (data.accent && (ACCENTS as readonly string[]).includes(data.accent)) setAccent(data.accent);
+        if (typeof data.deep === "boolean") setDeep(data.deep);
+        if (typeof data.scoredDeep === "boolean") setScoredDeep(data.scoredDeep);
         if (data.layers) setLayers({ ...DEFAULT_LAYERS, ...data.layers });
         if (data.score && Array.isArray(data.score.paragraphs) && data.score.version === 1) {
           setScore(data.score);
@@ -165,14 +174,14 @@ export function StudioClient() {
     if (!hydrated) return;
     const timer = window.setTimeout(() => {
       try {
-        const session: Session = { script, preset, accent, score, scoredScript, layers };
+        const session: Session = { script, preset, accent, score, scoredScript, scoredDeep, deep, layers };
         window.localStorage.setItem(STORAGE_KEY, JSON.stringify(session));
       } catch {
         // Ignore quota errors.
       }
     }, 450);
     return () => window.clearTimeout(timer);
-  }, [script, preset, accent, score, scoredScript, layers, hydrated]);
+  }, [script, preset, accent, score, scoredScript, scoredDeep, deep, layers, hydrated]);
 
   useEffect(() => {
     return () => {
@@ -190,17 +199,28 @@ export function StudioClient() {
     }
   }, []);
 
+  useEffect(() => {
+    if (phase !== "error") return;
+    const timer = window.setTimeout(() => {
+      errorRef.current?.focus();
+      scrollToScore();
+    }, 80);
+    return () => window.clearTimeout(timer);
+  }, [phase, scrollToScore]);
+
   const handleScore = useCallback(async (variation = false) => {
     const scriptToScore = script;
     const count = tokenizeScript(scriptToScore).words;
     if (count < 4) {
       setError(c.tooShort);
       setPhase("error");
+      scrollToScore();
       return;
     }
     if (count > MAX_WORDS) {
       setError(c.tooLong);
       setPhase("error");
+      scrollToScore();
       return;
     }
 
@@ -215,6 +235,7 @@ export function StudioClient() {
     setMeta({ total: 0, words: count });
     setScore(null);
     setScoredScript(scriptToScore);
+    setScoredDeep(deep);
     setView("score");
     setPlayingGroup(null);
     audioRef.current?.pause();
@@ -323,11 +344,13 @@ export function StudioClient() {
     } catch (caught) {
       if (controller.signal.aborted) return;
       const message = caught instanceof Error ? caught.message : "Something went wrong while scoring.";
-      setError(message);
+      console.error("[spokely] annotation failed:", message);
+      setError(c.errorFallback);
       setScore(null);
       setPhase("error");
+      scrollToScore();
     }
-  }, [script, preset, accent, deep, scrollToScore, c.tooShort, c.tooLong]);
+  }, [script, preset, accent, deep, scrollToScore, c.errorFallback, c.tooShort, c.tooLong]);
 
   const stop = useCallback(() => {
     abortRef.current?.abort();
@@ -335,6 +358,7 @@ export function StudioClient() {
   }, [score, c.clipboardBlocked]);
 
   const reset = useCallback(() => {
+    if ((script.trim() || score) && !window.confirm(c.clearConfirm)) return;
     abortRef.current?.abort();
     setScript("");
     setScore(null);
@@ -349,7 +373,7 @@ export function StudioClient() {
     } catch {
       // ignore
     }
-  }, []);
+  }, [script, score, c.clearConfirm]);
 
   const handlePlayGroup = useCallback(async (id: string, text: string) => {
     const token = ++playToken.current;
@@ -456,7 +480,7 @@ export function StudioClient() {
     [streamParagraphs, preset, accent],
   );
   const shownScore = phase === "scoring" ? liveScore : score;
-  const showDemo = !shownScore && phase === "idle";
+  const showDemo = !shownScore && phase === "idle" && script.trim().length === 0;
   const presetMeta = PRESETS[preset];
 
   return (
@@ -491,7 +515,7 @@ export function StudioClient() {
                 maxLength={14000}
                 spellCheck
                 placeholder={c.placeholder}
-                className="mt-3 min-h-[210px] w-full resize-y rounded-lg border border-transparent bg-transparent px-0 py-1 text-[15px] leading-[1.7] text-ink placeholder:text-muted/65 focus:border-transparent focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent focus-visible:outline-offset-2"
+                className="mt-3 min-h-[210px] w-full resize-y rounded-lg border border-transparent bg-transparent px-0 py-1 text-[15px] leading-[1.7] text-ink placeholder:text-muted focus:border-transparent focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent focus-visible:outline-offset-2"
               />
               {tooLong ? (
                 <p className="mt-1 rounded-md bg-accent-soft/50 px-2 py-1.5 text-[11px] text-accent-ink">
@@ -505,17 +529,24 @@ export function StudioClient() {
                     key={sample.id}
                     type="button"
                     title={lang === "zh" ? sample.hintZh : sample.hint}
+                    disabled={phase === "scoring"}
                     onClick={() => {
+                      if (phase === "scoring") return;
+                      if (tokenizeScript(script).words > 20 && !window.confirm(c.replaceConfirm)) return;
                       setScript(sample.script);
-                      setPhase(score ? "ready" : "idle");
+                      setScore(null);
+                      setScoredScript("");
+                      setPartial(new Map());
+                      setError(null);
+                      setPhase("idle");
                     }}
-                    className="rounded-full border border-rule px-2.5 py-1 text-[11px] text-ink-soft transition hover:border-ink hover:bg-paper"
+                    className="min-h-9 rounded-full border border-rule px-2.5 py-1 text-[11px] text-ink-soft transition hover:border-ink hover:bg-paper disabled:opacity-40"
                   >
                     {lang === "zh" ? sample.labelZh : sample.label}
                   </button>
                 ))}
               </div>
-              <p className="mt-2 text-[9px] leading-relaxed text-muted">{c.sampleNote}</p>
+              <p className="mt-2 text-[10px] leading-relaxed text-muted">{c.sampleNote}</p>
             </section>
 
             <section className="rounded-2xl border border-rule bg-paper-raise p-4 shadow-paper">
@@ -527,13 +558,16 @@ export function StudioClient() {
               </div>
               <div className="mt-3">
                 <PresetPicker value={preset} onChange={handlePresetChange} disabled={phase === "scoring"} />
-                <p className="mt-2 text-[9px] leading-relaxed text-muted">{c.evidenceLegend}</p>
+                <p className="mt-2 text-[10px] leading-relaxed text-muted">{c.evidenceLegend}</p>
               </div>
 
               <details className="group mt-3 border-t border-rule/70 pt-3">
-                <summary className="flex cursor-pointer list-none items-center justify-between text-[11px] font-medium text-muted transition hover:text-ink">
-                  {c.finePrint}
-                  <ChevronDown size={13} className="transition group-open:rotate-180" />
+                <summary className="flex min-h-10 cursor-pointer list-none items-center justify-between gap-3 text-[11px] font-medium text-muted transition hover:text-ink">
+                  <span>{c.finePrint}</span>
+                  <span className="flex items-center gap-2 font-mono text-[9px] uppercase tracking-[0.08em]">
+                    {accent === "us" ? c.us : c.uk}{deep ? ` · ${c.deepRead}` : ""}
+                    <ChevronDown size={13} className="transition group-open:rotate-180" />
+                  </span>
                 </summary>
                 <div className="mt-3 space-y-3">
                   <div className="flex items-center justify-between gap-3">
@@ -572,13 +606,13 @@ export function StudioClient() {
                       onClick={() => setDeep((value) => !value)}
                       disabled={phase === "scoring"}
                       className={cn(
-                        "relative h-6 w-11 rounded-full border transition",
+                        "switch-hit relative h-7 w-12 rounded-full border transition",
                         deep ? "border-ink bg-ink" : "border-rule bg-paper",
                       )}
                     >
                       <span
                         className={cn(
-                          "absolute left-0.5 top-0.5 h-[18px] w-[18px] rounded-full bg-paper shadow-sm transition-transform",
+                          "absolute left-0.5 top-0.5 h-[22px] w-[22px] rounded-full bg-paper shadow-sm transition-transform",
                           deep ? "translate-x-5" : "translate-x-0",
                           !deep && "bg-muted/40",
                         )}
@@ -592,7 +626,10 @@ export function StudioClient() {
                 type="button"
                 onClick={() => void handleScore()}
                 disabled={!canScore}
-                className={cn(buttonClass("primary", "lg", "mt-4 w-full justify-between px-5"), !shownScore && "hidden sm:flex")}
+                className={cn(
+                  buttonClass("primary", "lg", "mt-4 w-full justify-between px-5"),
+                  (!shownScore || phase === "scoring") && "hidden",
+                )}
               >
                 <span className="flex items-center gap-2">
                   {phase === "scoring" ? <Loader2 size={16} className="animate-spin" /> : <Sparkles size={16} />}
@@ -634,7 +671,7 @@ export function StudioClient() {
               <button
                 type="button"
                 onClick={reset}
-                className="inline-flex items-center gap-1.5 px-1 text-[11px] text-muted transition hover:text-accent-ink"
+                className="inline-flex min-h-9 items-center gap-1.5 px-1 text-[11px] text-muted transition hover:text-accent-ink"
               >
                 <Trash2 size={12} /> {c.clearSession}
               </button>
@@ -652,21 +689,38 @@ export function StudioClient() {
             </p>
             <div className="mb-3 flex flex-wrap items-end justify-between gap-3">
               <div>
-                <p className="eyebrow">{c.scoreEyebrow}</p>
+                <p className="score-eyebrow eyebrow">{c.scoreEyebrow}</p>
                 <h2 className="mt-1 font-serif text-3xl leading-tight tracking-[-0.02em]">
                   {shownScore ? c.scoreTitle : c.emptyTitle}
                 </h2>
               </div>
               <div className="no-print flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => setRehearsal(true)}
-                  disabled={!shownScore}
-                  className={buttonClass("secondary", "sm", "gap-2 disabled:opacity-40")}
-                >
-                  <MonitorPlay size={14} /> {c.rehearse}
-                </button>
-                <details className="relative">
+                {phase === "scoring" ? (
+                  <span className="inline-flex h-9 items-center gap-2 rounded-full border border-rule bg-paper px-4 text-[11px] text-muted">
+                    <Loader2 size={13} className="animate-spin" />
+                    {c.scoring} {partial.size}/{meta.total || "…"}
+                    <button type="button" onClick={stop} className="underline decoration-rule underline-offset-2 hover:text-ink">
+                      {c.stop}
+                    </button>
+                  </span>
+                ) : shownScore ? (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => setRehearsal(true)}
+                      className={buttonClass("secondary", "sm", "gap-2")}
+                    >
+                      <MonitorPlay size={14} /> {c.rehearse}
+                    </button>
+                    <details
+                      className="relative"
+                      onKeyDown={(event) => {
+                        if (event.key !== "Escape") return;
+                        event.preventDefault();
+                        event.currentTarget.removeAttribute("open");
+                        event.currentTarget.querySelector("summary")?.focus();
+                      }}
+                    >
                   <summary
                     className={buttonClass("secondary", "sm", "cursor-pointer list-none gap-2 disabled:opacity-40")}
                     aria-disabled={!shownScore}
@@ -706,8 +760,19 @@ export function StudioClient() {
                     >
                       <FileText size={14} /> {c.download}
                     </button>
-                  </div>
-                </details>
+                      </div>
+                    </details>
+                  </>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => void handleScore()}
+                    disabled={!canScore}
+                    className={buttonClass("primary", "sm", "hidden gap-2 disabled:opacity-50 sm:inline-flex")}
+                  >
+                    <Sparkles size={14} /> {c.scoreButton}
+                  </button>
+                )}
               </div>
             </div>
 
@@ -721,6 +786,11 @@ export function StudioClient() {
                   · {printedAt}
                 </p>
                 <p className="mt-1 font-serif text-2xl">{c.printHeader}</p>
+                <p className="mt-2 font-mono text-[8px] uppercase tracking-[0.08em] text-muted">
+                  {lang === "zh"
+                    ? "粗体 + 轮廓 = 调核 · 空心点 = 次峰 · ? = 另一种读法"
+                    : "Bold + contour = nucleus · hollow dot = anchor · ? = another reading"}
+                </p>
               </div>
 
               {shownScore ? (
@@ -734,7 +804,7 @@ export function StudioClient() {
                           onClick={() => setView(mode)}
                           aria-pressed={view === mode}
                           className={cn(
-                            "h-6 rounded-full px-3 font-mono text-[9px] uppercase tracking-[0.1em] transition",
+                            "h-8 rounded-full px-3 font-mono text-[9px] uppercase tracking-[0.1em] transition",
                             view === mode ? "bg-ink text-paper" : "text-muted hover:text-ink",
                           )}
                         >
@@ -798,21 +868,11 @@ export function StudioClient() {
                             // ignore
                           }
                         }}
-                        className="shrink-0 rounded-full border border-rule px-2.5 py-1 font-mono text-[9px] uppercase tracking-[0.08em] text-muted transition hover:border-ink hover:text-ink"
+                        className="min-h-9 shrink-0 rounded-full border border-rule px-3 py-1 font-mono text-[9px] uppercase tracking-[0.08em] text-muted transition hover:border-ink hover:text-ink"
                       >
                         {c.gotIt}
                       </button>
                     </div>
-                  </div>
-                ) : null}
-
-                {error ? (
-                  <div className="no-print mb-5 flex items-start gap-2 rounded-lg border border-accent/30 bg-accent-soft/40 px-3 py-2.5 text-[12px] text-accent-ink">
-                    <AlertCircle size={14} className="mt-0.5 shrink-0" />
-                    <p className="flex-1">{error}</p>
-                    <button type="button" onClick={() => setError(null)} aria-label={c.dismiss}>
-                      <X size={13} />
-                    </button>
                   </div>
                 ) : null}
 
@@ -893,7 +953,7 @@ export function StudioClient() {
                 {phase === "error" && !shownScore ? (
                   <div role="alert" className="py-10 text-center">
                     <AlertCircle size={24} className="mx-auto text-accent" />
-                    <h3 className="mt-4 font-serif text-2xl">{c.errorTitle}</h3>
+                    <h3 ref={errorRef} tabIndex={-1} className="mt-4 font-serif text-2xl outline-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent">{c.errorTitle}</h3>
                     <p className="mx-auto mt-2 max-w-sm text-[13px] leading-relaxed text-muted">
                       {error ?? c.errorFallback}
                     </p>
@@ -935,16 +995,17 @@ export function StudioClient() {
           </section>
         </div>
 
-        {!shownScore ? (
-          <div className="no-print fixed inset-x-0 bottom-0 z-30 border-t border-rule bg-paper/95 px-4 py-3 backdrop-blur sm:hidden">
+        {!shownScore || phase === "scoring" ? (
+          <div className="no-print fixed inset-x-0 bottom-0 z-30 border-t border-rule bg-paper/95 px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur sm:hidden">
             <button
               type="button"
-              onClick={() => void handleScore()}
-              disabled={!canScore}
-              className={buttonClass("primary", "lg", "w-full")}
+              onClick={() => (phase === "scoring" ? stop() : void handleScore())}
+              disabled={phase === "scoring" ? false : !canScore}
+              className={buttonClass("primary", "lg", "w-full gap-2")}
             >
-              {phase === "scoring" ? c.scoring : c.scoreButton}
-              <ArrowRight size={16} />
+              {phase === "scoring" ? <Square size={15} /> : <Sparkles size={16} />}
+              {phase === "scoring" ? `${c.stop} · ${partial.size}/${meta.total || "…"}` : c.scoreButton}
+              {phase === "scoring" ? null : <ArrowRight size={16} />}
             </button>
           </div>
         ) : null}

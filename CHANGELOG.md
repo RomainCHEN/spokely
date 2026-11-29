@@ -1,5 +1,20 @@
 # Changelog
 
+## v0.1.3 — 2026-11-29
+
+Expert UI/UX audit pass.
+
+- Ran four independent expert reviews (home, studio, score/teleprompter, research/privacy) against the Web Interface Guidelines and UI/UX Pro Max skills.
+- Home: fixed the English display-font fallback, 320px header wrapping, dark-band contrast, missing FAQ heading, orphaned evidence legend, unlabeled preset dial, marquee motion without a pause control, and a grammatical gap in the method copy.
+- Navigation: added a keyboard-operable mobile menu, active-section state, a Privacy link, and URL-persisted language (`?lang=zh`) with localized titles/descriptions.
+- Studio: moved the first-run score action above the fold, surfaced scoring progress/Stop on mobile, made errors scroll into view and focus the error heading, localized error messages, persisted deep-read state, and marked deep-read changes stale.
+- Studio: added confirmations before replacing a script or clearing a session, disabled samples during scoring, and hid incomplete-score export/rehearsal actions.
+- Score: removed 36 non-interactive tab stops, fixed the out-of-ring confidence marker, enlarged line-audio controls and their contrast, stopped mobile type from shrinking, and corrected link colors and print controls.
+- Rehearsal: fixed the two slow speeds that never scrolled, made Space start from the reading region instead of closing the dialog, restored pause spacing, raised tone-contrast on the dark stage, and simplified the mobile transport.
+- Research/privacy: removed the orphaned B/C/D legend, enlarged and labeled every DOI target, raised counter-evidence contrast, tightened long measures, corrected the JSON-pause and retention claims, linked provider policies, and restructured privacy into six answer-first sections.
+- Chinese: fixed CJK display-leading collisions at 320px and rewrote the privacy sections as Chinese rather than translated legalese.
+- All 34 unit tests, 10 Playwright tests, and the production build pass.
+
 ## v0.1.2 — 2026-11-29
 
 Small-print cleanup.

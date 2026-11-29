@@ -53,6 +53,12 @@
     outline-offset: 3px;
   }
 
+  .bg-ink :focus-visible,
+  .site-footer :focus-visible,
+  .teleprompter :focus-visible {
+    outline-color: var(--color-paper);
+  }
+
   h1,
   h2,
   h3 {
@@ -81,6 +87,13 @@
 
   .skip-link:focus-visible {
     transform: translateY(0);
+  }
+
+  .switch-hit::after {
+    content: "";
+    position: absolute;
+    inset: -8px;
+    border-radius: 999px;
   }
 
   button,
@@ -179,8 +192,21 @@ body::after {
     animation: marquee 36s linear infinite;
   }
 
-  .marquee:hover {
+  .marquee:hover,
+  .marquee:focus-within,
+  .marquee--paused {
     animation-play-state: paused;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .marquee {
+      animation: none;
+    }
+
+    .marquee > div:nth-child(2),
+    .marquee-control {
+      display: none;
+    }
   }
 
   @keyframes marquee {
@@ -467,7 +493,6 @@ body::after {
   width: 0;
   height: 1em;
   vertical-align: baseline;
-  color: var(--score-accent);
 }
 
 .score-link svg {
@@ -552,38 +577,42 @@ body::after {
 
 .score-uncertain {
   display: inline-flex;
-  width: 1.05em;
-  height: 1.05em;
+  width: 1.35em;
+  height: 1.35em;
+  min-width: 20px;
+  min-height: 20px;
   align-items: center;
   justify-content: center;
   margin-left: 0.22em;
-  border: 1px solid color-mix(in srgb, var(--color-ochre) 65%, transparent);
+  border: 1.5px solid color-mix(in srgb, var(--color-ochre) 90%, transparent);
   border-radius: 999px;
   color: var(--color-ochre);
   font-family: var(--font-mono);
-  font-size: 0.52em;
+  font-size: 0.72em;
   font-weight: 600;
   line-height: 1;
-  vertical-align: 0.12em;
+  text-indent: 0;
+  vertical-align: 0.06em;
   cursor: help;
 }
 
 .score-play {
   position: absolute;
   left: 0;
-  top: 0.38em;
+  top: 0.18em;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 1.45em;
-  height: 1.45em;
+  width: 36px;
+  height: 36px;
+  min-width: 36px;
+  min-height: 36px;
   border-radius: 999px;
   border: 1px solid var(--score-rule);
   background: var(--score-paper);
-  color: var(--score-muted);
-  opacity: 0.55;
+  color: var(--score-ink-soft);
+  opacity: 1;
   transform: translateX(0);
-  border-color: transparent;
   background: transparent;
   transition: opacity 180ms ease, color 180ms ease, border-color 180ms ease;
 }
@@ -634,7 +663,19 @@ body::after {
 }
 
 .teleprompter .score-line {
-  margin-bottom: 0.65em;
+  margin-bottom: 0.32em;
+}
+
+.teleprompter .score-line[data-pause="micro"] {
+  margin-bottom: 0.42em;
+}
+
+.teleprompter .score-line[data-pause="breath"] {
+  margin-bottom: 0.95em;
+}
+
+.teleprompter .score-line[data-pause="beat"] {
+  margin-bottom: 1.55em;
 }
 
 .teleprompter .score-token[data-stress="2"] {
@@ -643,6 +684,22 @@ body::after {
 
 .teleprompter .score-contour[data-tone="fall"] {
   color: var(--score-accent);
+}
+
+.teleprompter .score-contour[data-tone="rise"] {
+  color: #a8e0c6;
+}
+
+.teleprompter .score-contour[data-tone="fall-rise"] {
+  color: #f2c879;
+}
+
+.teleprompter .score-contour[data-tone="rise-fall"] {
+  color: #a9cde8;
+}
+
+.teleprompter .score-contour[data-tone="level"] {
+  color: var(--score-ink-soft);
 }
 
 /* Print: a clean rehearsal sheet, no app chrome. */
@@ -679,6 +736,18 @@ body::after {
   .score-line {
     break-inside: avoid;
   }
+
+  .score-eyebrow {
+    display: none !important;
+  }
+
+  .score--gutter .score-line {
+    padding-left: 0 !important;
+  }
+
+  .score--gutter .score-line::before {
+    display: none !important;
+  }
 }
 
 @media (max-width: 640px) {
@@ -687,35 +756,18 @@ body::after {
   }
 
   .score--gutter .score-line {
-    padding-left: 1.35em;
+    padding-left: 2.4em;
   }
 
   .score--gutter .score-line::before {
-    left: 0.9em;
+    left: 1.75em;
   }
 
   .score-play {
-    width: 1.2em;
-    height: 1.2em;
-    min-width: 24px;
-    min-height: 24px;
-  }
-
-  .score-line--dense {
-    font-size: 0.82em;
-  }
-
-  .score-line--long {
-    font-size: 0.9em;
-  }
-
-  .score-line--xlong {
-    font-size: 0.84em;
-  }
-
-  .score-line--long .score-tone,
-  .score-line--xlong .score-tone {
-    display: none;
+    width: 36px;
+    height: 36px;
+    min-width: 36px;
+    min-height: 36px;
   }
 }
 
@@ -759,6 +811,14 @@ body::after {
   right: 8%;
 }
 
+@media (max-width: 640px) {
+  .tp-guides::before,
+  .tp-guides::after,
+  .tp-mobile-hide {
+    display: none !important;
+  }
+}
+
 summary::-webkit-details-marker {
   display: none;
 }
@@ -778,8 +838,13 @@ summary::-webkit-details-marker {
   color: #f4ede0;
 }
 
+
 /* Chinese typography: keep the editorial feel without forcing Latin fonts
    onto CJK glyphs. */
+html[lang="zh-CN"] .display {
+  line-height: 1.1;
+}
+
 html[lang="zh-CN"] {
   --font-serif: "Songti SC", "Noto Serif CJK SC", "Source Han Serif SC", "SimSun", serif;
   --font-sans: "PingFang SC", "Hiragino Sans GB", "Noto Sans CJK SC", "Microsoft YaHei", sans-serif;

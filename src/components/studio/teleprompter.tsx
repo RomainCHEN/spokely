@@ -29,6 +29,7 @@ export function Teleprompter({ score, open, onClose }: TeleprompterProps) {
   const { t, lang } = useLang();
   const tp = t.teleprompter;
   const scrollRef = useRef<HTMLDivElement>(null);
+  const scrollAccum = useRef(0);
   const overlayRef = useRef<HTMLDivElement>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
   const previousFocus = useRef<HTMLElement | null>(null);
@@ -43,6 +44,7 @@ export function Teleprompter({ score, open, onClose }: TeleprompterProps) {
   const reset = useCallback(() => {
     setPlaying(false);
     setCountdown(0);
+    scrollAccum.current = 0;
     if (scrollRef.current) scrollRef.current.scrollTop = 0;
   }, []);
 
@@ -56,7 +58,7 @@ export function Teleprompter({ score, open, onClose }: TeleprompterProps) {
   useEffect(() => {
     if (!open) return;
     previousFocus.current = document.activeElement as HTMLElement | null;
-    closeRef.current?.focus();
+    scrollRef.current?.focus();
     const previous = document.body.style.overflow;
     document.body.style.overflow = "hidden";
     return () => {
@@ -69,12 +71,18 @@ export function Teleprompter({ score, open, onClose }: TeleprompterProps) {
     if (!open || !playing) return;
     let raf = 0;
     let last = performance.now();
+    scrollAccum.current = 0;
     const tick = (now: number) => {
       const dt = Math.min((now - last) / 1000, 0.05);
       last = now;
       const element = scrollRef.current;
       if (element) {
-        element.scrollTop += speeds[speedIndex] * dt;
+        scrollAccum.current += speeds[speedIndex] * dt;
+        const whole = Math.floor(scrollAccum.current);
+        if (whole > 0) {
+          element.scrollTop += whole;
+          scrollAccum.current -= whole;
+        }
         if (element.scrollTop + element.clientHeight >= element.scrollHeight - 4) {
           setPlaying(false);
           return;
@@ -164,7 +172,7 @@ export function Teleprompter({ score, open, onClose }: TeleprompterProps) {
       aria-label={tp.rehearsal}
     >
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/10 px-3 py-2.5 sm:px-5">
-        <div className="flex items-center gap-3">
+        <div className="hidden items-center gap-3 sm:flex">
           <span className="font-mono text-[10px] uppercase tracking-[0.18em] text-white/65">{tp.rehearsal}</span>
           <span className="hidden text-[11px] text-white/55 sm:inline">{tp.keyboard}</span>
         </div>
@@ -177,7 +185,7 @@ export function Teleprompter({ score, open, onClose }: TeleprompterProps) {
           >
             <Minus size={15} />
           </button>
-          <span className="w-9 text-center font-mono text-[10px] text-white/70">{Math.round(fontScale * 100)}%</span>
+          <span className="hidden w-9 text-center font-mono text-[10px] text-white/70 sm:block">{Math.round(fontScale * 100)}%</span>
           <button
             type="button"
             onClick={() => setFontScale((v) => Math.min(1.9, Number((v + 0.1).toFixed(2))))}
@@ -191,14 +199,14 @@ export function Teleprompter({ score, open, onClose }: TeleprompterProps) {
             type="button"
             onClick={() => setSpeedIndex((v) => (v + 1) % speeds.length)}
             className="tp-button px-3 font-mono text-[10px] tracking-wider"
-            aria-label={tp.speed}
+            aria-label={`${tp.speed}: ${speeds[speedIndex]} px/s`}
           >
             {speeds[speedIndex]} px/s
           </button>
           <button
             type="button"
             onClick={() => setMirror((v) => !v)}
-            className={cn("tp-button", mirror && "bg-white/15 text-white")}
+            className={cn("tp-button tp-mobile-hide", mirror && "bg-white/15 text-white")}
             aria-label={tp.mirror}
             aria-pressed={mirror}
           >
@@ -207,7 +215,7 @@ export function Teleprompter({ score, open, onClose }: TeleprompterProps) {
           <button
             type="button"
             onClick={() => setGuides((v) => !v)}
-            className={cn("tp-button", guides && "bg-white/15 text-white")}
+            className={cn("tp-button tp-mobile-hide", guides && "bg-white/15 text-white")}
             aria-label={tp.guides}
             aria-pressed={guides}
           >
@@ -222,13 +230,13 @@ export function Teleprompter({ score, open, onClose }: TeleprompterProps) {
             {tp.cues}
           </button>
           <span className="mx-1 hidden h-4 w-px bg-white/15 sm:block" />
-          <button type="button" onClick={reset} className="tp-button" aria-label={tp.backToStart}>
+          <button type="button" onClick={reset} className="tp-button tp-mobile-hide" aria-label={tp.backToStart}>
             <RotateCcw size={15} />
           </button>
           <button
             type="button"
             onClick={toggle}
-            className="inline-flex h-9 items-center gap-2 rounded-full bg-paper px-4 text-[12px] font-medium text-ink transition hover:bg-accent hover:text-white"
+            className="hidden h-9 items-center gap-2 rounded-full bg-paper px-4 text-[12px] font-medium text-ink transition hover:bg-accent hover:text-white sm:inline-flex"
           >
             {playing ? <Pause size={14} /> : <Play size={14} />}
             {playing ? tp.pause : tp.start}
@@ -242,7 +250,7 @@ export function Teleprompter({ score, open, onClose }: TeleprompterProps) {
       <div className="relative flex-1 overflow-hidden">
         <div
           ref={scrollRef}
-          className={cn("h-full overflow-y-auto scroll-smooth outline-none focus-visible:outline focus-visible:outline-accent", guides && "tp-guides")}
+          className={cn("h-full overflow-y-auto outline-none focus-visible:outline focus-visible:outline-accent", guides && "tp-guides")}
           tabIndex={0}
           role="region"
           aria-label={tp.rehearsal}
@@ -307,6 +315,16 @@ export function Teleprompter({ score, open, onClose }: TeleprompterProps) {
           </div>
         ) : null}
 
+        <div className="absolute inset-x-0 bottom-0 z-10 border-t border-white/10 bg-[#0f0d0a]/90 px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3 backdrop-blur sm:hidden">
+          <button
+            type="button"
+            onClick={toggle}
+            className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-paper text-[13px] font-medium text-ink"
+          >
+            {playing ? <Pause size={16} /> : <Play size={16} />}
+            {playing ? tp.pause : tp.start}
+          </button>
+        </div>
       </div>
 
       <div className="flex items-center justify-between border-t border-white/10 px-5 py-2 font-mono text-[10px] uppercase tracking-[0.16em] text-white/55">

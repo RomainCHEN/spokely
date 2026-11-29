@@ -29,7 +29,7 @@ async function mockStudio(page: import("@playwright/test").Page) {
 test("landing, language toggle, and research page", async ({ page }) => {
   await page.goto("/");
   await expect(page.locator("h1")).toContainText("Give your");
-  await page.getByRole("button", { name: /切换到中文/ }).click();
+  await page.getByRole("button", { name: /Switch to Chinese/ }).click();
   await expect(page.locator("h1")).toContainText("读出来");
   await expect(page.locator("header")).toContainText("进入工作台");
 
@@ -67,7 +67,7 @@ test("studio: score, toggle fusion, rehearse, and localize", async ({ page }) =>
   await page.keyboard.press("Escape");
   await expect(page.getByText("Rehearsal", { exact: true })).toBeHidden();
 
-  await page.getByRole("button", { name: /切换到中文/ }).click();
+  await page.getByRole("button", { name: /Switch to Chinese/ }).click();
   await expect(page.locator("h1")).toContainText("稿子进来");
 });
 
@@ -95,8 +95,8 @@ test("does not publish a truncated annotation stream", async ({ page }) => {
   await page.getByRole("button", { name: /Score this script/i }).click();
   await expect(page.getByText(/score did not come through|cut off|stopped before/i).first()).toBeVisible();
   await expect(page.locator(".score-line")).toHaveCount(0);
-  await page.getByText("Export").click();
-  await expect(page.getByRole("button", { name: /Download JSON/i })).toBeDisabled();
+  await expect(page.getByRole("button", { name: /Download JSON/i })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /Rehearse/i })).toHaveCount(0);
 });
 
 
@@ -137,4 +137,61 @@ test("Chinese deep-read switch stays inside its track", async ({ page }) => {
   const onKnob = await toggle.locator("span").boundingBox();
   expect(onKnob!.x).toBeGreaterThanOrEqual(track!.x);
   expect(onKnob!.x + onKnob!.width).toBeLessThanOrEqual(track!.x + track!.width);
+});
+
+test("desktop first-run action is above the fold", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto("/studio");
+  const action = page.getByRole("button", { name: /Score this script/i });
+  await expect(action).toBeVisible();
+  const box = await action.boundingBox();
+  expect(box).not.toBeNull();
+  expect(box!.y + box!.height).toBeLessThan(800);
+});
+
+test("mobile menu is keyboard-operable", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/");
+  await page.getByRole("button", { name: "Open menu" }).click();
+  const menu = page.locator("#mobile-nav");
+  const method = menu.getByRole("link", { name: "Method", exact: true });
+  await expect(method).toBeVisible();
+  await expect(method).toBeFocused();
+  await expect(menu.getByRole("link", { name: "Research", exact: true })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.locator("#mobile-nav")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Open menu" })).toBeFocused();
+});
+
+test("deep read is persisted and marks a completed score stale", async ({ page }) => {
+  await mockStudio(page);
+  await page.goto("/studio");
+  await page.fill("#script", DEMO_SCRIPT);
+  await page.getByRole("button", { name: /Score this script/i }).click();
+  await page.waitForFunction(() => document.querySelectorAll(".score-line").length > 3);
+  await page.getByText("Fine print", { exact: true }).click();
+  const deep = page.getByRole("switch", { name: /Deep read/i });
+  await expect(deep).not.toBeChecked();
+  await deep.click();
+  await expect(page.getByText(/script or settings changed/i)).toBeVisible();
+  await page.waitForTimeout(700);
+  await page.reload();
+  await page.getByText("Fine print", { exact: true }).click();
+  await expect(page.getByRole("switch", { name: /Deep read/i })).toBeChecked();
+});
+
+test("rehearsal starts keyboard focus in the reading region", async ({ page }) => {
+  await mockStudio(page);
+  await page.goto("/studio");
+  await page.fill("#script", DEMO_SCRIPT);
+  await page.getByRole("button", { name: /Score this script/i }).click();
+  await page.waitForFunction(() => document.querySelectorAll(".score-line").length > 3);
+  await page.getByRole("button", { name: /Rehearse/i }).click();
+  await expect
+    .poll(() => page.evaluate(() => document.activeElement?.getAttribute("aria-label")))
+    .toBe("Rehearsal");
+  await page.keyboard.press("Space");
+  await page.waitForTimeout(3200);
+  expect(await page.evaluate(() => (document.querySelector(".teleprompter [role=region]") as HTMLElement).scrollTop)).toBeGreaterThan(0);
+  await page.keyboard.press("Escape");
 });

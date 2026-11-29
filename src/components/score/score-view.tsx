@@ -88,11 +88,11 @@ function Line({
           aria-label={`${playing ? t.score.pauseLine : t.score.hearLine}: ${text.slice(0, 48)}`}
         >
           {loading ? (
-            <Loader2 size={11} strokeWidth={2.2} className="animate-spin" />
+            <Loader2 size={13} strokeWidth={2.2} className="animate-spin" />
           ) : playing ? (
-            <Pause size={11} strokeWidth={2.2} />
+            <Pause size={13} strokeWidth={2.2} />
           ) : (
-            <Play size={11} strokeWidth={2.2} className="ml-px" />
+            <Play size={13} strokeWidth={2.2} className="ml-px" />
           )}
         </button>
       ) : null}
@@ -160,33 +160,6 @@ function Line({
                         data-joined={chunkActive && token.join ? "true" : undefined}
                         data-contour={layers.tones && isNucleus ? "true" : undefined}
                         data-anchor={isAnchor ? "true" : undefined}
-                        tabIndex={
-                          (layers.focus && (isNucleus || isAnchor)) ||
-                          (chunkActive && token.join) ||
-                          (layers.links && token.link) ||
-                          (isLastRun && group.confidence !== undefined && group.confidence < 0.55)
-                            ? 0
-                            : undefined
-                        }
-                        aria-label={
-                          (layers.focus && (isNucleus || isAnchor)) ||
-                          (chunkActive && token.join) ||
-                          (layers.links && token.link) ||
-                          (isLastRun && group.confidence !== undefined && group.confidence < 0.55)
-                            ? `${token.text}: ${[
-                                layers.focus && isNucleus ? t.legend.focus : null,
-                                layers.focus && isAnchor ? t.legend.anchor : null,
-                                chunkActive && token.join ? t.legend.chunk : null,
-                                layers.links && token.link ? t.legend.linking : null,
-                                layers.tones && isNucleus ? t.legend.tone : null,
-                                isLastRun && group.confidence !== undefined && group.confidence < 0.55
-                                  ? t.score.uncertain
-                                  : null,
-                              ]
-                                .filter(Boolean)
-                                .join(" · ")}`
-                            : undefined
-                        }
                         title={tokenTitle(token, chunkActive, t.score.joined)}
                       >
                         {renderPeak(token)}
