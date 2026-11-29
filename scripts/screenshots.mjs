@@ -2,7 +2,7 @@ import { chromium } from '@playwright/test';
 import fs from 'node:fs';
 
 const demo = JSON.parse(fs.readFileSync('.tmp/score-fixture.json', 'utf8'));
-const DEMO_SCRIPT_TEXT = "Hi, I'm Maya, and I'm a senior finance major at NYU. Most of us can write the words. The hard part is the music. We're not here to erase your accent; we're here to shape the line.";
+const DEMO_SCRIPT_TEXT = "Hi, I'm Maya, and I'm a senior finance major at NYU. Most of us can write the words. The hard part is the delivery. We're not here to erase your accent; we're here to shape the line.";
 const ndjson = [
   { type: 'start', chunks: demo.paragraphs.length, words: demo.stats.words, paragraphs: demo.paragraphs.length, preset: 'natural', accent: 'us' },
   ...demo.paragraphs.map((p, index) => ({ type: 'paragraph', index, text: p.text, groups: p.groups, source: 'ai', total: demo.paragraphs.length })),

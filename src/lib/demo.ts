@@ -73,7 +73,7 @@ const bodyA = makeGroup(["Most", "of", "us", "can", "write", "the", "words."], {
   hints: { 0: "moh-stuv", 1: "uh-vus" },
 });
 
-const bodyB = makeGroup(["The", "hard", "part", "is", "the", "music."], {
+const bodyB = makeGroup(["The", "hard", "part", "is", "the", "delivery."], {
   nucleus: 5,
   anchor: 1,
   tone: "fall",
@@ -100,7 +100,7 @@ const bodyD = makeGroup(["we're", "here", "to", "shape", "the", "line."], {
   focus: [5],
 });
 
-export const DEMO_SCRIPT = `Hi, I'm Maya, and I'm a senior finance major at NYU. Most of us can write the words. The hard part is the music. We're not here to erase your accent; we're here to shape the line.`;
+export const DEMO_SCRIPT = `Hi, I'm Maya, and I'm a senior finance major at NYU. Most of us can write the words. The hard part is the delivery. We're not here to erase your accent; we're here to shape the line.`;
 
 export const DEMO_SCORE = buildScore(
   [
@@ -113,7 +113,7 @@ export const DEMO_SCORE = buildScore(
     {
       index: 1,
       text:
-        "Most of us can write the words. The hard part is the music. We're not here to erase your accent; we're here to shape the line.",
+        "Most of us can write the words. The hard part is the delivery. We're not here to erase your accent; we're here to shape the line.",
       groups: [bodyA, bodyB, bodyC, bodyD],
       source: "ai",
     },

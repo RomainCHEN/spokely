@@ -1,5 +1,17 @@
 # Changelog
 
+## v0.1.5 — 2026-11-29
+
+Chinese copy rewrite.
+
+- Removed the “Keep every word. Add the music.” framing in every language. The footer now says “保留每一个字。补上说话的起伏。” / “Keep every word. Shape the delivery.”
+- Purged the music metaphor from the demo/sample scripts, metadata, README hero, and internal preset prompt, so the product is described in terms of delivery, grouping, and stress rather than music.
+- Rewrote the Chinese homepage, method, presets, evidence, rehearsal, mission, pricing, FAQ, studio, and teleprompter copy instead of translating the English sentence by sentence.
+- Removed direct calques: 读谱, 焦点词 for the dark mark, 落点, 开口时, 话轮, 白名单, 宿主, 视觉语法, 不变量, 自信地错, 金标准, and 出谱.
+- Corrected factual wording: the JSON stores a pause category, not milliseconds; the 20–30-script expert set is an expert annotation set, not a “golden set”; the US/UK options are two annotation rule sets, not two voice models.
+- Rewrote Chinese research/privacy prose, including the “therapy/clinical” framing and the awkward “expert baseline” phrasing.
+- All 34 unit tests, 10 Playwright tests, and the production build pass.
+
 ## v0.1.4 — 2026-11-29
 
 Small-print reduction and evidence-card rebuild.

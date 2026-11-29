@@ -2,7 +2,7 @@
 
 <p align="center">
   <a href="https://spokely-studio.vercel.app">
-    <img src="docs/readme/hero.svg" width="100%" alt="Spokely turns an English script into a readable prosody score: your words, the music between them.">
+    <img src="docs/readme/hero.svg" width="100%" alt="Spokely turns an English script into a readable prosody score: your words, the shape between the words.">
   </a>
 </p>
 

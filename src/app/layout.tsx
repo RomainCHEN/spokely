@@ -45,7 +45,7 @@ export const metadata: Metadata = {
   openGraph: {
     title: "Spokely — Give your script a score",
     description:
-      "An AI prosody studio for non-native English speakers. Keep every word. Add the music.",
+      "An AI prosody studio for non-native English speakers. Keep every word. Shape the delivery.",
     type: "website",
     url: "https://spokely-studio.vercel.app",
   },
@@ -53,7 +53,7 @@ export const metadata: Metadata = {
     card: "summary_large_image",
     title: "Spokely — Give your script a score",
     description:
-      "An AI prosody studio for non-native English speakers. Keep every word. Add the music.",
+      "An AI prosody studio for non-native English speakers. Keep every word. Shape the delivery.",
   },
   icons: { icon: "/icon.svg" },
 };

@@ -164,7 +164,7 @@ export default function ResearchPage() {
         <section className="border-y border-rule bg-paper-deep/40">
           <div className="container-page grid gap-12 py-16 md:py-24 lg:grid-cols-2 lg:gap-20">
             <div>
-              <p className="eyebrow">{lang === "zh" ? "05 / 开放问题" : "05 / Open questions"}</p>
+              <p className="eyebrow">{lang === "zh" ? "05 / 待研究的问题" : "05 / Open questions"}</p>
               <h2 className="mt-3 font-serif text-3xl leading-tight tracking-[-0.02em]">{r.questionsTitle}</h2>
               <ul className="mt-6 space-y-4">
                 {r.questions.map((question) => (

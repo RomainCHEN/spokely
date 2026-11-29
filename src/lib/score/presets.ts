@@ -37,7 +37,7 @@ export const PRESETS: Record<PresetId, Preset> = {
     name: "Natural flow",
     nameZh: "自然语流",
     short: "Sound like speech, not a recital — a style choice, not a clarity requirement.",
-    shortZh: "像说话，不像朗诵。它只是一种风格，不是清晰的前提。",
+    shortZh: "像说话，不像朗诵。只影响风格，不代表更清楚。",
     evidence: "C",
     evidenceNote:
       "Connected-speech style has a strong linguistic basis, but the visual layer improving intelligibility is not yet directly tested.",
@@ -46,7 +46,7 @@ export const PRESETS: Record<PresetId, Preset> = {
     description:
       "Full connected speech: weak forms, linking, elision, and a lively tone range. A style preset for vlogs, podcasts, and short-form video — not a clarity requirement.",
     descriptionZh:
-      "连读、弱读、省音都用上，语调起伏也更明显。适合 vlog、播客和短视频；这是风格选择，不是清晰的前提。",
+      "连读、弱读、省音都用上，语调起伏也更明显。适合 vlog、播客和短视频。它只影响风格，不保证更清楚。",
     bestFor: ["Vlogs", "Podcasts", "Short-form video"],
     bestForZh: ["Vlog", "播客", "短视频"],
     accent: "us",
@@ -66,7 +66,7 @@ export const PRESETS: Record<PresetId, Preset> = {
     name: "Clear & global",
     nameZh: "清晰优先",
     short: "Clearer grouping, explicit focus — for global rooms.",
-    shortZh: "意群更清楚，焦点更明确，适合国际场合。",
+    shortZh: "意群更清楚，重音更明确，适合国际场合。",
     evidence: "B",
     evidenceNote:
       "Built from the components with the strongest evidence: thought-grouping and nuclear stress. The combined page still needs a listener study.",
@@ -95,7 +95,7 @@ export const PRESETS: Record<PresetId, Preset> = {
     name: "Executive presence",
     nameZh: "高管气场",
     short: "Land the point. Hold the room.",
-    shortZh: "落点明确，稳住全场。",
+    shortZh: "重音落得准，稳住全场。",
     evidence: "D",
     evidenceNote:
       "Discourse-intonation theory is strong; the claim that a score improves executive presence is a design hypothesis.",
@@ -104,7 +104,7 @@ export const PRESETS: Record<PresetId, Preset> = {
     description:
       "Contrastive stress, authoritative falls, and strategic floor-holding rises. For interviews, pitches, and on-camera introductions.",
     descriptionZh:
-      "用对比重音把观点顶出来，用降调收住结论，需要时用升调留住话轮。适合面试、路演和镜头前自我介绍。",
+      "用对比重音把观点顶出来，用降调收住结论，需要时用升调把话接住。适合面试、路演和镜头前自我介绍。",
     bestFor: ["Interviews", "Pitches", "Self-introduction"],
     bestForZh: ["面试", "路演", "自我介绍"],
     accent: "us",
@@ -124,16 +124,16 @@ export const PRESETS: Record<PresetId, Preset> = {
     name: "Storyteller",
     nameZh: "故事感",
     short: "Make them lean in.",
-    shortZh: "让人不自觉靠近。",
+    shortZh: "让人愿意听下去。",
     evidence: "D",
     evidenceNote:
       "A stylistic hypothesis built on narrative intonation and rhetorical pauses; not yet tested as a visual preset.",
     evidenceNoteZh:
-      "基于叙事语调和修辞停顿的设计假设，还没有作为视觉预设验证过。",
+      "这是基于叙事语调和修辞停顿的设计假设，还没有用实验验证过这页谱面是否有效。",
     description:
       "Wider pitch range, dramatic beats, and fall–rise colour. For narrative videos, keynotes, and YouTube essays.",
     descriptionZh:
-      "语调幅度更大，停顿更有戏剧性，句尾常带一点降升调的余味。适合叙事视频、主题演讲和 YouTube 长视频。",
+      "语调幅度更大，停顿更有戏剧性，句尾常用降升调。适合叙事视频、主题演讲和 YouTube 长视频。",
     bestFor: ["Narrative video", "Keynotes", "YouTube essays"],
     bestForZh: ["叙事视频", "主题演讲", "YouTube 长视频"],
     accent: "us",
@@ -146,7 +146,7 @@ export const PRESETS: Record<PresetId, Preset> = {
       contrast: "high",
     },
     prompt:
-      "PRESET — STORYTELLER. Annotate for narrative pull. Use longer thought groups inside a build, then a very short group for the punchline. Place beats before reveals and after emotional turns. Use a wide tone range: fall–rise for implication and suspense, rises for open questions, falls for resolution. Stress sensory and evaluative words; let small function words nearly disappear. Use at most one link per group so the links that remain feel musical rather than mechanical.",
+      "PRESET — STORYTELLER. Annotate for narrative pull. Use longer thought groups inside a build, then a very short group for the punchline. Place beats before reveals and after emotional turns. Use a wide tone range: fall–rise for implication and suspense, rises for open questions, falls for resolution. Stress sensory and evaluative words; let small function words nearly disappear. Use at most one link per group so the links that remain feel natural rather than mechanical.",
   },
 };
 

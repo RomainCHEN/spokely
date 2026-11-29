@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1400" height="520" viewBox="0 0 1400 520" role="img" aria-labelledby="title desc">
-  <title id="title">Spokely — your words, the music between them</title>
+  <title id="title">Spokely — your words, the shape between the words</title>
   <desc id="desc">A warm paper hero with the Spokely wordmark, a short product statement, and a sample prosody score showing focus words, weak forms, an anchor dot, and a pitch contour.</desc>
   <defs>
     <filter id="shadow" x="-20%" y="-20%" width="140%" height="140%">
@@ -20,7 +20,7 @@
 
   <!-- headline -->
   <text x="80" y="206" fill="#191510" font-family="Georgia, 'Times New Roman', serif" font-size="60" letter-spacing="-1.8">Your words.</text>
-  <text x="80" y="270" fill="#191510" font-family="Georgia, 'Times New Roman', serif" font-size="60" letter-spacing="-1.8">The music between them.</text>
+  <text x="80" y="270" fill="#191510" font-family="Georgia, 'Times New Roman', serif" font-size="60" letter-spacing="-1.8">The shape between the words.</text>
   <path d="M80 288 C 190 298, 300 278, 420 286 S 610 292, 690 282" fill="none" stroke="#c2412b" stroke-width="3" stroke-linecap="round" opacity="0.75"/>
 
   <text x="80" y="352" fill="#554c3f" font-family="Georgia, 'Times New Roman', serif" font-size="20">An English script marked for breath, focus, and flow.</text>
