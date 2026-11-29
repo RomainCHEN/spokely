@@ -55,6 +55,7 @@ export const metadata: Metadata = {
     description:
       "An AI prosody studio for non-native English speakers. Keep every word. Add the music.",
   },
+  icons: { icon: "/icon.svg" },
 };
 
 export const viewport: Viewport = {
