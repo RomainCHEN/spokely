@@ -175,6 +175,7 @@ test("mobile menu is keyboard-operable", async ({ page }) => {
   await page.goto("/");
   await page.getByRole("button", { name: "Open menu" }).click();
   const menu = page.locator("#mobile-nav");
+  await expect(menu).toBeVisible();
   const method = menu.getByRole("link", { name: "Method", exact: true });
   await expect(method).toBeVisible();
   await expect(method).toBeFocused();

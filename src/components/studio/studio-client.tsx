@@ -216,8 +216,12 @@ export function StudioClient() {
     const paragraph = document.getElementById(`score-paragraph-${activeParagraph}`);
     if (!paragraph) return;
     const rect = paragraph.getBoundingClientRect();
-    if (rect.top < 0 || rect.bottom > window.innerHeight) {
-      paragraph.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    if (rect.top >= window.innerHeight) {
+      const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      paragraph.scrollIntoView({
+        behavior: reduceMotion ? "auto" : "smooth",
+        block: "nearest",
+      });
     }
   }, [activeParagraph, playingGroup]);
 

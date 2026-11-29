@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.1.16 — 2026-11-30
+
+Active-paragraph scroll respects the reader.
+
+- Auto-scroll now only pulls the page forward when the next paragraph is below the viewport; scrolling ahead no longer yanks the reader back.
+- The scroll uses instant movement when `prefers-reduced-motion` is set.
+- All 41 unit tests, 13 Playwright tests, and the production build pass.
+
 ## v0.1.15 — 2026-11-30
 
 Remove the last page-referential copy.
