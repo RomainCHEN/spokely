@@ -30,7 +30,6 @@ export function Gap() {
       <div className="container-page py-20 md:py-28">
         <div className="grid gap-12 lg:grid-cols-[0.8fr_1.2fr] lg:gap-20">
           <div>
-            <p className="eyebrow">{g.eyebrow}</p>
             <h2 className="mt-4 max-w-md font-serif text-4xl leading-[1.04] tracking-[-0.025em] sm:text-5xl">{g.title}</h2>
             {g.paragraphs.map((paragraph) => (
               <p key={paragraph} className="mt-5 max-w-md text-[15px] leading-[1.75] text-ink-soft">
@@ -80,7 +79,6 @@ export function Method() {
       <div className="container-page py-20 md:py-28">
         <div className="flex flex-col gap-5 md:flex-row md:items-end md:justify-between">
           <div>
-            <p className="eyebrow">{t.method.eyebrow}</p>
             <h2 className="mt-4 max-w-xl font-serif text-4xl leading-[1.04] tracking-[-0.025em] sm:text-5xl">{t.method.title}</h2>
           </div>
           <p className="max-w-sm text-[14px] leading-relaxed text-muted">{t.method.intro}</p>
@@ -115,13 +113,7 @@ export function Presets() {
   return (
     <section id="presets" className="scroll-mt-20 border-y border-rule bg-paper-deep/45">
       <div className="container-page py-20 md:py-28">
-        <div className="flex flex-col gap-5 md:flex-row md:items-end md:justify-between">
-          <div>
-            <p className="eyebrow">{t.presets.eyebrow}</p>
-            <h2 className="mt-4 max-w-2xl font-serif text-4xl leading-[1.04] tracking-[-0.025em] sm:text-5xl">{t.presets.title}</h2>
-          </div>
-          <p className="max-w-sm text-[14px] leading-relaxed text-muted">{t.presets.intro}</p>
-        </div>
+        <h2 className="max-w-2xl font-serif text-4xl leading-[1.04] tracking-[-0.025em] sm:text-5xl">{t.presets.title}</h2>
 
         <div className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           {PRESET_IDS.map((id, index) => {
@@ -213,7 +205,6 @@ export function Rehearse() {
       <div className="container-page py-20 md:py-28">
         <div className="grid items-center gap-12 lg:grid-cols-[0.86fr_1.14fr] lg:gap-16">
           <div>
-            <p className="eyebrow">{t.rehearse.eyebrow}</p>
             <h2 className="mt-4 max-w-md font-serif text-4xl leading-[1.04] tracking-[-0.025em] sm:text-5xl">{t.rehearse.title}</h2>
             <p className="mt-6 max-w-md text-[15px] leading-[1.75] text-ink-soft">{t.rehearse.body}</p>
             <ul className="mt-8 space-y-3">
@@ -272,7 +263,6 @@ export function Mission() {
       <div className="container-page py-20 md:py-28">
         <div className="grid gap-12 lg:grid-cols-[1.1fr_0.9fr] lg:gap-20">
           <div>
-            <p className="eyebrow">{t.mission.eyebrow}</p>
             <h2 className="mt-4 max-w-xl font-serif text-[2.8rem] leading-[1.02] tracking-[-0.03em] sm:text-6xl">{t.mission.title}</h2>
             {t.mission.paragraphs.map((paragraph) => (
               <p key={paragraph} className="mt-6 max-w-xl text-[15px] leading-[1.8] text-ink-soft">
@@ -316,7 +306,6 @@ export function PricingFaq() {
       <div className="container-page py-20 md:py-28">
         <div className="grid gap-12 lg:grid-cols-[0.92fr_1.08fr] lg:gap-20">
           <div>
-            <p className="eyebrow">{t.pricing.eyebrow}</p>
             <h2 className="mt-4 max-w-sm font-serif text-4xl leading-[1.04] tracking-[-0.025em] sm:text-5xl">{t.pricing.title}</h2>
             <p className="mt-5 max-w-md text-[15px] leading-[1.75] text-ink-soft">{t.pricing.body}</p>
 
@@ -341,7 +330,7 @@ export function PricingFaq() {
           </div>
 
           <div>
-            <h2 id="faq-heading" className="eyebrow">{t.faq.eyebrow}</h2>
+            <h2 id="faq-heading" className="font-serif text-2xl tracking-[-0.02em]">{t.faq.eyebrow}</h2>
             <div className="mt-5 divide-y divide-rule border-y border-rule">
               {t.faq.items.map((item) => (
                 <details key={item.q} className="group py-1">

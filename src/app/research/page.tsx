@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { ArrowLeft, ArrowRight, ArrowUpRight, BookOpen, FlaskConical, Quote } from "lucide-react";
+import { ArrowLeft, ArrowRight, ArrowUpRight, FlaskConical, Quote } from "lucide-react";
 import { SiteHeader } from "@/components/site-header";
 import { SiteFooter } from "@/components/site-footer";
 import { ButtonLink, Pill } from "@/components/ui";
@@ -37,8 +37,7 @@ export default function ResearchPage() {
             </Link>
             <div className="mt-8 grid gap-10 lg:grid-cols-[1.15fr_0.85fr] lg:gap-20">
               <div>
-                <p className="eyebrow">{r.eyebrow}</p>
-                <h1 className="display mt-4 max-w-3xl text-[clamp(3rem,6vw,5.8rem)] text-ink">{r.title}</h1>
+                <h1 className="display max-w-3xl text-[clamp(3rem,6vw,5.8rem)] text-ink">{r.title}</h1>
               </div>
               <div className="flex flex-col justify-end">
                 <p className="max-w-md text-[15px] leading-[1.8] text-ink-soft">{r.intro}</p>
@@ -85,11 +84,7 @@ export default function ResearchPage() {
               {r.evidence.map((item) => (
                 <article key={item.title} className="flex flex-col justify-between rounded-2xl border border-rule bg-paper-raise p-5">
                   <div>
-                    <div className="flex items-center justify-between gap-3">
-                      <span className="font-mono text-[9px] uppercase tracking-[0.12em] text-accent-ink">{item.tag}</span>
-                      <BookOpen size={14} className="text-muted" />
-                    </div>
-                    <h3 className="mt-4 font-serif text-[1.45rem] leading-tight tracking-[-0.02em]">{item.title}</h3>
+                    <h3 className="font-serif text-[1.45rem] leading-tight tracking-[-0.02em]">{item.title}</h3>
                     <p className="mt-2 text-[14px] leading-[1.7] text-muted">{item.body}</p>
                   </div>
                   <div className="mt-5 border-t border-rule/70 pt-3 text-[12px]">

@@ -87,8 +87,7 @@ export default function PrivacyPage() {
         <Link href="/studio" className="inline-flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-[0.12em] text-muted transition hover:text-ink">
           <ArrowLeft size={12} /> {c.back}
         </Link>
-        <p className="eyebrow mt-8">{c.eyebrow}</p>
-        <h1 className="display mt-4 max-w-2xl text-[clamp(2.8rem,5vw,4.8rem)]">{c.title}</h1>
+        <h1 className="display mt-8 max-w-2xl text-[clamp(2.8rem,5vw,4.8rem)]">{c.title}</h1>
         <p className="mt-4 font-mono text-[10px] uppercase tracking-[0.12em] text-muted">{c.updated}</p>
         <div className="mt-12 max-w-prose divide-y divide-rule border-y border-rule">
           {c.sections.map((section) => (

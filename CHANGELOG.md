@@ -7,6 +7,7 @@ Small-print reduction and evidence-card rebuild.
 - Rebuilt the homepage evidence area as six independent cards. Removed the shared light grid backdrop, tiny index labels, and intro paragraph that produced the empty-cell/hidden-card impression; card body text is now 14px and sources 11px.
 - Removed decorative/duplicated microcopy from the homepage: hero eyebrow, group-count footer, gap facts and notes, preset evidence chips and legend, closing kicker, and footer “grounded in” line.
 - Removed the homepage marquee entirely; it repeated claims and added another small control.
+- Removed the remaining section kickers on the homepage, the research/privacy page eyebrows, the research evidence tags, the preset intro paragraph, and the studio step numbers. The H1/H2 hierarchy now carries the structure.
 - Studio: removed the redundant “The studio” eyebrow and “Try” label; shortened the data notice to one sentence; shortened the onboarding copy; raised evidence, sample, and legend text.
 - Fixed Chinese method copy that still called the presets Clear / Natural / Executive / Storyteller instead of 清晰优先 / 自然语流 / 高管气场 / 故事感.
 - Tightened preset cards so the content no longer sits above a large empty area.
