@@ -20,6 +20,7 @@ interface ScoreViewProps {
   playingGroup?: string | null;
   loadingGroup?: string | null;
   paused?: boolean;
+  activeParagraph?: number | null;
   onPlayGroup?: (id: string, text: string) => void;
   className?: string;
 }
@@ -252,6 +253,7 @@ export function ScoreView({
   playingGroup,
   loadingGroup,
   paused = false,
+  activeParagraph = null,
   onPlayGroup,
   className,
 }: ScoreViewProps) {
@@ -321,6 +323,7 @@ export function ScoreView({
               const blockActive =
                 playingGroup === id ||
                 playingGroup === paraId ||
+                activeParagraph === paragraph.index ||
                 Boolean(
                   activeUnit &&
                     groupIndex >= activeUnit.startGroup &&

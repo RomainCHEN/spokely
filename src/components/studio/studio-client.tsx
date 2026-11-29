@@ -46,6 +46,7 @@ const STORAGE_KEY = "spokely.session.v3";
 const MAX_WORDS = 1000;
 
 type Phase = "idle" | "scoring" | "ready" | "error";
+type PlaybackChunk = { text: string; paragraphIndex?: number };
 
 interface Session {
   script: string;
@@ -115,6 +116,7 @@ export function StudioClient() {
   const [loadingGroup, setLoadingGroup] = useState<string | null>(null);
   const [paused, setPaused] = useState(false);
   const [playbackProgress, setPlaybackProgress] = useState<{ index: number; total: number } | null>(null);
+  const [activeParagraph, setActiveParagraph] = useState<number | null>(null);
   const [ttsError, setTtsError] = useState<string | null>(null);
   const [audioError, setAudioError] = useState(false);
   const [copied, setCopied] = useState<"score" | "original" | null>(null);
@@ -129,7 +131,12 @@ export function StudioClient() {
   const unlockRef = useRef<HTMLAudioElement | null>(null);
   const ttsCache = useRef<Map<string, string>>(new Map());
   const ttsAbortRef = useRef<AbortController | null>(null);
-  const lastPlayRef = useRef<{ id: string; text: string; failedAt?: number } | null>(null);
+  const lastPlayRef = useRef<{
+    id: string;
+    text: string;
+    chunks?: PlaybackChunk[];
+    failedAt?: number;
+  } | null>(null);
   const playToken = useRef(0);
 
   const handlePresetChange = useCallback((id: PresetId) => {
@@ -239,6 +246,7 @@ export function StudioClient() {
     setLoadingGroup(null);
     setPaused(false);
     setPlaybackProgress(null);
+    setActiveParagraph(null);
   }, []);
 
   const handleScore = useCallback(async (variation = false) => {
@@ -412,7 +420,7 @@ export function StudioClient() {
   }, [script, score, cancelPlayback, clearPlaybackNotice, c.clearConfirm]);
 
   const handlePlayGroup = useCallback(
-    (id: string, text: string, startAt = 0) => {
+    (id: string, text: string, startAt = 0, chunkMeta?: PlaybackChunk[]) => {
       if (playingGroup === id) {
         const audio = audioRef.current;
         if (paused && audio && !audio.ended) {
@@ -450,7 +458,6 @@ export function StudioClient() {
       setPlayingGroup(id);
       setLoadingGroup(id);
       setPaused(false);
-      lastPlayRef.current = { id, text };
 
       // Unlock audio inside the click gesture. The actual chunk is attached to
       // this element later; a new element would be blocked on strict browsers.
@@ -459,7 +466,9 @@ export function StudioClient() {
       unlockRef.current = unlock;
       void unlock.play().catch(() => {});
 
-      const chunks = splitSpeechText(text);
+      const chunks: PlaybackChunk[] =
+        chunkMeta?.length ? chunkMeta : splitSpeechText(text).map((chunk) => ({ text: chunk }));
+      lastPlayRef.current = { id, text, chunks: chunkMeta };
       setPlaybackProgress({ index: 0, total: chunks.length });
       if (!chunks.length) {
         setPlayingGroup(null);
@@ -483,7 +492,8 @@ export function StudioClient() {
       };
 
       const evictChunk = (index: number) => {
-        const chunk = chunks[index];
+        const chunk = chunks[index]?.text;
+        if (!chunk) return;
         const cached = ttsCache.current.get(chunk);
         if (!cached) return;
         URL.revokeObjectURL(cached);
@@ -494,7 +504,8 @@ export function StudioClient() {
         const existing = tasks[index];
         if (existing) return existing;
         const task = (async () => {
-          const chunk = chunks[index];
+          const chunk = chunks[index]?.text;
+          if (!chunk) throw new Error(c.ttsUnavailable);
           const cached = ttsCache.current.get(chunk);
           if (cached) return cached;
           const response = await fetch("/api/tts", {
@@ -546,9 +557,11 @@ export function StudioClient() {
           setLoadingGroup(null);
           setPaused(false);
           setPlaybackProgress(null);
+          setActiveParagraph(null);
           return;
         }
         playIndex = index;
+        setActiveParagraph(chunks[index]?.paragraphIndex ?? null);
         setPlaybackProgress({ index: index + 1, total: chunks.length });
         prefetch();
         fetchChunk(index)
@@ -649,6 +662,17 @@ export function StudioClient() {
   const shownScore = phase === "scoring" ? liveScore : score;
   const fullText = useMemo(
     () => shownScore?.paragraphs.map((paragraph) => paragraph.text.trim()).filter(Boolean).join("\n\n") ?? "",
+    [shownScore],
+  );
+
+  const fullChunks = useMemo<PlaybackChunk[]>(
+    () =>
+      shownScore?.paragraphs.flatMap((paragraph) =>
+        splitSpeechText(paragraph.text).map((text) => ({
+          text,
+          paragraphIndex: paragraph.index,
+        })),
+      ) ?? [],
     [shownScore],
   );
   const showDemo = !shownScore && phase === "idle" && script.trim().length === 0;
@@ -884,7 +908,9 @@ export function StudioClient() {
                   <>
                     <button
                       type="button"
-                      onClick={() => void handlePlayGroup("full", fullText)}
+                      onClick={() =>
+                      void handlePlayGroup("full", fullText, 0, fullChunks)
+                    }
                       className={buttonClass("secondary", "sm", "h-10 shrink-0 gap-2 whitespace-nowrap")}
                       aria-label={
                         playingGroup === "full"
@@ -1130,7 +1156,13 @@ export function StudioClient() {
                             const last = lastPlayRef.current;
                             setTtsError(null);
                             setAudioError(false);
-                            if (last) void handlePlayGroup(last.id, last.text, last.failedAt ?? 0);
+                            if (last)
+                              void handlePlayGroup(
+                                last.id,
+                                last.text,
+                                last.failedAt ?? 0,
+                                last.chunks,
+                              );
                           }}
                           className="mt-1 font-medium text-accent-ink underline decoration-accent/30 underline-offset-2 hover:decoration-current"
                         >
@@ -1169,6 +1201,7 @@ export function StudioClient() {
                       playingGroup={playingGroup}
                       loadingGroup={loadingGroup}
                       paused={paused}
+                      activeParagraph={activeParagraph}
                       onPlayGroup={handlePlayGroup}
                     />
                     {phase === "scoring" ? (

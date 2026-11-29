@@ -1,5 +1,15 @@
 # Changelog
 
+## v0.1.12 — 2026-11-30
+
+Full playback shows where it is.
+
+- Full-script audio is now chunked by paragraph when the score is available, so each chunk carries its paragraph index.
+- The current paragraph is highlighted while full playback runs; the progress bar advances from paragraph chunk to paragraph chunk.
+- Paragraph and sentence-group playback keep their line-level highlight; single-line playback highlights that line.
+- Retry keeps the paragraph chunk map, so a failed chunk resumes with the same mapping.
+- All 41 unit tests, 13 Playwright tests, and the production build pass.
+
 ## v0.1.11 — 2026-11-30
 
 Playback position, visible.
