@@ -79,6 +79,8 @@ test("studio: score, toggle fusion, rehearse, and localize", async ({ page }) =>
   await expect(page.locator(".score-line").first()).toBeVisible();
   await expect(page.locator(".score-token--joined")).toHaveCount(1);
   await expect(page.locator(".score-token--joined")).toHaveText("a");
+  await expect(page.getByRole("button", { name: /^Linking$/i })).toHaveAttribute("aria-pressed", "true");
+  expect(await page.locator(".score-link").count()).toBeGreaterThan(0);
 
   await page.getByRole("button", { name: /^Chunks?$/i }).click();
   await expect(page.locator(".score-token--joined")).toHaveCount(0);

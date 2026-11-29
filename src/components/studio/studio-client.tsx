@@ -169,7 +169,7 @@ export function StudioClient() {
         if (data.accent && (ACCENTS as readonly string[]).includes(data.accent)) setAccent(data.accent);
         if (typeof data.deep === "boolean") setDeep(data.deep);
         if (typeof data.scoredDeep === "boolean") setScoredDeep(data.scoredDeep);
-        if (data.layers) setLayers({ ...DEFAULT_LAYERS, ...data.layers });
+        if (data.layers) setLayers({ ...DEFAULT_LAYERS, ...data.layers, links: true });
         if (data.score && Array.isArray(data.score.paragraphs) && data.score.version === 1) {
           setScore(data.score);
           setScoredScript(typeof data.scoredScript === "string" ? data.scoredScript : data.script ?? "");

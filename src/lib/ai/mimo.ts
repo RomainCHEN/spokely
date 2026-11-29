@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { normalizeTtsText } from "@/lib/speech";
 
 export interface TtsOptions {
   text: string;
@@ -41,14 +42,14 @@ function config() {
 }
 
 export const TTS_STYLE =
-  "Warm, confident American English speaker in their late twenties. Natural connected speech, relaxed jaw, clear consonants, conversational rather than announcer-like. Medium pace with honest pauses. Do not over-articulate; let weak forms reduce.";
+  "Warm, confident American English speaker in their late twenties. Natural connected speech, relaxed jaw, clear consonants, conversational rather than announcer-like. Medium pace with honest pauses. Do not over-articulate; let weak forms reduce. Carry a final consonant into a following vowel instead of releasing it (control of, reword and). Read spaced capital letters as letter names, not as a word.";
 
 /** Cache hits should not consume the synthesis rate budget. */
 export function hasCachedSpeech(text: string, voice?: string): boolean {
   const model = process.env.TTS_MODEL || "mimo-v2.5-tts";
   const selectedVoice = voice || process.env.TTS_VOICE || "mimo_default";
   const key = createHash("sha256")
-    .update(`${model}|${selectedVoice}|${TTS_STYLE}|${text.trim()}`)
+    .update(`${model}|${selectedVoice}|${TTS_STYLE}|${normalizeTtsText(text)}`)
     .digest("hex");
   return cache.has(key);
 }
@@ -58,7 +59,7 @@ export async function synthesizeSpeech(options: TtsOptions): Promise<TtsResult> 
   const { key, base, model, voice: defaultVoice } = config();
   const voice = options.voice || defaultVoice;
   const style = options.style || TTS_STYLE;
-  const text = options.text.trim();
+  const text = normalizeTtsText(options.text);
   if (!text) throw new Error("Nothing to say");
 
   const keyHash = createHash("sha256").update(`${model}|${voice}|${style}|${text}`).digest("hex");

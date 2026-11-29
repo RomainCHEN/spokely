@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { buildScore, buildStats, mergeParagraphs } from "@/lib/score/assemble";
 import { fallbackGroups } from "@/lib/score/fallback";
+import { DEFAULT_LAYERS } from "@/lib/score/layers";
 import { normalizePlan } from "@/lib/score/normalize";
 import { bareWord, isPlausibleLink, isPunctuationToken } from "@/lib/score/lexicon";
 import { tokenizeScript } from "@/lib/score/tokenize";
@@ -8,6 +9,12 @@ import type { RawGroup } from "@/lib/score/schema";
 
 const flatten = (groups: ReturnType<typeof normalizePlan>["groups"]) =>
   groups.flatMap((group) => group.tokens.map((token) => token.text));
+
+describe("score layers", () => {
+  it("shows linking by default", () => {
+    expect(DEFAULT_LAYERS.links).toBe(true);
+  });
+});
 
 describe("tokenizeScript", () => {
   it("preserves words and punctuation exactly", () => {
@@ -59,6 +66,19 @@ describe("normalizePlan", () => {
     const raw: RawGroup[] = [{ start: 0, end: 3, nucleus: 3, join: [2], tone: "fall", pause: "breath" }];
     const { groups } = normalizePlan(raw, tokens);
     expect(groups.flatMap((group) => group.tokens).some((token) => token.join)).toBe(false);
+  });
+
+
+  it("fills real function-word links the model omitted", () => {
+    const tokens = ["Take", "control", "of", "the", "room.", "Reword", "and", "rehearse."];
+    const raw: RawGroup[] = [
+      { start: 0, end: 4, nucleus: 4, tone: "fall", pause: "breath" },
+      { start: 5, end: 7, nucleus: 7, tone: "fall", pause: "breath" },
+    ];
+    const { groups } = normalizePlan(raw, tokens);
+    const flat = groups.flatMap((group) => group.tokens);
+    expect(flat.find((token) => token.text === "control")?.link).toBe("liaison");
+    expect(flat.find((token) => token.text === "Reword")?.link).toBe("liaison");
   });
 
   it("keeps a plausible consonant-to-vowel link and drops an implausible one", () => {

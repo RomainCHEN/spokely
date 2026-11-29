@@ -7,12 +7,12 @@ export interface ScoreLayers {
   pauses: boolean;
 }
 
-/** Structure + focus + a light boundary arrow: the evidence-aligned default. */
+/** Structure + focus + linking + tones + pauses: the default reading view. */
 export const DEFAULT_LAYERS: ScoreLayers = {
   focus: true,
   weak: false,
   chunks: false,
-  links: false,
+  links: true,
   tones: true,
   pauses: true,
 };

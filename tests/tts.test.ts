@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { splitSpeechText, PLAY_CHUNK_CHARS } from "@/lib/speech";
+import { normalizeTtsText, splitSpeechText, PLAY_CHUNK_CHARS } from "@/lib/speech";
 import { sentenceSpans, speechUnits } from "@/lib/score/speech-units";
 import type { ParagraphScore, ScoreGroup } from "@/lib/score/types";
 
@@ -84,5 +84,20 @@ describe("sentenceSpans and speechUnits", () => {
       groups: [group("Dr.", "Chen", "is", "here."), group("We", "can", "start.")],
     };
     expect(sentenceSpans(withAbbreviation)).toHaveLength(2);
+  });
+});
+
+
+describe("normalizeTtsText", () => {
+  it("expands professional initialisms to letter names for audio only", () => {
+    expect(normalizeTtsText("LLM, PET and KET")).toBe("L L M, P E T and K E T");
+    expect(normalizeTtsText("LLMs and APIs")).toBe("L L M's and A P I's");
+    expect(normalizeTtsText("THIS HAS TO WORK")).toBe("THIS HAS TO WORK");
+    expect(normalizeTtsText("The API and SQL matter.")).toBe("The A P I and SQL matter.");
+  });
+
+  it("leaves lowercase words and known word-acronyms alone", () => {
+    expect(normalizeTtsText("pet the dog")).toBe("pet the dog");
+    expect(normalizeTtsText("NASA and NATO")).toBe("NASA and NATO");
   });
 });

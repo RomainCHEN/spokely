@@ -1,5 +1,14 @@
 # Changelog
 
+## v0.1.17 — 2026-11-30
+
+Connected speech and initialisms.
+
+- Linking is now visible by default in the studio; older saved sessions migrate to the visible-linking view instead of silently hiding every arc.
+- Added a deterministic function-word link pass: real consonant→vowel joins into of, and, a, an, the, it, is, are, at, on, in, or, us, our are filled even when the model omits them. The prompt also names control of, reword and and KET are as non-optional examples.
+- TTS now normalizes all-caps professional initialisms for audio only: LLM, PET, KET and LLMs/APIs become spaced letter names (L L M, P E T, K E T), while NASA/NATO and normal lowercase words are left alone. The displayed script and score are unchanged.
+- The TTS style now explicitly asks for consonant→vowel linking instead of releasing the consonant (control of, reword and).
+- Added unit coverage for the link fallback, default linking layer and initialism normalization. 45 unit tests and 13 Playwright tests pass.
 ## v0.1.16 — 2026-11-30
 
 Active-paragraph scroll respects the reader.

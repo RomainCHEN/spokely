@@ -11,6 +11,10 @@ const MIN_NEXT_FOR_MOVE = 10;
 const MAX_SAY = 18;
 const MAX_LINK_HINT = 16;
 const STRONG_END = /[,.;:!?…]["'”’)\]]*$/;
+const FUNCTION_ONSETS = new Set([
+  "a", "an", "and", "are", "as", "at", "i", "in", "is", "it", "of", "on",
+  "or", "our", "the", "us", "we", "you",
+]);
 
 export interface NormalizeResult {
   groups: ScoreGroup[];
@@ -607,21 +611,27 @@ export function normalizePlan(
     });
   }
 
-  // If the model omitted an obvious, high-confidence link, add one. Never more.
+  // The model is allowed to miss, but a real consonant→vowel join into a
+  // function word is a core reading cue. Fill those deterministically, up to
+  // two links per group. This is what makes "control of" and "reword and"
+  // visible even when the model returns no links.
   for (const group of groups) {
-    if (group.tokens.some((token) => token.link)) continue;
-    for (let i = 0; i < group.tokens.length - 1; i += 1) {
+    let links = group.tokens.filter((token) => token.link).length;
+    if (links >= 2) continue;
+    for (let i = 0; i < group.tokens.length - 1 && links < 2; i += 1) {
       const left = group.tokens[i];
       const right = group.tokens[i + 1];
-      if (left.join || right.join) continue;
+      if (left.link || left.join || right.join) continue;
       if (isPunctuationToken(left.text) || isPunctuationToken(right.text)) continue;
-      const type = (["coalescence", "gemination", "rlink", "liaison"] as LinkType[]).find((candidate) =>
+      if (STRONG_END.test(left.text)) continue;
+      const rightWord = bareWord(right.text).toLowerCase();
+      if (!FUNCTION_ONSETS.has(rightWord)) continue;
+      const type = (["rlink", "glide", "coalescence", "gemination", "liaison"] as LinkType[]).find((candidate) =>
         isPlausibleLink(candidate, left.text, right.text),
       );
-      if (type) {
-        left.link = type;
-        break;
-      }
+      if (!type) continue;
+      left.link = type;
+      links += 1;
     }
   }
 
