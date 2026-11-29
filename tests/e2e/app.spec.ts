@@ -195,3 +195,24 @@ test("rehearsal starts keyboard focus in the reading region", async ({ page }) =
   expect(await page.evaluate(() => (document.querySelector(".teleprompter [role=region]") as HTMLElement).scrollTop)).toBeGreaterThan(0);
   await page.keyboard.press("Escape");
 });
+
+test("offers full, paragraph, and sentence-group playback", async ({ page }) => {
+  await mockStudio(page);
+  let ttsBody: { text?: string } | null = null;
+  await page.route("**/api/tts", async (route) => {
+    ttsBody = (await route.request().postDataJSON()) as { text?: string };
+    await route.fulfill({ status: 200, contentType: "audio/mpeg", body: Buffer.alloc(0) });
+  });
+  await page.goto("/studio");
+  await page.fill("#script", DEMO_SCRIPT);
+  await page.getByRole("button", { name: /Score this script/i }).click();
+  await page.waitForFunction(() => document.querySelectorAll(".score-line").length > 3);
+
+  await expect(page.getByRole("button", { name: /Read the full script/i })).toBeVisible();
+  await expect(page.getByRole("button", { name: /Read this paragraph/i }).first()).toBeVisible();
+  await expect(page.getByRole("button", { name: /Read this sentence group/i }).first()).toBeVisible();
+
+  await page.getByRole("button", { name: /Read the full script/i }).click();
+  await expect.poll(() => ttsBody?.text ?? "").toContain("Most of us can write the words.");
+  expect(ttsBody!.text).toContain("we're here to shape the line.");
+});

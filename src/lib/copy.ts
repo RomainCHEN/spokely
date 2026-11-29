@@ -325,9 +325,9 @@ const en = {
     chunkLayer: "Chunks",
     onboardingTitle: "How to read this page",
     onboardingBody:
-      "One line per breath. Bold with a contour is the nucleus; the hollow dot is the anchor; gray words are weak; arcs are links; extra space is a pause. On a narrow screen a group may wrap — the rule marks the same group. A small ? means another reading may fit. Hover any mark for detail.",
+      "One line per breath. Bold with a contour is the nucleus; a hollow dot is the anchor; gray words are weak; arcs are links; extra space is a pause. A small ? means another reading may fit.",
     onboardingBodyCompact:
-      "One line per breath. Bold + contour = nucleus; hollow dot = anchor; gray words are weak; arcs are links; extra space is a pause. On a narrow screen the rule marks a wrapped group. A small ? means more than one reading.",
+      "One line per breath. Bold + contour = nucleus; hollow dot = anchor; gray = weak; arcs = links; space = pause. A small ? means another reading may fit.",
     gotIt: "Got it",
     stale: "The script or settings changed after this score was made.",
     skeleton: "Reading the script, finding the thought groups…",
@@ -385,6 +385,13 @@ const en = {
     about: (words: number, minutes: number, preset: string) => `${words} words · about ${minutes} min · ${preset}`,
   },
   score: {
+    playFull: "Read the full script",
+    playFullShort: "Read all",
+    pauseFull: "Pause full script",
+    pauseFullShort: "Pause",
+    hearParagraph: "Read this paragraph",
+    hearUnit: "Read this sentence group",
+    listenOptions: "Playback units",
     hearLine: "Hear this line",
     pauseLine: "Pause this line",
     uncertain: "The model sees more than one natural reading here. Try another version.",
@@ -737,7 +744,7 @@ COPY.zh = {
     onboardingBody:
       "一行读一口气。加粗、下面带语调线的是调核；空心点是次峰；灰色小词读轻；词间的弧线是连读；行间留白是停顿。手机屏幕上长意群会折到下一行，左边的竖线表示还是同一组。小问号表示这里不止一种读法。",
     onboardingBodyCompact:
-      "一行读一口气。调核加粗并带语调线，次峰是空心点，灰色小词读轻，弧线表示连读，行间留白表示停顿。手机上长意群会折行，左侧竖线表示仍是同一组。",
+      "一行读一口气。调核加粗并带语调线，次峰是空心点，灰色小词读轻，弧线是连读，留白是停顿。小问号表示不止一种读法。",
     gotIt: "知道了",
     stale: "稿子或设置改过了，这份谱面不是最新的。",
     skeleton: "正在划分意群…",
@@ -795,6 +802,13 @@ COPY.zh = {
     about: (words: number, minutes: number, preset: string) => `${words} 词 · 约 ${minutes} 分钟 · ${preset}`,
   },
   score: {
+    playFull: "朗读全文",
+    playFullShort: "读全文",
+    pauseFull: "暂停全文朗读",
+    pauseFullShort: "暂停",
+    hearParagraph: "朗读本段",
+    hearUnit: "朗读这个句群",
+    listenOptions: "朗读单位",
     hearLine: "听这一行",
     pauseLine: "暂停这一行",
     uncertain: "模型也拿不准这里该怎么读。换一种读法看看。",

@@ -292,6 +292,37 @@ body::after {
   border-top: 1px dashed color-mix(in srgb, var(--score-rule) 70%, transparent);
 }
 
+.score-para-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.32rem;
+  margin-bottom: 0.55rem;
+}
+
+.score-block-play {
+  display: inline-flex;
+  min-height: 2rem;
+  align-items: center;
+  gap: 0.32rem;
+  border: 1px solid var(--score-rule);
+  border-radius: 999px;
+  padding: 0 0.55rem;
+  color: var(--score-muted);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  line-height: 1;
+  letter-spacing: 0.06em;
+  transition: color 160ms ease, border-color 160ms ease, background-color 160ms ease;
+}
+
+.score-block-play:hover,
+.score-block-play[data-active="true"] {
+  border-color: var(--score-ink);
+  color: var(--score-ink);
+  background: var(--score-paper);
+}
+
 .score-line {
   position: relative;
   display: block;

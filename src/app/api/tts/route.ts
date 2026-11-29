@@ -1,6 +1,7 @@
 import { NextRequest } from "next/server";
 import { z } from "zod";
 import { synthesizeSpeech } from "@/lib/ai/mimo";
+import { TTS_REQUEST_MAX } from "@/lib/speech";
 import { checkTtsRate, clientIp } from "@/lib/rate-limit";
 
 export const runtime = "nodejs";
@@ -8,7 +9,7 @@ export const maxDuration = 60;
 export const dynamic = "force-dynamic";
 
 const BodySchema = z.object({
-  text: z.string().min(1).max(1200),
+  text: z.string().min(1).max(TTS_REQUEST_MAX),
   voice: z.string().max(80).optional(),
 });
 
@@ -21,7 +22,7 @@ export async function POST(request: NextRequest) {
   }
   const parsed = BodySchema.safeParse(body);
   if (!parsed.success) {
-    return Response.json({ error: "Text must be between 1 and 1,200 characters." }, { status: 400 });
+    return Response.json({ error: `Text must be between 1 and ${TTS_REQUEST_MAX} characters.` }, { status: 400 });
   }
 
   const limit = checkTtsRate(clientIp(request.headers));

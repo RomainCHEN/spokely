@@ -5,6 +5,7 @@ import { Loader2, Pause, Play } from "lucide-react";
 import { clsx } from "clsx";
 import type { Score, ScoreGroup, ScoreToken } from "@/lib/score/types";
 import { isPunctuationToken, isWeakable } from "@/lib/score/lexicon";
+import { speechUnits } from "@/lib/score/speech-units";
 import type { ScoreLayers } from "@/lib/score/layers";
 import { DEFAULT_LAYERS } from "@/lib/score/layers";
 import { useLang } from "@/lib/i18n";
@@ -43,6 +44,43 @@ function tokenTitle(token: ScoreToken, chunks: boolean, joinedLabel: string): st
   if (token.say) parts.push(`sounds like “${token.say}”`);
   if (token.link && token.linkHint) parts.push(`link: ${token.linkHint}`);
   return parts.length ? parts.join(" · ") : undefined;
+}
+
+function BlockPlay({
+  id,
+  text,
+  label,
+  ariaLabel,
+  playing,
+  loading,
+  onPlay,
+}: {
+  id: string;
+  text: string;
+  label: string;
+  ariaLabel: string;
+  playing: boolean;
+  loading: boolean;
+  onPlay: (id: string, text: string) => void;
+}) {
+  return (
+    <button
+      type="button"
+      className="score-block-play no-print"
+      data-active={playing || undefined}
+      onClick={() => onPlay(id, text)}
+      aria-label={`${ariaLabel}: ${text.slice(0, 48)}`}
+    >
+      {loading ? (
+        <Loader2 size={11} className="animate-spin" />
+      ) : playing ? (
+        <Pause size={11} />
+      ) : (
+        <Play size={11} />
+      )}
+      <span>{label}</span>
+    </button>
+  );
 }
 
 function Line({
@@ -201,6 +239,7 @@ export function ScoreView({
   onPlayGroup,
   className,
 }: ScoreViewProps) {
+  const { t, lang } = useLang();
   return (
     <div
       lang="en"
@@ -212,25 +251,57 @@ export function ScoreView({
         className,
       )}
     >
-      {score.paragraphs.map((paragraph) => (
-        <div className="score-para" role="list" key={paragraph.index}>
-          {paragraph.groups.map((group, groupIndex) => {
-            const id = `${paragraph.index}-${groupIndex}`;
-            return (
-              <Line
-                key={id}
-                group={group}
-                groupId={id}
-                layers={layers}
-                showPlay={showPlay}
-                onPlayGroup={onPlayGroup}
-                playing={playingGroup === id}
-                loading={loadingGroup === id}
-              />
-            );
-          })}
-        </div>
-      ))}
+      {score.paragraphs.map((paragraph, paragraphIndex) => {
+        const units = speechUnits(paragraph);
+        return (
+          <div className="score-para" key={paragraph.index}>
+            {showPlay && onPlayGroup ? (
+              <div className="score-para-actions no-print" role="group" aria-label={t.score.listenOptions}>
+                <BlockPlay
+                  id={`para-${paragraph.index}`}
+                  text={paragraph.text}
+                  label={lang === "zh" ? `第 ${paragraphIndex + 1} 段` : `Paragraph ${paragraphIndex + 1}`}
+                  ariaLabel={t.score.hearParagraph}
+                  playing={playingGroup === `para-${paragraph.index}`}
+                  loading={loadingGroup === `para-${paragraph.index}`}
+                  onPlay={onPlayGroup}
+                />
+                {units.length > 1
+                  ? units.map((unit, unitIndex) => (
+                      <BlockPlay
+                        key={unit.id}
+                        id={unit.id}
+                        text={unit.text}
+                        label={lang === "zh" ? `句群 ${unitIndex + 1}` : `Sentence group ${unitIndex + 1}`}
+                        ariaLabel={t.score.hearUnit}
+                        playing={playingGroup === unit.id}
+                        loading={loadingGroup === unit.id}
+                        onPlay={onPlayGroup}
+                      />
+                    ))
+                  : null}
+              </div>
+            ) : null}
+            <div role="list">
+            {paragraph.groups.map((group, groupIndex) => {
+              const id = `${paragraph.index}-${groupIndex}`;
+              return (
+                <Line
+                  key={id}
+                  group={group}
+                  groupId={id}
+                  layers={layers}
+                  showPlay={showPlay}
+                  onPlayGroup={onPlayGroup}
+                  playing={playingGroup === id}
+                  loading={loadingGroup === id}
+                />
+              );
+            })}
+            </div>
+          </div>
+        );
+      })}
     </div>
   );
 }

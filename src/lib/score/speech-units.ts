@@ -1,0 +1,85 @@
+import { isAbbreviation } from "./lexicon";
+import type { ParagraphScore, ScoreGroup } from "./types";
+
+export interface SentenceSpan {
+  id: string;
+  text: string;
+  start: number;
+  end: number;
+}
+
+export interface SpeechUnit {
+  id: string;
+  text: string;
+  sentenceCount: number;
+}
+
+function groupText(group: ScoreGroup): string {
+  return group.tokens.map((token) => token.text).join(" ");
+}
+
+function endsSentence(group: ScoreGroup): boolean {
+  const last = group.tokens[group.tokens.length - 1]?.text ?? "";
+  const withoutClosers = last.replace(/[”"’')\]]+$/u, "");
+  if (!/[.!?…。！？]$/u.test(withoutClosers)) return false;
+  const stem = withoutClosers.replace(/[.!?…。！？]+$/u, "");
+  return stem.length === 0 || !isAbbreviation(stem);
+}
+
+/** Split a scored paragraph into complete sentences using the token punctuation. */
+export function sentenceSpans(paragraph: ParagraphScore): SentenceSpan[] {
+  const spans: SentenceSpan[] = [];
+  let start = 0;
+  paragraph.groups.forEach((group, index) => {
+    if (!endsSentence(group) && index !== paragraph.groups.length - 1) return;
+    const text = paragraph.groups
+      .slice(start, index + 1)
+      .map(groupText)
+      .join(" ")
+      .trim();
+    if (text) {
+      spans.push({
+        id: `sentence-${paragraph.index}-${start}`,
+        text,
+        start,
+        end: index,
+      });
+    }
+    start = index + 1;
+  });
+  return spans;
+}
+
+/**
+ * Playable units between a sentence and a paragraph: up to two adjacent
+ * sentences, or roughly 240 characters. A one-sentence paragraph yields one
+ * unit, which the UI can hide to avoid a duplicate control.
+ */
+export function speechUnits(paragraph: ParagraphScore): SpeechUnit[] {
+  const sentences = sentenceSpans(paragraph);
+  if (sentences.length <= 1) {
+    const text = paragraph.text.trim() || sentences[0]?.text || "";
+    return text ? [{ id: `unit-${paragraph.index}-0`, text, sentenceCount: sentences.length || 1 }] : [];
+  }
+
+  const units: SpeechUnit[] = [];
+  let current: SentenceSpan[] = [];
+
+  const flush = () => {
+    if (!current.length) return;
+    units.push({
+      id: `unit-${paragraph.index}-${units.length}`,
+      text: current.map((sentence) => sentence.text).join(" "),
+      sentenceCount: current.length,
+    });
+    current = [];
+  };
+
+  for (const sentence of sentences) {
+    const nextLength = current.reduce((sum, item) => sum + item.text.length + 1, 0) + sentence.text.length;
+    if (current.length >= 2 || (current.length > 0 && nextLength > 240)) flush();
+    current.push(sentence);
+  }
+  flush();
+  return units;
+}

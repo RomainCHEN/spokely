@@ -17,7 +17,7 @@
   <a href="https://spokely-studio.vercel.app"><img alt="Live demo" src="https://img.shields.io/badge/live-spokely--studio.vercel.app-C2412B?style=flat-square"></a>
   <a href="https://github.com/RomainCHEN/spokely/releases"><img alt="Latest release" src="https://img.shields.io/github/v/release/RomainCHEN/spokely?style=flat-square&amp;color=191510"></a>
   <a href="./LICENSE"><img alt="MIT license" src="https://img.shields.io/badge/license-MIT-5F7355?style=flat-square"></a>
-  <img alt="Tests" src="https://img.shields.io/badge/tests-34%20unit%20%C2%B7%2010%20e2e-5F7355?style=flat-square">
+  <img alt="Tests" src="https://img.shields.io/badge/tests-40%20unit%20%C2%B7%2011%20e2e-5F7355?style=flat-square">
   <img alt="Next.js 16" src="https://img.shields.io/badge/Next.js-16-191510?style=flat-square">
 </p>
 
@@ -46,6 +46,8 @@ Most AI writing tools rewrite your English. Spokely does the opposite. It keeps 
 A dictionary gives every word a stable shape. Real speech compresses, links, and re-tunes it. Non-native speakers often know every word and still sound recited because nobody showed them the prosody of the page.
 
 Spokely is a **pre-speech layout layer**, not an accent score. It does not grade your accent, promise a native identity, or call itself accent reduction.
+
+Reference audio can play the **whole script**, a **paragraph**, a **sentence group**, or a **thought group**. Full playback prepares small chunks as it goes, so you press play once instead of pressing play on every line.
 
 > **The invariant:** the model can only return token indices. Every word and punctuation mark on the page comes from your script, and the client verifies the reconstruction before showing a score.
 
@@ -97,8 +99,8 @@ Keys stay **server-side**. Never prefix them with `NEXT_PUBLIC_`.
 | `pnpm dev` | Next.js dev server |
 | `pnpm build` | production build |
 | `pnpm lint` | TypeScript check (`tsc --noEmit`) |
-| `pnpm test` | 34 Vitest tests for the score engine |
-| `pnpm e2e` | 10 Playwright UI tests (mocked annotation API) |
+| `pnpm test` | 40 Vitest tests for the score engine and speech units |
+| `pnpm e2e` | 11 Playwright UI tests (mocked annotation API) |
 | `pnpm eval` | real-model annotation report → `docs/evaluation/annotation-eval.md` |
 
 The eval needs the API keys in the environment or `.env.local` sourced.

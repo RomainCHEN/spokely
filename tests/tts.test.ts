@@ -1,0 +1,77 @@
+import { describe, expect, it } from "vitest";
+import { splitSpeechText, PLAY_CHUNK_CHARS } from "@/lib/speech";
+import { sentenceSpans, speechUnits } from "@/lib/score/speech-units";
+import type { ParagraphScore, ScoreGroup } from "@/lib/score/types";
+
+function group(...texts: string[]): ScoreGroup {
+  return {
+    tokens: texts.map((text, i) => ({ i, text, stress: 1 as const })),
+    nucleus: Math.max(0, texts.length - 1),
+    tone: "fall",
+    pause: "breath",
+  };
+}
+
+describe("splitSpeechText", () => {
+  it("keeps a short clip in one request", () => {
+    expect(splitSpeechText("Most of us can write the words.")).toEqual([
+      "Most of us can write the words.",
+    ]);
+  });
+
+  it("splits a long script into bounded chunks without losing words", () => {
+    const text = Array.from(
+      { length: 30 },
+      (_, i) => `This is sentence ${i + 1}, and it should stay intact when the audio is prepared.`,
+    ).join(" ");
+    const chunks = splitSpeechText(text);
+    expect(chunks.length).toBeGreaterThan(1);
+    expect(chunks.every((chunk) => chunk.length <= PLAY_CHUNK_CHARS)).toBe(true);
+    expect(chunks.join(" ")).toBe(text.replace(/\s+/g, " ").trim());
+  });
+
+  it("hard-splits a sentence with no spaces", () => {
+    const text = "a".repeat(PLAY_CHUNK_CHARS * 2 + 50);
+    const chunks = splitSpeechText(text);
+    expect(chunks.every((chunk) => chunk.length <= PLAY_CHUNK_CHARS)).toBe(true);
+    expect(chunks.join("")).toBe(text);
+  });
+});
+
+describe("sentenceSpans and speechUnits", () => {
+  const paragraph: ParagraphScore = {
+    index: 0,
+    text: "Most of us can write the words. The hard part is the delivery. We are here to shape the line.",
+    source: "ai",
+    groups: [
+      group("Most", "of", "us", "can", "write", "the", "words."),
+      group("The", "hard", "part", "is", "the", "delivery."),
+      group("We", "are", "here", "to", "shape", "the", "line."),
+    ],
+  };
+
+  it("finds sentence ends at punctuation", () => {
+    const spans = sentenceSpans(paragraph);
+    expect(spans).toHaveLength(3);
+    expect(spans[0].text).toContain("Most of us");
+    expect(spans[2].text).toContain("shape the line");
+  });
+
+  it("groups adjacent sentences into playable sentence groups", () => {
+    const units = speechUnits(paragraph);
+    expect(units).toHaveLength(2);
+    expect(units[0].sentenceCount).toBe(2);
+    expect(units[1].sentenceCount).toBe(1);
+    expect(units.map((unit) => unit.text).join(" ")).toBe(paragraph.text);
+  });
+
+  it("does not split after an abbreviation", () => {
+    const withAbbreviation: ParagraphScore = {
+      index: 1,
+      text: "Dr. Chen is here. We can start.",
+      source: "ai",
+      groups: [group("Dr.", "Chen", "is", "here."), group("We", "can", "start.")],
+    };
+    expect(sentenceSpans(withAbbreviation)).toHaveLength(2);
+  });
+});

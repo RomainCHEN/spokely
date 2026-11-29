@@ -11,15 +11,19 @@ import {
   Info,
   Loader2,
   MonitorPlay,
+  Pause,
+  Play,
   Printer,
   Shuffle,
   Sparkles,
+  Volume2,
   Square,
   Trash2,
   X,
 } from "lucide-react";
 import { SiteHeader } from "@/components/site-header";
 import { ScoreView } from "@/components/score/score-view";
+import { splitSpeechText } from "@/lib/speech";
 import { DEFAULT_LAYERS, layersForPreset, type ScoreLayers } from "@/lib/score/layers";
 import { Legend } from "@/components/score/legend";
 import Link from "next/link";
@@ -375,60 +379,119 @@ export function StudioClient() {
     }
   }, [script, score, c.clearConfirm]);
 
-  const handlePlayGroup = useCallback(async (id: string, text: string) => {
-    const token = ++playToken.current;
-    if (playingGroup === id) {
+  const handlePlayGroup = useCallback(
+    (id: string, text: string) => {
+      const token = ++playToken.current;
+      if (playingGroup === id) {
+        audioRef.current?.pause();
+        setPlayingGroup(null);
+        setLoadingGroup(null);
+        return;
+      }
       audioRef.current?.pause();
-      setPlayingGroup(null);
-      return;
-    }
-    audioRef.current?.pause();
-    setTtsError(null);
-    setPlayingGroup(id);
-    setLoadingGroup(id);
+      setTtsError(null);
+      setPlayingGroup(id);
+      setLoadingGroup(id);
 
-    try {
-      let url = ttsCache.current.get(text);
-      if (!url) {
-        const response = await fetch("/api/tts", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ text }),
-        });
-        if (!response.ok) {
-          const data = (await response.json().catch(() => ({}))) as { error?: string };
-          throw new Error(data.error || "The reference voice is unavailable.");
-        }
-        const blob = await response.blob();
-        url = URL.createObjectURL(blob);
-        if (ttsCache.current.size >= 24) {
-          const oldest = ttsCache.current.keys().next().value;
-          if (oldest) {
-            const oldUrl = ttsCache.current.get(oldest);
-            if (oldUrl) URL.revokeObjectURL(oldUrl);
-            ttsCache.current.delete(oldest);
+      const chunks = splitSpeechText(text);
+      if (!chunks.length) {
+        setPlayingGroup(null);
+        setLoadingGroup(null);
+        return;
+      }
+
+      const tasks: Array<Promise<string> | undefined> = new Array(chunks.length);
+
+      const fetchChunk = (index: number): Promise<string> => {
+        const existing = tasks[index];
+        if (existing) return existing;
+        const task = (async () => {
+          const chunk = chunks[index];
+          const cached = ttsCache.current.get(chunk);
+          if (cached) return cached;
+          const response = await fetch("/api/tts", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ text: chunk }),
+          });
+          if (!response.ok) {
+            const data = (await response.json().catch(() => ({}))) as { error?: string };
+            throw new Error(data.error || "The reference voice is unavailable.");
+          }
+          const blob = await response.blob();
+          const url = URL.createObjectURL(blob);
+          if (ttsCache.current.size >= 128) {
+            const oldest = ttsCache.current.keys().next().value;
+            if (oldest) {
+              const oldUrl = ttsCache.current.get(oldest);
+              if (oldUrl) URL.revokeObjectURL(oldUrl);
+              ttsCache.current.delete(oldest);
+            }
+          }
+          ttsCache.current.set(chunk, url);
+          return url;
+        })();
+        tasks[index] = task;
+        return task;
+      };
+
+      // Fetch the next chunks while the current one plays. The first chunk is
+      // intentionally small, so full-script playback starts after one short
+      // request instead of waiting for the whole script.
+      let next = 0;
+      const workers = Array.from({ length: Math.min(2, chunks.length) }, async () => {
+        for (;;) {
+          const index = next;
+          next += 1;
+          if (index >= chunks.length) return;
+          try {
+            await fetchChunk(index);
+          } catch {
+            // The playback loop reports the error at the chunk it needs.
           }
         }
-        ttsCache.current.set(text, url);
-      }
-      if (token !== playToken.current) return;
+      });
+      void Promise.all(workers);
 
-      const audio = new Audio(url);
-      audioRef.current = audio;
-      audio.onended = () => setPlayingGroup(null);
-      audio.onerror = () => {
-        setPlayingGroup(null);
-        setTtsError(c.audioError);
+      const playFrom = (index: number) => {
+        if (token !== playToken.current) return;
+        if (index >= chunks.length) {
+          setPlayingGroup(null);
+          setLoadingGroup(null);
+          return;
+        }
+        fetchChunk(index)
+          .then((url) => {
+            if (token !== playToken.current) return;
+            const audio = new Audio(url);
+            audioRef.current = audio;
+            setLoadingGroup(null);
+            setPlayingGroup(id);
+            audio.onended = () => playFrom(index + 1);
+            audio.onerror = () => {
+              setPlayingGroup(null);
+              setLoadingGroup(null);
+              setTtsError(c.audioError);
+            };
+            void audio.play().catch(() => {
+              if (token !== playToken.current) return;
+              setPlayingGroup(null);
+              setLoadingGroup(null);
+              setTtsError(c.ttsUnavailable);
+            });
+          })
+          .catch((caught) => {
+            if (token !== playToken.current) return;
+            setPlayingGroup(null);
+            setLoadingGroup(null);
+            setTtsError(caught instanceof Error ? caught.message : c.ttsUnavailable);
+          });
       };
-      await audio.play();
-    } catch (caught) {
-      if (token !== playToken.current) return;
-      setPlayingGroup(null);
-      setTtsError(caught instanceof Error ? caught.message : c.ttsUnavailable);
-    } finally {
-      if (token === playToken.current) setLoadingGroup(null);
-    }
-  }, [playingGroup, c.audioError, c.ttsUnavailable]);
+
+      playFrom(0);
+    },
+    [playingGroup, c.audioError, c.ttsUnavailable],
+  );
 
   const copyScore = useCallback(async () => {
     if (!score) return;
@@ -480,6 +543,10 @@ export function StudioClient() {
     [streamParagraphs, preset, accent],
   );
   const shownScore = phase === "scoring" ? liveScore : score;
+  const fullText = useMemo(
+    () => shownScore?.paragraphs.map((paragraph) => paragraph.text.trim()).filter(Boolean).join("\n\n") ?? "",
+    [shownScore],
+  );
   const showDemo = !shownScore && phase === "idle" && script.trim().length === 0;
   const presetMeta = PRESETS[preset];
 
@@ -698,7 +765,7 @@ export function StudioClient() {
                   {shownScore ? c.scoreTitle : c.emptyTitle}
                 </h2>
               </div>
-              <div className="no-print flex items-center gap-2">
+              <div className="no-print flex flex-wrap items-center justify-end gap-2">
                 {phase === "scoring" ? (
                   <span className="inline-flex h-9 items-center gap-2 rounded-full border border-rule bg-paper px-4 text-[11px] text-muted">
                     <Loader2 size={13} className="animate-spin" />
@@ -709,6 +776,26 @@ export function StudioClient() {
                   </span>
                 ) : shownScore ? (
                   <>
+                    <button
+                      type="button"
+                      onClick={() => void handlePlayGroup("full", fullText)}
+                      className={buttonClass("secondary", "sm", "shrink-0 gap-2 whitespace-nowrap")}
+                      aria-label={playingGroup === "full" ? t.score.pauseFull : t.score.playFull}
+                    >
+                      {loadingGroup === "full" ? (
+                        <Loader2 size={14} className="animate-spin" />
+                      ) : playingGroup === "full" ? (
+                        <Pause size={14} />
+                      ) : (
+                        <Volume2 size={14} />
+                      )}
+                      <span className="sm:hidden">
+                        {playingGroup === "full" ? t.score.pauseFullShort : t.score.playFullShort}
+                      </span>
+                      <span className="hidden sm:inline">
+                        {playingGroup === "full" ? t.score.pauseFull : t.score.playFull}
+                      </span>
+                    </button>
                     <button
                       type="button"
                       onClick={() => setRehearsal(true)}

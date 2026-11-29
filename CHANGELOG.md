@@ -1,5 +1,17 @@
 # Changelog
 
+## v0.1.7 — 2026-11-29
+
+Full-script and block-level reference audio.
+
+- Added a “Read the full script” control in the studio score header, with progress through short speech chunks. Playback starts after the first chunk instead of waiting for the whole script.
+- Added paragraph and sentence-group playback controls above each scored paragraph. The existing per-thought-group play buttons remain.
+- Sentence groups combine up to two adjacent sentences (or roughly 240 characters), so the intermediate unit is larger than a line and smaller than a paragraph.
+- Speech requests are capped at 400 characters at the API edge; the client splits at sentence boundaries into 200-character chunks, prefetches up to two, and caches generated chunks in the browser.
+- TTS is no longer a single long request that waits on every chunk. Full playback is one action and starts as soon as the first chunk is ready.
+- Added six unit tests for speech splitting/sentence grouping and one Playwright regression for full/paragraph/sentence-group controls.
+- All 40 unit tests, 11 Playwright tests, and the production build pass.
+
 ## v0.1.6 — 2026-11-29
 
 oil-tone Chinese writing pass.

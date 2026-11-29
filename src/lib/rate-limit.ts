@@ -99,19 +99,20 @@ export function clientIp(headers: Headers): string {
 
 const ttsBuckets = new Map<string, { count: number; resetAt: number }>();
 
-export function checkTtsRate(ip: string): { ok: boolean; retryAfter?: number } {
+export function checkTtsRate(ip: string, units = 1): { ok: boolean; retryAfter?: number } {
   const now = Date.now();
-  const limit = numberFromEnv("TTS_REQUESTS_PER_HOUR", 90);
+  const limit = numberFromEnv("TTS_REQUESTS_PER_HOUR", 240);
+  const weight = Math.max(1, Math.ceil(units));
   const bucket = ttsBuckets.get(ip);
   if (!bucket || now >= bucket.resetAt) {
-    ttsBuckets.set(ip, { count: 1, resetAt: now + HOUR });
+    ttsBuckets.set(ip, { count: weight, resetAt: now + HOUR });
     capBuckets(ttsBuckets);
     return { ok: true };
   }
-  if (bucket.count >= limit) {
+  if (bucket.count + weight > limit) {
     return { ok: false, retryAfter: Math.ceil((bucket.resetAt - now) / 1000) };
   }
-  bucket.count += 1;
+  bucket.count += weight;
   capBuckets(ttsBuckets);
   return { ok: true };
 }

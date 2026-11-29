@@ -17,7 +17,7 @@
   <a href="https://spokely-studio.vercel.app"><img alt="在线试用" src="https://img.shields.io/badge/live-spokely--studio.vercel.app-C2412B?style=flat-square"></a>
   <a href="https://github.com/RomainCHEN/spokely/releases"><img alt="最新版本" src="https://img.shields.io/github/v/release/RomainCHEN/spokely?style=flat-square&amp;color=191510"></a>
   <a href="./LICENSE"><img alt="MIT 许可" src="https://img.shields.io/badge/license-MIT-5F7355?style=flat-square"></a>
-  <img alt="测试" src="https://img.shields.io/badge/tests-34%20unit%20%C2%B7%2010%20e2e-5F7355?style=flat-square">
+  <img alt="测试" src="https://img.shields.io/badge/tests-40%20unit%20%C2%B7%2011%20e2e-5F7355?style=flat-square">
   <img alt="Next.js 16" src="https://img.shields.io/badge/Next.js-16-191510?style=flat-square">
 </p>
 
@@ -46,6 +46,8 @@
 词典给每个词一个稳定的形状；真实说话会压缩、连读、重新调节。非母语者常常每个词都认识，读出来还是像在念，因为没人把这一页的韵律标出来。
 
 Spokely 是**开口前的排版层**，不是口音评分。它不给口音打分，不承诺“像母语者”，也不把自己叫口音矫正。
+
+示范音可以按**全文、段落、句群或意群**播放。全文会边生成边播放，不用一行行点播放键。
 
 > **不能破的规则：** 模型只能返回词的下标。页面上的每个词和标点都来自你的原稿；客户端确认完整还原之后，才会显示谱面。
 
@@ -97,8 +99,8 @@ Key 只放在服务端，不要加 `NEXT_PUBLIC_`。
 | `pnpm dev` | 开发服务器 |
 | `pnpm build` | 生产构建 |
 | `pnpm lint` | TypeScript 检查 |
-| `pnpm test` | 34 个 Vitest 单元测试 |
-| `pnpm e2e` | 10 个 Playwright 界面测试 |
+| `pnpm test` | 40 个 Vitest 单元测试（谱面引擎与朗读单元） |
+| `pnpm e2e` | 11 个 Playwright 界面测试 |
 | `pnpm eval` | 真实模型评估，写入 `docs/evaluation/annotation-eval.md` |
 
 ## 怎么工作
