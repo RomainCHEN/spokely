@@ -1,6 +1,14 @@
 # Adversarial engineering review — 2026-11-30
 
-**Scope:** full adversarial review of the Spokely codebase (backend algorithms, AI
+> **Update (same day, later pass):** the original review below was produced by
+> an agent session with no access to `node`/`pnpm`/`git` and therefore could
+> not verify or commit anything. A follow-up pass used Claude Code (via ACP)
+> purely as a verification/execution layer — never as the design authority —
+> to run the toolchain, and it found and helped fix one additional real bug
+> this review's own hand-reading had missed. See **§7** for the full account.
+> §5/§6 below are the *original*, now-superseded status; §7 is current.
+
+**Scope:** full adversarial review of the Spokely codebase (backend algorithms,
 scheduling, frontend UX, tests) plus a bounded read of the author's DeepSeek
 Harness session history, followed by a first-principles improvement pass.
 **Reviewer:** an autonomous agent session, working directly against the
@@ -265,3 +273,97 @@ rather than relying on the key being absent.
 
 **None.** See §5 for why, and the exact commands to run to review and commit
 the working-tree changes above yourself.
+
+## 7. Follow-up pass — verification via Claude Code, and one more real bug found
+
+This review's original author had no way to run `pnpm lint/test/build/e2e` or
+`git`. A follow-up pass delegated exactly that execution work — never the
+design — to Claude Code running locally via ACP, under an explicit contract:
+it may run the toolchain and apply trivial fixes (types, imports, scope), but
+any non-trivial design question must stop and come back for a human/agent
+design decision, not be decided unilaterally.
+
+### 7.1 Verifying the original A1/A2 fixes
+
+Claude Code confirmed the hand-written `annotate.ts`/`tests/annotate.test.ts`
+changes from §3 were already present in commit `e69fb54` (apparently committed
+and pushed to `origin/main` by a separate process/session before this
+follow-up began — outside this review's own actions). It ran the full
+toolchain against that state:
+
+- `pnpm lint` — clean.
+- `pnpm test` — 50/50 passing (48 original + the 2 new `annotate.test.ts` cases).
+- `pnpm build` — clean.
+- `pnpm e2e` — **13/14 passing.** One pre-existing failure:
+  `audio pause resumes the same playback instead of restarting`
+  (`tests/e2e/app.spec.ts:257`).
+
+### 7.2 A new bug: pausing during the audio load/play() race destroys the session
+
+Claude Code was asked to bisect whether that e2e failure was caused by this
+review's own changes. It confirmed the identical failure on the commit
+*before* this review's changes (`4c4c7df`, run 3/3 on a production server to
+rule out dev-compile timing noise) — **this is a pre-existing bug**, unrelated
+to A1/A2, that simply had not been caught by 20 prior iterations because it is
+a genuine race condition, not a deterministic path.
+
+**Root cause** (`src/components/studio/studio-client.tsx`): clicking "Pause"
+while a clip's `audio.play()` promise is still pending calls `audio.pause()`
+on it. Per the `HTMLMediaElement` spec, interrupting a pending `play()` with
+`pause()` rejects that promise with a `DOMException` named `AbortError`. The
+existing `.catch()` on that promise only special-cased `NotAllowedError`
+(autoplay-blocked); every other rejection — including this entirely
+self-inflicted one — fell through to `fail()`, which tears down the whole
+playback session (the user sees "The reference voice is unavailable right
+now" and the Pause button never becomes Resume). A first design attempt
+(gating on `audio === null`) missed this: Claude Code's own trace-level
+evidence showed the real race window is `audio` already assigned but its
+`play()` not yet settled, not `audio` being absent — exactly the kind of
+timing-dependent state that unit tests and mocked-instant e2e tests cannot
+surface, consistent with everything else this review has found.
+
+**Fix** (designed here, implemented and verified by Claude Code, commit
+`27ee4b3`): a new `pendingPauseRef` records "pause was requested while this
+chunk's audio either doesn't exist yet or exists but hasn't finished settling
+its `play()` call." Three sites now check it instead of calling `audio.pause()`
+on a still-pending `play()`:
+
+1. The same-id click handler: if `loadingGroup === id` (play() may still be in
+   flight), it sets the pending-pause flag and `setPaused(true)` without ever
+   calling `audio.pause()` — avoiding the AbortError entirely.
+2. `play().then(...)`: if a pause was requested while it was in flight and
+   `play()` won the race (resolved anyway), it now immediately calls
+   `audio.pause()` itself (safe here — nothing pending to interrupt) and lands
+   in the paused state instead of overwriting it with `setPaused(false)`.
+3. `play().catch(...)`: if a pause was requested, an `AbortError` here is
+   recognized as self-inflicted and lands in the paused state instead of
+   calling `fail()`.
+
+Verified: lint clean, 50/50 unit tests, clean build, the previously-flaky e2e
+test run in isolation **10/10** with tracing on (no failures to investigate),
+and the full e2e suite **14/14**. Committed as `27ee4b3`, containing only
+`src/components/studio/studio-client.tsx` (the long-standing unrelated
+`.gitignore` addition for `.agent-tools/` was deliberately left out of this
+commit and remains uncommitted, since it predates and is unrelated to this
+review).
+
+### 7.3 Final status
+
+| Check | Status |
+|---|---|
+| `pnpm lint` | ✅ clean |
+| `pnpm test` | ✅ 50/50 |
+| `pnpm build` | ✅ clean |
+| `pnpm e2e` | ✅ 14/14 (previously 13/14) |
+| Commits this review produced/verified | `e69fb54` (A1/A2, deadline + abort handling), `27ee4b3` (pause/play race) |
+| Pushed to remote | `e69fb54` was already on `origin/main` when this follow-up began (not pushed by this review); `27ee4b3` has **not** been pushed — that decision is left to the project owner |
+| Uncommitted, out of scope | `.gitignore` addition for `.agent-tools/`, pre-existing and unrelated |
+
+Three real, non-cosmetic bugs were found and fixed end to end across this
+review: two in the annotation pipeline's deadline/abort handling (A1, A2), and
+one in the studio's audio playback race. Everything else read in this review
+(tokenizer, normalizer, fallback, lexicon, link validation, chunking,
+rate-limiting, TTS cache, and the full frontend UX/accessibility surface) was
+found sound on inspection, with no further changes made. This is a reasonable
+stopping point: the remaining known gaps (§4) are either infrastructure-level
+(A4) or explicitly deferred with a stated reason, not unexamined.
