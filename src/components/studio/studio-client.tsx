@@ -442,13 +442,18 @@ export function StudioClient() {
       if (playingGroup === id) {
         const audio = audioRef.current;
         if (paused && audio && !audio.ended) {
+          const token = playToken.current;
           pendingPauseRef.current = false;
           setTtsError(null);
           setAudioError(false);
           void audio
             .play()
-            .then(() => setPaused(false))
+            .then(() => {
+              if (token !== playToken.current) return;
+              setPaused(false);
+            })
             .catch((error: unknown) => {
+              if (token !== playToken.current) return;
               setPaused(true);
               setAudioError(true);
               setTtsError(
