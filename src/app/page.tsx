@@ -10,8 +10,8 @@ export default function HomePage() {
       <SiteHeader />
       <main id="main-content" tabIndex={-1}>
         <Hero />
-        <Film />
         <Gap />
+        <Film />
         <Method />
         <Presets />
         <Science />
