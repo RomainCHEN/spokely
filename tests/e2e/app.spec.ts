@@ -289,9 +289,20 @@ test("pausing between chunks stays resumable and continues from the next chunk",
   await page.getByRole("button", { name: /Score this script/i }).click();
   await page.waitForFunction(() => document.querySelectorAll(".score-line").length > 3);
   await page.getByRole("button", { name: /Read the full script/i }).click();
+  await page.bringToFront();
 
   const progress = page.getByRole("progressbar");
-  await expect.poll(() => progress.getAttribute("aria-valuenow")).toBe("2");
+  await expect
+    .poll(
+      async () => {
+        // Headless pages in parallel workers are treated as backgrounded and
+        // can suspend media playback; keep this page frontmost while waiting.
+        await page.bringToFront();
+        return progress.getAttribute("aria-valuenow");
+      },
+      { timeout: 15_000 },
+    )
+    .toBe("2");
   // The first chunk has ended and the second TTS response is still in flight:
   // pausing here must not cancel the session or lose the playback position.
   await page.getByRole("button", { name: /Pause full script/i }).click();
@@ -299,9 +310,16 @@ test("pausing between chunks stays resumable and continues from the next chunk",
   await expect(progress).toHaveAttribute("aria-valuenow", "2");
 
   await page.getByRole("button", { name: /Resume full script/i }).click();
+  await page.bringToFront();
   await expect(page.getByRole("button", { name: /Pause full script/i })).toBeVisible();
   await expect
-    .poll(() => page.getByRole("button", { name: /Pause full script/i }).getAttribute("aria-busy"))
+    .poll(
+      async () => {
+        await page.bringToFront();
+        return page.getByRole("button", { name: /Pause full script/i }).getAttribute("aria-busy");
+      },
+      { timeout: 15_000 },
+    )
     .toBe("false");
   // Resuming continues with the second chunk rather than restarting the script.
   await expect(progress).toHaveAttribute("aria-valuenow", "2");
