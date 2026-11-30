@@ -15,8 +15,8 @@ export default function HomePage() {
         <Method />
         <Presets />
         <Science />
-        <Rehearse />
         <Mission />
+        <Rehearse />
         <PricingFaq />
         <Closing />
       </main>

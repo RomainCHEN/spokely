@@ -148,13 +148,13 @@ export function Presets() {
 export function Science() {
   const { t } = useLang();
   return (
-    <section id="science" className="scroll-mt-20 bg-ink text-paper">
-      <div className="container-page py-20 md:py-28">
+    <section id="science" className="scroll-mt-20 border-t border-rule bg-ink text-paper">
+      <div className="container-page py-14 md:py-20">
         <h2 className="max-w-2xl font-serif text-4xl leading-[1.04] tracking-[-0.025em] sm:text-5xl">
           {t.science.title}
         </h2>
 
-        <div className="mt-10 grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+        <div className="mt-8 grid gap-3 sm:grid-cols-2 md:grid-cols-3">
           {t.science.cards.map((item) => (
             <a
               key={item.title}
@@ -254,13 +254,13 @@ export function Rehearse() {
 export function Mission() {
   const { t } = useLang();
   return (
-    <section className="border-y border-rule bg-paper-deep/45">
-      <div className="container-page py-20 md:py-28">
+    <section className="border-b border-rule bg-ink text-paper">
+      <div className="container-page py-14 md:py-20">
         <div className="grid gap-12 lg:grid-cols-[1.1fr_0.9fr] lg:gap-20">
           <div>
-            <h2 className="mt-4 max-w-xl font-serif text-[2.8rem] leading-[1.02] tracking-[-0.03em] sm:text-6xl">{t.mission.title}</h2>
+            <h2 className="mt-4 max-w-xl font-serif text-4xl leading-[1.04] tracking-[-0.025em] sm:text-5xl">{t.mission.title}</h2>
             {t.mission.paragraphs.map((paragraph) => (
-              <p key={paragraph} className="mt-6 max-w-xl text-[15px] leading-[1.8] text-ink-soft">
+              <p key={paragraph} className="mt-6 max-w-xl text-[15px] leading-[1.8] text-paper/80">
                 {paragraph}
               </p>
             ))}
@@ -269,12 +269,12 @@ export function Mission() {
                 href="https://doi.org/10.1016/j.jesp.2010.05.025"
                 target="_blank"
                 rel="noreferrer"
-                className="inline-flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-[0.1em] text-muted transition hover:text-ink"
+                className="inline-flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-[0.1em] text-paper/75 transition hover:text-paper"
               >
                 {t.mission.citation} <ArrowUpRight size={12} />
               </a>
-              <span className="h-3 w-px bg-rule" />
-              <Link href="/research" className="inline-flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-[0.1em] text-muted transition hover:text-ink">
+              <span className="h-3 w-px bg-paper/20" />
+              <Link href="/research" className="inline-flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-[0.1em] text-paper/75 transition hover:text-paper">
                 {t.mission.link} <ArrowRight size={12} />
               </Link>
             </div>
@@ -282,9 +282,9 @@ export function Mission() {
 
           <div className="space-y-4">
             {t.mission.principles.map((item) => (
-              <div key={item.title} className="rounded-2xl border border-rule bg-paper-raise p-5">
-                <h3 className="font-serif text-[1.45rem] tracking-[-0.02em] text-ink">{item.title}</h3>
-                <p className="mt-1.5 text-[13px] leading-[1.7] text-muted">{item.body}</p>
+              <div key={item.title} className="rounded-2xl border border-paper/15 bg-[#1e1a15] p-5">
+                <h3 className="font-serif text-[1.45rem] tracking-[-0.02em] text-paper">{item.title}</h3>
+                <p className="mt-1.5 text-[13px] leading-[1.7] text-paper/80">{item.body}</p>
               </div>
             ))}
           </div>
