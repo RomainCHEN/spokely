@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { ArrowRight, ArrowUpRight, Sparkles } from "lucide-react";
+import { ArrowRight, ArrowUpRight, Pause, Play, Sparkles } from "lucide-react";
 import { motion, useReducedMotion } from "motion/react";
 import { ScoreView } from "@/components/score/score-view";
 import { ButtonLink, Pill } from "@/components/ui";
@@ -20,15 +20,27 @@ export function Hero() {
   const { t, lang } = useLang();
   const h = t.hero;
   const [activeScore, setActiveScore] = useState(0);
+  const [userPaused, setUserPaused] = useState(false);
+  const [hovered, setHovered] = useState(false);
+  const [focused, setFocused] = useState(false);
+  const [tabHidden, setTabHidden] = useState(false);
   const reduceMotion = useReducedMotion();
+  const autoCycling = !reduceMotion && !userPaused && !hovered && !focused && !tabHidden;
 
   useEffect(() => {
-    if (reduceMotion) return;
+    const update = () => setTabHidden(document.hidden);
+    update();
+    document.addEventListener("visibilitychange", update);
+    return () => document.removeEventListener("visibilitychange", update);
+  }, []);
+
+  useEffect(() => {
+    if (!autoCycling) return;
     const timer = window.setInterval(() => {
       setActiveScore((current) => (current + 1) % HERO_SCORES.length);
     }, CYCLE_MS);
     return () => window.clearInterval(timer);
-  }, [reduceMotion]);
+  }, [autoCycling]);
 
   return (
     <section className="relative overflow-hidden">
@@ -82,18 +94,41 @@ export function Hero() {
         <div className="relative z-10 lg:pl-4">
           <div className="pointer-events-none absolute -inset-8 rounded-[3rem] bg-[radial-gradient(ellipse_at_center,rgba(216,70,42,0.13),transparent_70%)] blur-2xl" />
 
-          <figure className="relative rounded-2xl border border-rule bg-paper-raise p-5 shadow-lift sm:p-6">
+          <figure
+            className="relative rounded-2xl border border-rule bg-paper-raise p-5 shadow-lift sm:p-6"
+            onMouseEnter={() => setHovered(true)}
+            onMouseLeave={() => setHovered(false)}
+            onFocus={() => setFocused(true)}
+            onBlur={(event) => {
+              if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setFocused(false);
+            }}
+          >
             <div className="flex items-center justify-between gap-3 border-b border-rule/80 pb-3">
-              <div className="flex items-center gap-1.5" aria-hidden="true">
-                {HERO_SCORES.map((example, index) => (
-                  <span
-                    key={example.idPrefix}
-                    className={cn(
-                      "h-1.5 rounded-full transition-all duration-500",
-                      index === activeScore ? "w-4 bg-ink/70" : "w-1.5 bg-ink/20",
-                    )}
-                  />
-                ))}
+              <div className="flex items-center gap-2">
+                <div className="flex items-center gap-1.5" aria-hidden="true">
+                  {HERO_SCORES.map((example, index) => (
+                    <span
+                      key={example.idPrefix}
+                      className={cn(
+                        "h-1.5 rounded-full transition-all duration-500",
+                        index === activeScore ? "w-4 bg-ink/70" : "w-1.5 bg-ink/20",
+                      )}
+                    />
+                  ))}
+                </div>
+                {!reduceMotion ? (
+                  <button
+                    type="button"
+                    onClick={() => setUserPaused((value) => !value)}
+                    aria-pressed={!userPaused}
+                    aria-label={userPaused ? h.playExamples : h.pauseExamples}
+                    className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-muted transition hover:text-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+                  >
+                    <span className="inline-flex h-7 w-7 items-center justify-center rounded-full border border-rule bg-paper-raise">
+                      {userPaused ? <Play size={14} /> : <Pause size={14} />}
+                    </span>
+                  </button>
+                ) : null}
               </div>
               <Pill className="border-ink/15 bg-ink text-[10px] text-paper">{h.cardPreset}</Pill>
             </div>
