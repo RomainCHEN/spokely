@@ -4,7 +4,7 @@ import { normalizePlan } from "./normalize";
 import { buildStats, mergeParagraphs } from "./assemble";
 import { buildReviewSystemPrompt, buildReviewUserPrompt, buildSystemPrompt, buildUserPrompt } from "./prompt";
 import { getPreset } from "./presets";
-import { parseRawPlan, type RawGroup } from "./schema";
+import { parseRawPlan, PlanParseError, type RawGroup } from "./schema";
 import { isWeakable } from "./lexicon";
 import type { ScriptChunk } from "./tokenize";
 import { tokenizeScript } from "./tokenize";
@@ -166,9 +166,10 @@ async function annotateChunk(
   } catch (error) {
     if (signal?.aborted) throw error;
     const firstMessage = error instanceof Error ? error.message : "Unknown annotation error";
-    // A malformed JSON body is usually a one-off generation glitch. Retry once
-    // with a short deadline; timeouts and HTTP failures already had their retry.
-    if (/JSON/i.test(firstMessage) && !deep) {
+    const parseFailure = error instanceof PlanParseError;
+    // A malformed model response is usually a one-off generation glitch. Retry
+    // once with a short deadline; timeouts and HTTP failures already had their retry.
+    if (parseFailure && !deep) {
       try {
         const retryRemaining = deadline - Date.now();
         const retryTimeoutMs = Math.max(3_000, Math.min(15_000, retryRemaining - 3_000));
@@ -200,7 +201,9 @@ async function annotateChunk(
       text: chunk.text,
       groups: fallbackGroups(chunk.tokens),
       source: "fallback",
-      warning: `Offline rhythm rules used: ${firstMessage.slice(0, 160)}`,
+      warning: parseFailure
+        ? "The model's response could not be parsed; offline rhythm rules used."
+        : `Offline rhythm rules used: ${firstMessage.slice(0, 160)}`,
     };
   }
 }

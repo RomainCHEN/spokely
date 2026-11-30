@@ -49,6 +49,21 @@ export function extractJson(content: string): unknown {
   }
 }
 
+export class PlanParseError extends Error {
+  readonly originalError: unknown;
+
+  constructor(originalError: unknown) {
+    super("The model response could not be parsed as a prosody plan.");
+    this.name = "PlanParseError";
+    this.originalError = originalError;
+  }
+}
+
 export function parseRawPlan(content: string): RawPlan {
-  return RawPlanSchema.parse(extractJson(content));
+  try {
+    return RawPlanSchema.parse(extractJson(content));
+  } catch (error) {
+    if (error instanceof PlanParseError) throw error;
+    throw new PlanParseError(error);
+  }
 }
