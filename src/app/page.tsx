@@ -2,7 +2,7 @@ import { SiteHeader } from "@/components/site-header";
 import { SiteFooter } from "@/components/site-footer";
 import { Hero } from "@/components/landing/hero";
 import { Film } from "@/components/landing/film";
-import { Closing, Gap, Method, Mission, Presets, PricingFaq, Rehearse, Science } from "@/components/landing/sections";
+import { Closing, Gap, Method, Mission, PricingFaq, Science } from "@/components/landing/sections";
 
 export default function HomePage() {
   return (
@@ -13,10 +13,8 @@ export default function HomePage() {
         <Gap />
         <Film />
         <Method />
-        <Presets />
         <Science />
         <Mission />
-        <Rehearse />
         <PricingFaq />
         <Closing />
       </main>

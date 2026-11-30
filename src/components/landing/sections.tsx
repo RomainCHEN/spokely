@@ -16,7 +16,7 @@ import {
 } from "lucide-react";
 import { ScoreView } from "@/components/score/score-view";
 import { ButtonLink, Pill } from "@/components/ui";
-import { DEMO_SCORE, GAP_PLAIN, GAP_SCORE } from "@/lib/demo";
+import { GAP_PLAIN, GAP_SCORE } from "@/lib/demo";
 import { PRESETS, PRESET_IDS } from "@/lib/score/presets";
 import { FLOW_LAYERS } from "@/lib/score/layers";
 import { cn } from "@/lib/cn";
@@ -96,6 +96,9 @@ export function Method() {
             );
           })}
         </div>
+
+        <Presets />
+        <Rehearse />
       </div>
     </section>
   );
@@ -103,45 +106,43 @@ export function Method() {
 
 const PRESET_ICONS = [Sparkles, Globe2, Crown, AudioLines];
 
-export function Presets() {
+function Presets() {
   const { t, lang } = useLang();
   return (
-    <section id="presets" className="scroll-mt-20 border-y border-rule bg-paper-deep/45">
-      <div className="container-page py-20 md:py-28">
-        <h2 className="max-w-2xl font-serif text-4xl leading-[1.04] tracking-[-0.025em] sm:text-5xl">{t.presets.title}</h2>
+    <div id="presets" className="mt-16 scroll-mt-20 border-t border-rule pt-10 md:mt-20 md:pt-12">
+      <h2 className="max-w-2xl font-serif text-2xl leading-[1.1] tracking-[-0.02em] sm:text-3xl">{t.presets.title}</h2>
 
-        <div className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          {PRESET_IDS.map((id, index) => {
-            const preset = PRESETS[id];
-            const Icon = PRESET_ICONS[index];
-            const name = lang === "zh" ? preset.nameZh : preset.name;
-            const short = lang === "zh" ? preset.shortZh : preset.short;
-            return (
-              <Link
-                key={id}
-                href={`/studio?preset=${id}`}
-                aria-label={`${name}. ${short} ${t.presets.open}`}
-                className="group flex min-h-[220px] flex-col justify-between rounded-2xl border border-rule bg-paper-raise p-5 transition duration-300 hover:-translate-y-1 hover:border-ink/30 hover:shadow-lift"
-              >
-                <div>
-                  <div className="flex items-center justify-between">
-                    <Icon size={19} className="text-accent-ink" strokeWidth={1.6} />
-                  </div>
-                  <h3 className="mt-7 font-serif text-[1.55rem] leading-tight tracking-[-0.02em] text-ink">{name}</h3>
-                  <p className="mt-2 text-[13.5px] leading-[1.65] text-muted">{short}</p>
+      <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        {PRESET_IDS.map((id, index) => {
+          const preset = PRESETS[id];
+          const Icon = PRESET_ICONS[index];
+          const name = lang === "zh" ? preset.nameZh : preset.name;
+          const short = lang === "zh" ? preset.shortZh : preset.short;
+          return (
+            <Link
+              key={id}
+              href={`/studio?preset=${id}`}
+              aria-label={`${name}. ${short} ${t.presets.open}`}
+              className="group flex min-h-[220px] flex-col justify-between rounded-2xl border border-rule bg-paper-raise p-5 transition duration-300 hover:-translate-y-1 hover:border-ink/30 hover:shadow-lift"
+            >
+              <div>
+                <div className="flex items-center justify-between">
+                  <Icon size={19} className="text-accent-ink" strokeWidth={1.6} />
                 </div>
-                <div>
-                  <div className="mt-4 flex items-center justify-between border-t border-rule/70 pt-3 text-[12px] font-medium text-ink-soft">
-                    <span>{t.presets.open}</span>
-                    <ArrowRight size={13} className="transition-transform group-hover:translate-x-0.5" />
-                  </div>
+                <h3 className="mt-7 font-serif text-[1.55rem] leading-tight tracking-[-0.02em] text-ink">{name}</h3>
+                <p className="mt-2 text-[13.5px] leading-[1.65] text-muted">{short}</p>
+              </div>
+              <div>
+                <div className="mt-4 flex items-center justify-between border-t border-rule/70 pt-3 text-[12px] font-medium text-ink-soft">
+                  <span>{t.presets.open}</span>
+                  <ArrowRight size={13} className="transition-transform group-hover:translate-x-0.5" />
                 </div>
-              </Link>
-            );
-          })}
-        </div>
+              </div>
+            </Link>
+          );
+        })}
       </div>
-    </section>
+    </div>
   );
 }
 
@@ -192,62 +193,37 @@ export function Science() {
   );
 }
 
-export function Rehearse() {
+function Rehearse() {
   const { t } = useLang();
   const icons = [MonitorPlay, AudioLines, Printer];
   return (
-    <section id="rehearse" className="scroll-mt-20">
-      <div className="container-page py-20 md:py-28">
-        <div className="grid items-center gap-12 lg:grid-cols-[0.86fr_1.14fr] lg:gap-16">
+    <div id="rehearse" className="mt-16 scroll-mt-20 border-t border-rule pt-10 md:mt-20 md:pt-12">
+      <div className="rounded-2xl border border-rule bg-paper-deep/45 p-6 sm:p-8">
+        <div className="grid gap-8 lg:grid-cols-[0.95fr_1.05fr] lg:items-center lg:gap-12">
           <div>
-            <h2 className="mt-4 max-w-md font-serif text-4xl leading-[1.04] tracking-[-0.025em] sm:text-5xl">{t.rehearse.title}</h2>
-            <p className="mt-6 max-w-md text-[15px] leading-[1.75] text-ink-soft">{t.rehearse.body}</p>
-            <ul className="mt-8 space-y-3">
-              {t.rehearse.bullets.map((text, index) => {
-                const Icon = icons[index];
-                return (
-                  <li key={text} className="flex items-center gap-3 text-[13px] text-ink-soft">
-                    <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-rule bg-paper-raise">
-                      <Icon size={14} className="text-accent-ink" />
-                    </span>
-                    {text}
-                  </li>
-                );
-              })}
-            </ul>
-            <ButtonLink href="/studio" variant="secondary" size="md" className="mt-8 gap-2">
+            <h3 className="max-w-md font-serif text-2xl leading-[1.08] tracking-[-0.02em] sm:text-3xl">{t.rehearse.title}</h3>
+            <p className="mt-3 max-w-md text-[14px] leading-[1.7] text-ink-soft">{t.rehearse.body}</p>
+            <ButtonLink href="/studio" variant="secondary" size="md" className="mt-5 gap-2">
               {t.rehearse.cta} <ArrowRight size={14} />
             </ButtonLink>
           </div>
 
-          <div className="relative">
-            <div className="overflow-hidden rounded-2xl border border-[#2b261f] bg-[#0f0d0a] shadow-lift">
-              <div className="flex items-center justify-between border-b border-white/10 px-4 py-2.5">
-                <div className="flex items-center gap-1.5">
-                  <span className="h-2 w-2 rounded-full bg-white/15" />
-                  <span className="h-2 w-2 rounded-full bg-white/15" />
-                  <span className="h-2 w-2 rounded-full bg-white/15" />
-                </div>
-                <span className="font-mono text-[10px] uppercase tracking-[0.18em] text-white/60">{t.rehearse.mockLabel}</span>
-              </div>
-              <div className="teleprompter relative max-h-[420px] overflow-hidden px-5 py-8 sm:px-8">
-                <ScoreView
-                  score={DEMO_SCORE}
-                  size="sm"
-                  layers={{ focus: true, weak: true, chunks: true, links: true, tones: true, pauses: true }}
-                />
-                <div className="pointer-events-none absolute inset-x-0 bottom-0 h-28 bg-gradient-to-t from-[#0f0d0a] to-transparent" />
-              </div>
-            </div>
-            <div className="absolute -bottom-4 left-5 flex items-center gap-2 rounded-full border border-rule bg-paper px-3 py-1.5 shadow-paper">
-              <span className="flex h-4 w-4 items-center justify-center rounded-full bg-accent text-white">
-                <Check size={9} strokeWidth={3} />
-              </span>
-            </div>
-          </div>
+          <ul className="grid gap-3 sm:grid-cols-3 lg:grid-cols-1">
+            {t.rehearse.bullets.map((text, index) => {
+              const Icon = icons[index];
+              return (
+                <li key={text} className="flex items-start gap-3 rounded-xl border border-rule/70 bg-paper-raise/60 p-3 text-[13px] leading-[1.6] text-ink-soft">
+                  <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-rule bg-paper-raise">
+                    <Icon size={14} className="text-accent-ink" />
+                  </span>
+                  <span className="pt-1">{text}</span>
+                </li>
+              );
+            })}
+          </ul>
         </div>
       </div>
-    </section>
+    </div>
   );
 }
 
