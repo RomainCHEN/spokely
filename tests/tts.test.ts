@@ -91,7 +91,7 @@ describe("sentenceSpans and speechUnits", () => {
 
 describe("normalizeTtsText", () => {
   it("spells professional initialisms out for audio only", () => {
-    expect(normalizeTtsText("LLM, PET and KET")).toBe("L.L.M., pet and ket");
+    expect(normalizeTtsText("LLM, PET and KET")).toBe("L.L.M, pet and ket");
     expect(normalizeTtsText("LLMs and APIs")).toBe("L.L.M.s and A.P.I.s");
     expect(normalizeTtsText("THIS HAS TO WORK")).toBe("THIS HAS TO WORK");
     expect(normalizeTtsText("The API and SQL matter.")).toBe("The A.P.I. and sequel matter.");
@@ -100,6 +100,26 @@ describe("normalizeTtsText", () => {
   it("spells a consonant-heavy acronym such as NYU letter by letter", () => {
     expect(normalizeTtsText("We met at NYU.")).toBe("We met at N.Y.U.");
     expect(normalizeTtsText("The CEO and the FBI.")).toBe("The C.E.O. and the F.B.I.");
+    expect(normalizeTtsText("We met at NYU")).toBe("We met at N.Y.U.");
+  });
+
+  it("leaves punctuation that follows an acronym in charge of the sentence ending", () => {
+    expect(normalizeTtsText("Did you go to NYU?")).toBe("Did you go to N.Y.U?");
+    expect(normalizeTtsText("I studied at NYU, then moved.")).toBe("I studied at N.Y.U, then moved.");
+    expect(normalizeTtsText("NYU!")).toBe("N.Y.U!");
+    expect(normalizeTtsText("NYU...")).toBe("N.Y.U...");
+  });
+
+  it("keeps a possessive apostrophe but not a plain plural one", () => {
+    expect(normalizeTtsText("NYU's campus is downtown.")).toBe("N.Y.U.'s campus is downtown.");
+    expect(normalizeTtsText("the CEO's plan")).toBe("the C.E.O.'s plan");
+    expect(normalizeTtsText("NYUs are everywhere.")).toBe("N.Y.U.s are everywhere.");
+    expect(normalizeTtsText("NASA's mission")).toBe("NASA's mission");
+  });
+
+  it("leaves six-letter all-caps emphasis words alone", () => {
+    expect(normalizeTtsText("THIS IS ALWAYS PEOPLE")).toBe("THIS IS ALWAYS PEOPLE");
+    expect(normalizeTtsText("MATTER AND BEFORE")).toBe("MATTER AND BEFORE");
   });
 
   it("leaves lowercase words and known word-acronyms alone", () => {

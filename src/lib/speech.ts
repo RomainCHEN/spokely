@@ -110,16 +110,17 @@ const CAPS_WORDS = new Set([
 export function normalizeTtsText(text: string): string {
   return text
     .replace(
-      /\b([A-Z]{2,6})(s|['’]s)?\b/g,
+      /\b([A-Z]{2,5})(s|['’]s)?\b/g,
       (match, letters: string, suffix: string | undefined, offset: number, wholeText: string) => {
         const whole = match.replace(/['’]s$/i, "").replace(/s$/i, "");
-        if (letters === "OK") return `okay${suffix ? "s" : ""}`;
+        if (letters === "OK") return `okay${suffix ?? ""}`;
         if (CAPS_WORDS.has(match) || CAPS_WORDS.has(whole)) return match;
         const word = PRONOUNCED_AS_WORD[letters];
-        if (word) return `${word}${suffix ? "s" : ""}`;
+        if (word) return `${word}${suffix ?? ""}`;
         const dotted = letters.split("").join(".");
-        if (suffix) return `${dotted}.s`;
-        return wholeText[offset + match.length] === "." ? dotted : `${dotted}.`;
+        if (suffix) return `${dotted}.${suffix}`;
+        const next = wholeText[offset + match.length];
+        return next && /\p{P}/u.test(next) ? dotted : `${dotted}.`;
       },
     )
     .replace(/\s+/g, " ")
