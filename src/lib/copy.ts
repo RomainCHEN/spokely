@@ -66,8 +66,6 @@ const en = {
     secondary: "See the method",
     cardPreset: "Fictional example · Natural flow",
     cardGroups: "thought groups",
-    pauseExamples: "Pause examples",
-    playExamples: "Play examples",
   },
   film: {
     eyebrow: "The film",
@@ -515,8 +513,6 @@ COPY.zh = {
     secondary: "看看方法",
     cardPreset: "虚构示例 · 自然语流",
     cardGroups: "个意群",
-    pauseExamples: "暂停示例",
-    playExamples: "继续示例",
   },
   film: {
     eyebrow: "宣传片",
