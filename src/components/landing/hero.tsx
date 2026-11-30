@@ -115,7 +115,7 @@ export function Hero() {
 
             <figcaption className="sr-only">
               {lang === "zh"
-                ? "虚构的韵律谱示例,不是评分表,也不代表研究结论。"
+                ? "虚构的韵律谱示例，不是评分表，也不代表研究结论。"
                 : "Fictional prosody score examples, not a grading sheet and not a research finding."}
             </figcaption>
           </figure>
