@@ -93,6 +93,8 @@ pnpm dev
 
 Key 只放在服务端，不要加 `NEXT_PUBLIC_`。
 
+> **字数额度不等于 provider 调用次数。** 一次 1,000 词的标注会切成约 10–12 个 chunk；每个 chunk 最多包含一次主调用、两轮 review 和一次 JSON 重试，另加一次整篇 context 调用，因此一次请求最多可能触发约 40–50 次 DeepSeek 调用（实际通常更少，review 与重试只在需要时发生）。评估自建成本时按这个倍数估算；`DAILY_WORD_BUDGET` 限制的是文本量，不是 provider 调用次数。
+
 ### 常用命令
 
 | 命令 | 作用 |

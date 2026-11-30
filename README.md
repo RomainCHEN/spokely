@@ -98,6 +98,8 @@ Keys stay **server-side**. Never prefix them with `NEXT_PUBLIC_`.
 
 > **Self-hosting behind your own reverse proxy:** `clientIp()` trusts `x-vercel-forwarded-for` only on Vercel's own edge network (clients cannot set it there). Off Vercel it falls back to `x-real-ip` / `x-forwarded-for`, which a direct client **can** forge unless your reverse proxy strips those headers from inbound requests before setting its own. Per-IP throttling is only as trustworthy as that proxy configuration; the shared `DAILY_WORD_BUDGET` is the one limit that still holds even if a client spoofs its IP.
 
+> **Provider calls are not 1:1 with the word budget.** A 1,000-word annotation is split into about 10–12 chunks. Each chunk can make one primary DeepSeek call, up to two review passes, and one JSON retry, plus one whole-script context call — up to roughly 40–50 provider calls for one request (typically fewer, because review and retry only run when needed). Size provider spend against that multiplier; `DAILY_WORD_BUDGET` limits text volume, not provider calls.
+
 ### Scripts
 
 | Command | What it does |
