@@ -1,5 +1,18 @@
 # Changelog
 
+## Unreleased — 2026-12-01 session round
+
+Annotation hardening, playback races, TTS preparation, landing and SEO.
+
+- Annotation pipeline: chunk provider calls are now bounded by the remaining pipeline deadline, and a chunk with no time left falls back deterministically instead of overrunning the route. The chunk scheduler gives every in-flight chunk its own rejection handler, so aborting a request mid-stream cannot leave unhandled promise rejections.
+- Playback: pausing while a chunk's `play()` promise is still settling no longer destroys the session, and pausing between chunks keeps the position and exposes Resume. A stale resume settlement can no longer overwrite a newer playback session.
+- TTS: concurrent requests for the same text share one upstream synthesis call per instance. Cache-size accounting is exact, and the request budget counts the provider call rather than every request that joined it.
+- TTS input text: initialisms are prepared for the voice as dotted letters (`NYU` → `N.Y.U.`) instead of hyphenated letter names. Possessive apostrophes are preserved (`N.Y.U.'s`), trailing punctuation keeps its own sentence ending (`N.Y.U?`, `N.Y.U,`), and six-letter all-caps words are left alone. This remains a heuristic: all-caps emphasis words of 2–5 letters outside the known-word lists are still treated as initialisms.
+- Landing: the method, presets and rehearsal content were folded into one section; the science and mission bands were merged; the plain-vs-scored comparison moved above the film; the gap example pulses its nucleus once when it enters view.
+- SEO: added a root OG image, `sitemap.xml`, `robots.txt`, canonical URLs and per-route metadata for `/studio`, `/research` and `/privacy` (the two content pages now use the same server-page/client-component split as the studio), plus `SoftwareApplication` JSON-LD.
+- Explored and reverted after review: a redesigned promo video (silent, captioned, built from real screens) and an auto-cycling hero carousel with a pause control. The original 40-second film with its BGM and live demo footage, and the original single static hero score card, are what ship.
+- 58 unit tests and 15 Playwright tests pass.
+
 ## v0.1.21 — 2026-11-30
 
 Pause is a state, not a cancel.

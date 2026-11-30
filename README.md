@@ -17,7 +17,7 @@
   <a href="https://spokely-studio.vercel.app"><img alt="Live demo" src="https://img.shields.io/badge/live-spokely--studio.vercel.app-C2412B?style=flat-square"></a>
   <a href="https://github.com/RomainCHEN/spokely/releases"><img alt="Latest release" src="https://img.shields.io/github/v/release/RomainCHEN/spokely?style=flat-square&amp;color=191510"></a>
   <a href="./LICENSE"><img alt="MIT license" src="https://img.shields.io/badge/license-MIT-5F7355?style=flat-square"></a>
-  <img alt="Tests" src="https://img.shields.io/badge/tests-50%20unit%20%C2%B7%2014%20e2e-5F7355?style=flat-square">
+  <img alt="Tests" src="https://img.shields.io/badge/tests-58%20unit%20%C2%B7%2015%20e2e-5F7355?style=flat-square">
   <img alt="Next.js 16" src="https://img.shields.io/badge/Next.js-16-191510?style=flat-square">
 </p>
 
@@ -104,8 +104,8 @@ Keys stay **server-side**. Never prefix them with `NEXT_PUBLIC_`.
 | `pnpm dev` | Next.js dev server |
 | `pnpm build` | production build |
 | `pnpm lint` | TypeScript check (`tsc --noEmit`) |
-| `pnpm test` | 50 Vitest tests for the score engine and speech units |
-| `pnpm e2e` | 14 Playwright UI tests (mocked annotation API) |
+| `pnpm test` | 58 Vitest tests for the score engine, speech units, annotation orchestration, and TTS concurrency |
+| `pnpm e2e` | 15 Playwright UI tests (mocked annotation API) |
 | `pnpm eval` | real-model annotation report → `docs/evaluation/annotation-eval.md` |
 
 The eval needs the API keys in the environment or `.env.local` sourced.
@@ -183,6 +183,8 @@ The research page and [`research/`](research/) notes include the counter-evidenc
 Read the [live privacy page](https://spokely-studio.vercel.app/privacy) for the full disclosure.
 
 ## Deploy
+
+The hosted instance (`spokely-studio.vercel.app`) auto-deploys from `main` through Vercel's Git integration. The manual command below is for self-hosting or for a project without Git integration:
 
 ```bash
 pnpm build
