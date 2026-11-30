@@ -1,15 +1,32 @@
 "use client";
 
+import { useEffect, useState } from "react";
 import { ArrowRight, ArrowUpRight, Sparkles } from "lucide-react";
+import { motion, useReducedMotion } from "motion/react";
 import { ScoreView } from "@/components/score/score-view";
 import { ButtonLink, Pill } from "@/components/ui";
-import { DEMO_SCORE } from "@/lib/demo";
+import { DEMO_SCORE, GAP_SCORE } from "@/lib/demo";
 import { FLOW_LAYERS } from "@/lib/score/layers";
+import { cn } from "@/lib/cn";
 import { useLang } from "@/lib/i18n";
+
+const DEMO_SCORES = [DEMO_SCORE, GAP_SCORE];
+const CYCLE_MS = 4500;
 
 export function Hero() {
   const { t, lang } = useLang();
   const h = t.hero;
+  const [activeScore, setActiveScore] = useState(0);
+  const reduceMotion = useReducedMotion();
+
+  useEffect(() => {
+    if (reduceMotion) return;
+    const timer = window.setInterval(() => {
+      setActiveScore((current) => (current + 1) % DEMO_SCORES.length);
+    }, CYCLE_MS);
+    return () => window.clearInterval(timer);
+  }, [reduceMotion]);
+
   return (
     <section className="relative overflow-hidden">
       <div className="pointer-events-none absolute inset-x-0 top-0 h-[520px] opacity-[0.55]">
@@ -63,12 +80,34 @@ export function Hero() {
           <div className="pointer-events-none absolute -inset-8 rounded-[3rem] bg-[radial-gradient(ellipse_at_center,rgba(216,70,42,0.13),transparent_70%)] blur-2xl" />
 
           <figure className="relative rounded-2xl border border-rule bg-paper-raise p-5 shadow-lift sm:p-6">
-            <div className="flex items-center justify-end gap-3 border-b border-rule/80 pb-3">
+            <div className="flex items-center justify-between gap-3 border-b border-rule/80 pb-3">
+              <div className="flex items-center gap-1.5" aria-hidden="true">
+                {DEMO_SCORES.map((score, index) => (
+                  <span
+                    key={index}
+                    className={cn(
+                      "h-1.5 rounded-full transition-all duration-500",
+                      index === activeScore ? "w-4 bg-ink/70" : "w-1.5 bg-ink/20",
+                    )}
+                  />
+                ))}
+              </div>
               <Pill className="border-ink/15 bg-ink text-[10px] text-paper">{h.cardPreset}</Pill>
             </div>
 
-            <div className="pt-5">
-              <ScoreView score={DEMO_SCORE} size="sm" layers={FLOW_LAYERS} />
+            <div className="grid pt-5">
+              {DEMO_SCORES.map((score, index) => (
+                <motion.div
+                  key={index}
+                  className={cn("col-start-1 row-start-1", index !== activeScore && "pointer-events-none")}
+                  initial={false}
+                  animate={{ opacity: index === activeScore ? 1 : 0 }}
+                  transition={{ duration: reduceMotion ? 0 : 0.65, ease: "easeInOut" }}
+                  aria-hidden={index !== activeScore}
+                >
+                  <ScoreView score={score} size="sm" layers={FLOW_LAYERS} />
+                </motion.div>
+              ))}
             </div>
 
             <figcaption className="sr-only">
