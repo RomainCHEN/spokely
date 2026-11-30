@@ -26,3 +26,6 @@ docs/evaluation/screenshots-content/
 docs/evaluation/screenshots-home-audit/
 docs/evaluation/screenshots-studio-audit/
 docs/evaluation/screenshots/score-audit/
+
+# Agent/session archives are not part of the project.
+dsh-session-*.zip
