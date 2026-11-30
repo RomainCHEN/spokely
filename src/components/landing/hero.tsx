@@ -5,15 +5,16 @@ import { ArrowRight, ArrowUpRight, Pause, Play, Sparkles } from "lucide-react";
 import { motion, useReducedMotion } from "motion/react";
 import { ScoreView } from "@/components/score/score-view";
 import { ButtonLink, Pill } from "@/components/ui";
-import { DEMO_SCORE } from "@/lib/demo";
+import { HERO_SLIDES } from "@/lib/demo";
 import { FLOW_LAYERS } from "@/lib/score/layers";
 import { cn } from "@/lib/cn";
 import { useLang } from "@/lib/i18n";
 
-const HERO_SCORES = [
-  { idPrefix: "hero-a-", score: { ...DEMO_SCORE, paragraphs: [DEMO_SCORE.paragraphs[0]] } },
-  { idPrefix: "hero-b-", score: { ...DEMO_SCORE, paragraphs: [DEMO_SCORE.paragraphs[1]] } },
-];
+const HERO_PREFIXES = ["hero-a-", "hero-b-", "hero-c-"];
+const HERO_SCORES = HERO_SLIDES.map((score, index) => ({
+  idPrefix: HERO_PREFIXES[index] ?? `hero-${index}-`,
+  score,
+}));
 const CYCLE_MS = 4500;
 
 export function Hero() {
@@ -133,7 +134,7 @@ export function Hero() {
               <Pill className="border-ink/15 bg-ink text-[10px] text-paper">{h.cardPreset}</Pill>
             </div>
 
-            <div className="grid pt-5">
+            <div className="grid items-center pt-5">
               {HERO_SCORES.map((example, index) => (
                 <motion.div
                   key={example.idPrefix}

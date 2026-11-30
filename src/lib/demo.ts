@@ -136,3 +136,42 @@ export const GAP_SCORE = buildScore(
 );
 
 export const GAP_PLAIN = "Most of us can write the words.";
+
+export const HERO_SLIDES = [
+  buildScore(
+    [
+      {
+        index: 0,
+        text: "Hi, I'm Maya, and I'm a senior finance major at NYU.",
+        groups: [introA, introB],
+        source: "ai",
+      },
+    ],
+    "natural",
+    "us",
+  ),
+  buildScore(
+    [
+      {
+        index: 0,
+        text: "Most of us can write the words. The hard part is the delivery.",
+        groups: [bodyA, bodyB],
+        source: "ai",
+      },
+    ],
+    "natural",
+    "us",
+  ),
+  buildScore(
+    [
+      {
+        index: 0,
+        text: "We're not here to erase your accent; we're here to shape the line.",
+        groups: [bodyC, bodyD],
+        source: "ai",
+      },
+    ],
+    "natural",
+    "us",
+  ),
+];
