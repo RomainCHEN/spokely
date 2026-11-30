@@ -16,8 +16,14 @@ export interface TtsResult {
   latencyMs: number;
 }
 
+interface SpeechAudio {
+  audio: Buffer;
+  contentType: string;
+}
+
 const MAX_CACHE_BYTES = 24 * 1024 * 1024;
-const cache = new Map<string, { audio: Buffer; contentType: string }>();
+const cache = new Map<string, SpeechAudio>();
+const inflight = new Map<string, Promise<SpeechAudio>>();
 let cacheBytes = 0;
 
 function remember(key: string, audio: Buffer, contentType: string) {
@@ -29,6 +35,8 @@ function remember(key: string, audio: Buffer, contentType: string) {
     if (entry) cacheBytes -= entry.audio.byteLength;
     cache.delete(oldest);
   }
+  const previous = cache.get(key);
+  if (previous) cacheBytes -= previous.audio.byteLength;
   cache.set(key, { audio, contentType });
   cacheBytes += audio.byteLength;
 }
@@ -54,52 +62,85 @@ function styleForHints(hints?: string[]): string {
   return `${TTS_STYLE} In this line, connect these word pairs without a pause: ${clean.join("; ")}.`;
 }
 
-/** Cache hits should not consume the synthesis rate budget. */
-export function hasCachedSpeech(text: string, voice?: string, hints?: string[]): boolean {
-  const model = process.env.TTS_MODEL || "mimo-v2.5-tts";
-  const selectedVoice = voice || process.env.TTS_VOICE || "mimo_default";
-  const key = createHash("sha256")
-    .update(`${model}|${selectedVoice}|${styleForHints(hints)}|${normalizeTtsText(text)}`)
-    .digest("hex");
-  return cache.has(key);
+function speechKey(text: string, voice: string, style: string, model: string): string {
+  return createHash("sha256").update(`${model}|${voice}|${style}|${text}`).digest("hex");
 }
 
-export async function synthesizeSpeech(options: TtsOptions): Promise<TtsResult> {
-  const started = Date.now();
-  const { key, base, model, voice: defaultVoice } = config();
-  const voice = options.voice || defaultVoice;
-  const style = options.style || styleForHints(options.hints);
-  const text = normalizeTtsText(options.text);
-  if (!text) throw new Error("Nothing to say");
+function cacheKeyFor(text: string, voice?: string, hints?: string[]): string {
+  const model = process.env.TTS_MODEL || "mimo-v2.5-tts";
+  const selectedVoice = voice || process.env.TTS_VOICE || "mimo_default";
+  return speechKey(normalizeTtsText(text), selectedVoice, styleForHints(hints), model);
+}
 
-  const keyHash = createHash("sha256").update(`${model}|${voice}|${style}|${text}`).digest("hex");
-  const hit = cache.get(keyHash);
-  if (hit) {
-    // Refresh LRU position.
-    cache.delete(keyHash);
-    cache.set(keyHash, hit);
-    return { audio: hit.audio, contentType: hit.contentType, cached: true, latencyMs: 0 };
-  }
+/** Cache hits should not consume the synthesis rate budget. */
+export function hasCachedSpeech(text: string, voice?: string, hints?: string[]): boolean {
+  return cache.has(cacheKeyFor(text, voice, hints));
+}
 
+/**
+ * A concurrent request already synthesizing this key will not cost another
+ * provider call, so it should not consume the synthesis rate budget either.
+ */
+export function hasInflightSpeech(text: string, voice?: string, hints?: string[]): boolean {
+  return inflight.has(cacheKeyFor(text, voice, hints));
+}
+
+const UPSTREAM_TIMEOUT_MS = 20_000;
+
+function abortReason(signal: AbortSignal): Error {
+  const reason: unknown = signal.reason;
+  return reason instanceof Error ? reason : new DOMException("Aborted", "AbortError");
+}
+
+/**
+ * Wait for the shared synthesis without letting this caller's abort affect it.
+ * The upstream request belongs to the cache key, not to any one HTTP request.
+ */
+async function untilAborted<T>(promise: Promise<T>, signal?: AbortSignal): Promise<T> {
+  if (!signal) return promise;
+  if (signal.aborted) throw abortReason(signal);
+  return new Promise<T>((resolve, reject) => {
+    const onAbort = () => reject(abortReason(signal));
+    signal.addEventListener("abort", onAbort, { once: true });
+    promise.then(
+      (value) => {
+        signal.removeEventListener("abort", onAbort);
+        resolve(value);
+      },
+      (error) => {
+        signal.removeEventListener("abort", onAbort);
+        reject(error);
+      },
+    );
+  });
+}
+
+async function synthesizeUpstream(options: {
+  keyHash: string;
+  apiKey: string;
+  base: string;
+  model: string;
+  voice: string;
+  style: string;
+  text: string;
+}): Promise<SpeechAudio> {
   const body = {
-    model,
+    model: options.model,
     messages: [
-      { role: "user", content: style },
-      { role: "assistant", content: text },
+      { role: "user", content: options.style },
+      { role: "assistant", content: options.text },
     ],
-    audio: { format: "mp3", voice },
+    audio: { format: "mp3", voice: options.voice },
   };
 
   let lastError: unknown;
   for (let attempt = 0; attempt < 2; attempt += 1) {
     try {
-      const timeout = AbortSignal.timeout(20_000);
-      const signal = options.signal ? AbortSignal.any([options.signal, timeout]) : timeout;
-      const response = await fetch(`${base}/chat/completions`, {
+      const response = await fetch(`${options.base}/chat/completions`, {
         method: "POST",
-        headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
+        headers: { Authorization: `Bearer ${options.apiKey}`, "Content-Type": "application/json" },
         body: JSON.stringify(body),
-        signal,
+        signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS),
       });
       if (!response.ok) {
         const detail = await response.text().catch(() => "");
@@ -113,13 +154,55 @@ export async function synthesizeSpeech(options: TtsOptions): Promise<TtsResult> 
       const audio = Buffer.from(dataUrl, "base64");
       if (!audio.byteLength) throw new Error("MiMo returned empty audio");
       const contentType = "audio/mpeg";
-      remember(keyHash, audio, contentType);
-      return { audio, contentType, cached: false, latencyMs: Date.now() - started };
+      remember(options.keyHash, audio, contentType);
+      return { audio, contentType };
     } catch (error) {
       lastError = error;
-      if (options.signal?.aborted) throw error;
       if (attempt === 0) await new Promise((resolve) => setTimeout(resolve, 600));
     }
   }
   throw lastError instanceof Error ? lastError : new Error("Speech synthesis failed");
+}
+
+export async function synthesizeSpeech(options: TtsOptions): Promise<TtsResult> {
+  const started = Date.now();
+  const { key: apiKey, base, model, voice: defaultVoice } = config();
+  const voice = options.voice || defaultVoice;
+  const style = options.style || styleForHints(options.hints);
+  const text = normalizeTtsText(options.text);
+  if (!text) throw new Error("Nothing to say");
+
+  const keyHash = speechKey(text, voice, style, model);
+  const hit = cache.get(keyHash);
+  if (hit) {
+    // Refresh LRU position.
+    cache.delete(keyHash);
+    cache.set(keyHash, hit);
+    return { audio: hit.audio, contentType: hit.contentType, cached: true, latencyMs: 0 };
+  }
+  if (options.signal?.aborted) throw abortReason(options.signal);
+
+  const existing = inflight.get(keyHash);
+  let shared: Promise<SpeechAudio>;
+  if (existing) {
+    shared = existing;
+  } else {
+    shared = synthesizeUpstream({ keyHash, apiKey, base, model, voice, style, text });
+    inflight.set(keyHash, shared);
+    shared
+      .finally(() => {
+        if (inflight.get(keyHash) === shared) inflight.delete(keyHash);
+      })
+      .catch(() => {
+        // Callers observe this rejection; this keeps the cleanup chain handled.
+      });
+  }
+
+  const speech = await untilAborted(shared, options.signal);
+  return {
+    audio: speech.audio,
+    contentType: speech.contentType,
+    cached: Boolean(existing),
+    latencyMs: Date.now() - started,
+  };
 }

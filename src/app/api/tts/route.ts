@@ -1,6 +1,6 @@
 import { NextRequest } from "next/server";
 import { z } from "zod";
-import { hasCachedSpeech, synthesizeSpeech } from "@/lib/ai/mimo";
+import { hasCachedSpeech, hasInflightSpeech, synthesizeSpeech } from "@/lib/ai/mimo";
 import { TTS_REQUEST_MAX } from "@/lib/speech";
 import { checkTtsRate, clientIp } from "@/lib/rate-limit";
 
@@ -26,7 +26,10 @@ export async function POST(request: NextRequest) {
     return Response.json({ error: `Text must be between 1 and ${TTS_REQUEST_MAX} characters.` }, { status: 400 });
   }
 
-  const limit = hasCachedSpeech(parsed.data.text, parsed.data.voice, parsed.data.hints)
+  const noProviderCall =
+    hasCachedSpeech(parsed.data.text, parsed.data.voice, parsed.data.hints) ||
+    hasInflightSpeech(parsed.data.text, parsed.data.voice, parsed.data.hints);
+  const limit = noProviderCall
     ? { ok: true as const }
     : checkTtsRate(clientIp(request.headers));
   if (!limit.ok) {
