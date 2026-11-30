@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { normalizeTtsText } from "@/lib/speech";
 import { isPresetId, type PresetId } from "@/lib/score/presets";
+import { buildProsodyClause, type TtsProsody } from "@/lib/score/tts-prosody";
 
 export interface TtsOptions {
   text: string;
@@ -8,6 +9,7 @@ export interface TtsOptions {
   style?: string;
   hints?: string[];
   preset?: string;
+  prosody?: TtsProsody;
   signal?: AbortSignal;
 }
 
@@ -71,37 +73,68 @@ export function ttsStyleForPreset(preset?: string): string {
   return `${TTS_COMMON} ${PRESET_DELIVERY[id]}`;
 }
 
-function styleForHints(hints?: string[], preset?: string): string {
+function styleForRequest(hints?: string[], preset?: string, prosody?: TtsProsody): string {
   const clean = (hints ?? [])
     .map((hint) => hint.replace(/\s+/g, " ").trim())
     .filter((hint) => hint.length > 0 && hint.length <= 48)
     .slice(0, 8);
-  const base = ttsStyleForPreset(preset);
-  if (!clean.length) return base;
-  return `${base} In this line, connect these word pairs without a pause: ${clean.join("; ")}.`;
+  const parts = [ttsStyleForPreset(preset)];
+  if (clean.length) parts.push(`In this line, connect these word pairs without a pause: ${clean.join("; ")}.`);
+  const prosodyClause = buildProsodyClause(prosody);
+  if (prosodyClause) parts.push(prosodyClause);
+  return parts.join(" ");
 }
 
-function speechKey(text: string, voice: string, style: string, model: string): string {
-  return createHash("sha256").update(`${model}|${voice}|${style}|${text}`).digest("hex");
+function speechKey(text: string, voice: string, style: string, model: string, variant: string): string {
+  return createHash("sha256").update(`${model}|${voice}|${style}|${variant}|${text}`).digest("hex");
 }
 
-function cacheKeyFor(text: string, voice?: string, hints?: string[], preset?: string): string {
+function prosodyKey(preset?: string, prosody?: TtsProsody): string {
+  return JSON.stringify({
+    preset: isPresetId(preset) ? preset : "natural",
+    nucleus: prosody?.nucleus ?? [],
+    anchor: prosody?.anchor ?? [],
+    weak: prosody?.weak ?? [],
+    tone: prosody?.tone ?? null,
+    pause: prosody?.pause ?? null,
+  });
+}
+
+function cacheKeyFor(text: string, voice?: string, hints?: string[], preset?: string, prosody?: TtsProsody): string {
   const model = process.env.TTS_MODEL || "mimo-v2.5-tts";
   const selectedVoice = voice || process.env.TTS_VOICE || "mimo_default";
-  return speechKey(normalizeTtsText(text), selectedVoice, styleForHints(hints, preset), model);
+  return speechKey(
+    normalizeTtsText(text),
+    selectedVoice,
+    styleForRequest(hints, preset, prosody),
+    model,
+    prosodyKey(preset, prosody),
+  );
 }
 
 /** Cache hits should not consume the synthesis rate budget. */
-export function hasCachedSpeech(text: string, voice?: string, hints?: string[], preset?: string): boolean {
-  return cache.has(cacheKeyFor(text, voice, hints, preset));
+export function hasCachedSpeech(
+  text: string,
+  voice?: string,
+  hints?: string[],
+  preset?: string,
+  prosody?: TtsProsody,
+): boolean {
+  return cache.has(cacheKeyFor(text, voice, hints, preset, prosody));
 }
 
 /**
  * A concurrent request already synthesizing this key will not cost another
  * provider call, so it should not consume the synthesis rate budget either.
  */
-export function hasInflightSpeech(text: string, voice?: string, hints?: string[], preset?: string): boolean {
-  return inflight.has(cacheKeyFor(text, voice, hints, preset));
+export function hasInflightSpeech(
+  text: string,
+  voice?: string,
+  hints?: string[],
+  preset?: string,
+  prosody?: TtsProsody,
+): boolean {
+  return inflight.has(cacheKeyFor(text, voice, hints, preset, prosody));
 }
 
 const UPSTREAM_TIMEOUT_MS = 20_000;
@@ -187,11 +220,17 @@ export async function synthesizeSpeech(options: TtsOptions): Promise<TtsResult> 
   const started = Date.now();
   const { key: apiKey, base, model, voice: defaultVoice } = config();
   const voice = options.voice || defaultVoice;
-  const style = options.style || styleForHints(options.hints, options.preset);
+  const style = options.style || styleForRequest(options.hints, options.preset, options.prosody);
   const text = normalizeTtsText(options.text);
   if (!text) throw new Error("Nothing to say");
 
-  const keyHash = speechKey(text, voice, style, model);
+  const keyHash = speechKey(
+    text,
+    voice,
+    style,
+    model,
+    prosodyKey(options.preset, options.prosody),
+  );
   const hit = cache.get(keyHash);
   if (hit) {
     // Refresh LRU position.

@@ -5,6 +5,7 @@ import { TTS_REQUEST_MAX } from "@/lib/speech";
 import { checkTtsRate, clientIp } from "@/lib/rate-limit";
 import { isCrossSiteBrowserRequest } from "@/lib/origin-guard";
 import { isPresetId } from "@/lib/score/presets";
+import { PAUSES, TONES } from "@/lib/score/types";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
@@ -15,6 +16,15 @@ const BodySchema = z.object({
   voice: z.string().max(80).optional(),
   hints: z.array(z.string().min(1).max(48)).max(8).optional(),
   preset: z.string().optional(),
+  prosody: z
+    .object({
+      nucleus: z.array(z.string().min(1).max(40)).max(6).optional(),
+      anchor: z.array(z.string().min(1).max(40)).max(6).optional(),
+      weak: z.array(z.string().min(1).max(40)).max(12).optional(),
+      tone: z.enum(TONES).optional(),
+      pause: z.enum(PAUSES).optional(),
+    })
+    .optional(),
 });
 
 export async function POST(request: NextRequest) {
@@ -34,9 +44,10 @@ export async function POST(request: NextRequest) {
   }
 
   const preset = isPresetId(parsed.data.preset) ? parsed.data.preset : "natural";
+  const prosody = parsed.data.prosody;
   const noProviderCall =
-    hasCachedSpeech(parsed.data.text, parsed.data.voice, parsed.data.hints, preset) ||
-    hasInflightSpeech(parsed.data.text, parsed.data.voice, parsed.data.hints, preset);
+    hasCachedSpeech(parsed.data.text, parsed.data.voice, parsed.data.hints, preset, prosody) ||
+    hasInflightSpeech(parsed.data.text, parsed.data.voice, parsed.data.hints, preset, prosody);
   const limit = noProviderCall
     ? { ok: true as const }
     : checkTtsRate(clientIp(request.headers));
@@ -57,6 +68,7 @@ export async function POST(request: NextRequest) {
       voice: parsed.data.voice,
       hints: parsed.data.hints,
       preset,
+      prosody,
       signal: request.signal,
     });
     return new Response(new Uint8Array(result.audio), {

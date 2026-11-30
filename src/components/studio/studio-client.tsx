@@ -24,7 +24,7 @@ import {
 import { SiteHeader } from "@/components/site-header";
 import { ScoreView } from "@/components/score/score-view";
 import { ttsLinkHints } from "@/lib/score/tts";
-import { SILENT_AUDIO, splitSpeechText } from "@/lib/speech";
+import { SILENT_AUDIO, splitSpeechText, TTS_REQUEST_MAX } from "@/lib/speech";
 import { DEFAULT_LAYERS, layersForPreset, type ScoreLayers } from "@/lib/score/layers";
 import { Legend } from "@/components/score/legend";
 import Link from "next/link";
@@ -38,6 +38,7 @@ import { tokenizeScript } from "@/lib/score/tokenize";
 import type { Accent, ParagraphScore, Score } from "@/lib/score/types";
 import { ACCENTS } from "@/lib/score/types";
 import type { AnnotationEvent } from "@/lib/score/annotate";
+import type { TtsProsody } from "@/lib/score/tts-prosody";
 import { SAMPLES } from "@/lib/samples";
 import { cn } from "@/lib/cn";
 import { buttonClass } from "@/components/ui";
@@ -47,7 +48,7 @@ const STORAGE_KEY = "spokely.session.v3";
 const MAX_WORDS = 1000;
 
 type Phase = "idle" | "scoring" | "ready" | "error";
-type PlaybackChunk = { text: string; paragraphIndex?: number };
+type PlaybackChunk = { text: string; paragraphIndex?: number; prosody?: TtsProsody };
 
 interface Session {
   script: string;
@@ -438,7 +439,14 @@ export function StudioClient() {
   }, [script, score, cancelPlayback, clearPlaybackNotice, c.clearConfirm]);
 
   const handlePlayGroup = useCallback(
-    (id: string, text: string, hints?: string[], startAt = 0, chunkMeta?: PlaybackChunk[]) => {
+    (
+      id: string,
+      text: string,
+      hints?: string[],
+      prosody?: TtsProsody,
+      startAt = 0,
+      chunkMeta?: PlaybackChunk[],
+    ) => {
       if (playingGroup === id) {
         const audio = audioRef.current;
         if (paused && audio && !audio.ended) {
@@ -501,8 +509,14 @@ export function StudioClient() {
       void unlock.play().catch(() => {});
 
       const chunks: PlaybackChunk[] =
-        chunkMeta?.length ? chunkMeta : splitSpeechText(text).map((chunk) => ({ text: chunk }));
-      lastPlayRef.current = { id, text, chunks: chunkMeta, hints };
+        chunkMeta?.length
+          ? chunkMeta
+          : prosody && text.length <= TTS_REQUEST_MAX
+            ? [{ text, prosody }]
+            : splitSpeechText(text).map((chunk) => ({ text: chunk }));
+      lastPlayRef.current = { id, text, chunks, hints };
+      const ttsKey = (chunk: PlaybackChunk) =>
+        `${chunk.text}\u0000${(hints ?? []).join("\u0000")}\u0000${preset}\u0000${JSON.stringify(chunk.prosody ?? null)}`;
       setPlaybackProgress({ index: 0, total: chunks.length });
       if (!chunks.length) {
         setPlayingGroup(null);
@@ -526,9 +540,9 @@ export function StudioClient() {
       };
 
       const evictChunk = (index: number) => {
-        const chunk = chunks[index]?.text;
+        const chunk = chunks[index];
         if (!chunk) return;
-        const cacheKey = `${chunk}\u0000${(hints ?? []).join("\u0000")}\u0000${preset}`;
+        const cacheKey = ttsKey(chunk);
         const cached = ttsCache.current.get(cacheKey);
         if (!cached) return;
         URL.revokeObjectURL(cached);
@@ -539,15 +553,15 @@ export function StudioClient() {
         const existing = tasks[index];
         if (existing) return existing;
         const task = (async () => {
-          const chunk = chunks[index]?.text;
+          const chunk = chunks[index];
           if (!chunk) throw new Error(c.ttsUnavailable);
-          const cacheKey = `${chunk}\u0000${(hints ?? []).join("\u0000")}\u0000${preset}`;
+          const cacheKey = ttsKey(chunk);
           const cached = ttsCache.current.get(cacheKey);
           if (cached) return cached;
           const response = await fetch("/api/tts", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ text: chunk, hints, preset }),
+            body: JSON.stringify({ text: chunk.text, hints, preset, prosody: chunk.prosody }),
             signal: AbortSignal.any([controller.signal, AbortSignal.timeout(30_000)]),
           });
           if (!response.ok) {
@@ -993,7 +1007,7 @@ export function StudioClient() {
                     <button
                       type="button"
                       onClick={() =>
-                      void handlePlayGroup("full", fullText, fullHints, 0, fullChunks)
+                      void handlePlayGroup("full", fullText, fullHints, undefined, 0, fullChunks)
                     }
                       className={buttonClass("secondary", "sm", "h-11 shrink-0 gap-2 whitespace-nowrap")}
                       aria-label={
@@ -1245,6 +1259,7 @@ export function StudioClient() {
                                 last.id,
                                 last.text,
                                 last.hints,
+                                undefined,
                                 last.failedAt ?? 0,
                                 last.chunks,
                               );
