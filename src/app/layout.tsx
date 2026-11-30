@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { Geist, Geist_Mono, Instrument_Serif } from "next/font/google";
 import "./globals.css";
 import { LanguageProvider } from "@/lib/i18n";
+import { SITE_DESCRIPTION, SITE_URL } from "@/lib/site";
 import { SkipLink } from "@/components/skip-link";
 
 const geist = Geist({
@@ -25,13 +26,13 @@ const instrument = Instrument_Serif({
 });
 
 export const metadata: Metadata = {
-  metadataBase: new URL("https://spokely-studio.vercel.app"),
+  metadataBase: new URL(SITE_URL),
   title: {
     default: "Spokely — Give your script a score",
     template: "%s · Spokely",
   },
-  description:
-    "Spokely turns any English script into a readable prosody score — thought groups, focus words, weak forms, linking and tone — without changing a single word.",
+  description: SITE_DESCRIPTION,
+  alternates: { canonical: "/" },
   keywords: [
     "English prosody",
     "pronunciation",
@@ -47,7 +48,9 @@ export const metadata: Metadata = {
     description:
       "An AI prosody studio for non-native English speakers. Keep every word. Shape the delivery.",
     type: "website",
-    url: "https://spokely-studio.vercel.app",
+    url: SITE_URL,
+    siteName: "Spokely",
+    locale: "en_US",
   },
   twitter: {
     card: "summary_large_image",
