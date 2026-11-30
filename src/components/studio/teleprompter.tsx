@@ -32,6 +32,8 @@ export function Teleprompter({ score, open, onClose }: TeleprompterProps) {
   const scrollAccum = useRef(0);
   const overlayRef = useRef<HTMLDivElement>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
+  const startRef = useRef<HTMLButtonElement>(null);
+  const mobileStartRef = useRef<HTMLButtonElement>(null);
   const previousFocus = useRef<HTMLElement | null>(null);
   const [playing, setPlaying] = useState(false);
   const [countdown, setCountdown] = useState(0);
@@ -58,7 +60,8 @@ export function Teleprompter({ score, open, onClose }: TeleprompterProps) {
   useEffect(() => {
     if (!open) return;
     previousFocus.current = document.activeElement as HTMLElement | null;
-    scrollRef.current?.focus();
+    const start = startRef.current?.offsetParent ? startRef.current : mobileStartRef.current?.offsetParent ? mobileStartRef.current : null;
+    (start ?? scrollRef.current)?.focus();
     const previous = document.body.style.overflow;
     document.body.style.overflow = "hidden";
     return () => {
@@ -234,6 +237,7 @@ export function Teleprompter({ score, open, onClose }: TeleprompterProps) {
             <RotateCcw size={15} />
           </button>
           <button
+            ref={startRef}
             type="button"
             onClick={toggle}
             className="hidden h-9 items-center gap-2 rounded-full bg-paper px-4 text-[12px] font-medium text-ink transition hover:bg-accent hover:text-white sm:inline-flex"
@@ -317,6 +321,7 @@ export function Teleprompter({ score, open, onClose }: TeleprompterProps) {
 
         <div className="absolute inset-x-0 bottom-0 z-10 border-t border-white/10 bg-[#0f0d0a]/90 px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3 backdrop-blur sm:hidden">
           <button
+            ref={mobileStartRef}
             type="button"
             onClick={toggle}
             className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-paper text-[13px] font-medium text-ink"

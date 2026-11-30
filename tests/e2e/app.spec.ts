@@ -216,7 +216,7 @@ test("deep read is persisted and marks a completed score stale", async ({ page }
   await expect(page.getByRole("switch", { name: /Deep read/i })).toBeChecked();
 });
 
-test("rehearsal starts keyboard focus in the reading region", async ({ page }) => {
+test("rehearsal focuses its start control when it opens", async ({ page }) => {
   await mockStudio(page);
   await page.goto("/studio");
   await page.fill("#script", DEMO_SCRIPT);
@@ -224,8 +224,16 @@ test("rehearsal starts keyboard focus in the reading region", async ({ page }) =
   await page.waitForFunction(() => document.querySelectorAll(".score-line").length > 3);
   await page.getByRole("button", { name: /Rehearse/i }).click();
   await expect
-    .poll(() => page.evaluate(() => document.activeElement?.getAttribute("aria-label")))
-    .toBe("Rehearsal");
+    .poll(() =>
+      page.evaluate(() => {
+        const element = document.activeElement as HTMLElement | null;
+        return {
+          text: element?.textContent?.replace(/\s+/g, " ").trim() ?? "",
+          inDialog: Boolean(element?.closest('[role="dialog"]')),
+        };
+      }),
+    )
+    .toEqual({ text: "Start", inDialog: true });
   await page.keyboard.press("Space");
   await page.waitForTimeout(3200);
   expect(await page.evaluate(() => (document.querySelector(".teleprompter [role=region]") as HTMLElement).scrollTop)).toBeGreaterThan(0);
