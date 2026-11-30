@@ -140,6 +140,7 @@ export function StudioClient() {
     failedAt?: number;
   } | null>(null);
   const playToken = useRef(0);
+  const pendingPauseRef = useRef(false);
 
   const handlePresetChange = useCallback((id: PresetId) => {
     setPreset(id);
@@ -252,6 +253,7 @@ export function StudioClient() {
 
   const cancelPlayback = useCallback(() => {
     playToken.current += 1;
+    pendingPauseRef.current = false;
     ttsAbortRef.current?.abort();
     ttsAbortRef.current = null;
     audioRef.current?.pause();
@@ -440,6 +442,7 @@ export function StudioClient() {
       if (playingGroup === id) {
         const audio = audioRef.current;
         if (paused && audio && !audio.ended) {
+          pendingPauseRef.current = false;
           setTtsError(null);
           setAudioError(false);
           void audio
@@ -456,10 +459,27 @@ export function StudioClient() {
             });
           return;
         }
+        if (!audio && loadingGroup === id) {
+          // No audio element attached yet (first chunk still fetching). Record
+          // the pause intent; playFrom's fetch callback checks this ref before
+          // ever calling play(), so we land directly in a resumable paused
+          // state instead of starting playback just to immediately stop it.
+          pendingPauseRef.current = true;
+          setPaused(true);
+          return;
+        }
         if (audio && !audio.ended) {
-          // A browser can suspend or delay the element even after the Pause
-          // control has appeared. Keep the session and expose Resume instead
-          // of silently cancelling it.
+          if (loadingGroup === id) {
+            // This chunk's audio.play() call may still be pending settlement.
+            // Calling audio.pause() now would interrupt that pending promise,
+            // which rejects it with an AbortError that play().catch below would
+            // otherwise mistake for a real playback failure and destroy the
+            // session over. Record intent instead and let the pending play()
+            // promise's own then/catch land us in the paused state.
+            pendingPauseRef.current = true;
+            setPaused(true);
+            return;
+          }
           if (!audio.paused) audio.pause();
           setPaused(true);
           return;
@@ -597,18 +617,48 @@ export function StudioClient() {
               evictChunk(index);
               fail(c.audioError, index);
             };
+            if (pendingPauseRef.current) {
+              // A pause was requested while this chunk was still loading, and
+              // no audio existed yet to pause directly. Land directly in the
+              // paused state without ever starting playback, so Resume
+              // continues this exact chunk.
+              pendingPauseRef.current = false;
+              setLoadingGroup(null);
+              setPlayingGroup(id);
+              setPaused(true);
+              return;
+            }
             void audio
               .play()
               .then(() => {
                 if (token !== playToken.current) return;
                 setLoadingGroup(null);
                 setPlayingGroup(id);
+                if (pendingPauseRef.current) {
+                  // play() resolved despite a pause click landing mid-flight
+                  // (the pause() call lost the race against resolution).
+                  // Immediately pause rather than let it keep playing, and
+                  // land in paused state rather than overwriting with
+                  // setPaused(false).
+                  pendingPauseRef.current = false;
+                  audio.pause();
+                  setPaused(true);
+                  return;
+                }
                 setPaused(false);
               })
               .catch((error: unknown) => {
                 if (token !== playToken.current) return;
                 setLoadingGroup(null);
                 setPlayingGroup(id);
+                if (pendingPauseRef.current) {
+                  // This chunk's play() was interrupted by our own pause()
+                  // call (an AbortError, not a real playback failure). Land
+                  // in paused state instead of treating it as an error.
+                  pendingPauseRef.current = false;
+                  setPaused(true);
+                  return;
+                }
                 if (error instanceof DOMException && error.name === "NotAllowedError") {
                   setPaused(true);
                   setAudioError(true);
@@ -627,7 +677,7 @@ export function StudioClient() {
 
       playFrom(startAt);
     },
-    [playingGroup, paused, cancelPlayback, c.audioError, c.autoplayBlocked, c.ttsUnavailable],
+    [playingGroup, loadingGroup, paused, cancelPlayback, c.audioError, c.autoplayBlocked, c.ttsUnavailable],
   );
 
   const copyScore = useCallback(async () => {
