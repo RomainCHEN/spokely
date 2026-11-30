@@ -95,15 +95,7 @@ export function Hero() {
         <div className="relative z-10 lg:pl-4">
           <div className="pointer-events-none absolute -inset-8 rounded-[3rem] bg-[radial-gradient(ellipse_at_center,rgba(216,70,42,0.13),transparent_70%)] blur-2xl" />
 
-          <figure
-            className="relative rounded-2xl border border-rule bg-paper-raise p-5 shadow-lift sm:p-6"
-            onMouseEnter={() => setHovered(true)}
-            onMouseLeave={() => setHovered(false)}
-            onFocus={() => setFocused(true)}
-            onBlur={(event) => {
-              if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setFocused(false);
-            }}
-          >
+          <figure className="relative rounded-2xl border border-rule bg-paper-raise p-5 shadow-lift sm:p-6">
             <div className="flex items-center justify-between gap-3 border-b border-rule/80 pb-3">
               <div className="flex items-center gap-2">
                 <div className="flex items-center gap-1.5" aria-hidden="true">
@@ -125,7 +117,12 @@ export function Hero() {
                     aria-label={userPaused ? h.playExamples : h.pauseExamples}
                     className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-muted transition hover:text-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
                   >
-                    <span className="inline-flex h-7 w-7 items-center justify-center rounded-full border border-rule bg-paper-raise">
+                    <span
+                      className={cn(
+                        "inline-flex h-7 w-7 items-center justify-center rounded-full border transition",
+                        userPaused ? "border-ink bg-ink text-paper" : "border-rule bg-paper-raise",
+                      )}
+                    >
                       {userPaused ? <Play size={14} /> : <Pause size={14} />}
                     </span>
                   </button>
@@ -134,7 +131,15 @@ export function Hero() {
               <Pill className="border-ink/15 bg-ink text-[10px] text-paper">{h.cardPreset}</Pill>
             </div>
 
-            <div className="grid items-center pt-5">
+            <div
+              className="grid items-center pt-5"
+              onMouseEnter={() => setHovered(true)}
+              onMouseLeave={() => setHovered(false)}
+              onFocus={() => setFocused(true)}
+              onBlur={(event) => {
+                if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setFocused(false);
+              }}
+            >
               {HERO_SCORES.map((example, index) => (
                 <motion.div
                   key={example.idPrefix}
