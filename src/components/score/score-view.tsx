@@ -24,6 +24,7 @@ interface ScoreViewProps {
   activeParagraph?: number | null;
   onPlayGroup?: (id: string, text: string, hints?: string[]) => void;
   className?: string;
+  idPrefix?: string;
 }
 
 function renderPeak(token: ScoreToken) {
@@ -259,6 +260,7 @@ export function ScoreView({
   activeParagraph = null,
   onPlayGroup,
   className,
+  idPrefix = "",
 }: ScoreViewProps) {
   const { t, lang } = useLang();
   return (
@@ -278,7 +280,7 @@ export function ScoreView({
           activeParagraph === paragraph.index || playingGroup === `para-${paragraph.index}`;
         return (
           <div
-            id={`score-paragraph-${paragraph.index}`}
+            id={`${idPrefix}score-paragraph-${paragraph.index}`}
             className="score-para"
             data-current={paragraphCurrent ? "true" : undefined}
             key={paragraph.index}

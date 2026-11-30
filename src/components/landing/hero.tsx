@@ -5,12 +5,15 @@ import { ArrowRight, ArrowUpRight, Sparkles } from "lucide-react";
 import { motion, useReducedMotion } from "motion/react";
 import { ScoreView } from "@/components/score/score-view";
 import { ButtonLink, Pill } from "@/components/ui";
-import { DEMO_SCORE, GAP_SCORE } from "@/lib/demo";
+import { DEMO_SCORE } from "@/lib/demo";
 import { FLOW_LAYERS } from "@/lib/score/layers";
 import { cn } from "@/lib/cn";
 import { useLang } from "@/lib/i18n";
 
-const DEMO_SCORES = [DEMO_SCORE, GAP_SCORE];
+const HERO_SCORES = [
+  { idPrefix: "hero-a-", score: { ...DEMO_SCORE, paragraphs: [DEMO_SCORE.paragraphs[0]] } },
+  { idPrefix: "hero-b-", score: { ...DEMO_SCORE, paragraphs: [DEMO_SCORE.paragraphs[1]] } },
+];
 const CYCLE_MS = 4500;
 
 export function Hero() {
@@ -22,7 +25,7 @@ export function Hero() {
   useEffect(() => {
     if (reduceMotion) return;
     const timer = window.setInterval(() => {
-      setActiveScore((current) => (current + 1) % DEMO_SCORES.length);
+      setActiveScore((current) => (current + 1) % HERO_SCORES.length);
     }, CYCLE_MS);
     return () => window.clearInterval(timer);
   }, [reduceMotion]);
@@ -82,9 +85,9 @@ export function Hero() {
           <figure className="relative rounded-2xl border border-rule bg-paper-raise p-5 shadow-lift sm:p-6">
             <div className="flex items-center justify-between gap-3 border-b border-rule/80 pb-3">
               <div className="flex items-center gap-1.5" aria-hidden="true">
-                {DEMO_SCORES.map((score, index) => (
+                {HERO_SCORES.map((example, index) => (
                   <span
-                    key={index}
+                    key={example.idPrefix}
                     className={cn(
                       "h-1.5 rounded-full transition-all duration-500",
                       index === activeScore ? "w-4 bg-ink/70" : "w-1.5 bg-ink/20",
@@ -96,24 +99,24 @@ export function Hero() {
             </div>
 
             <div className="grid pt-5">
-              {DEMO_SCORES.map((score, index) => (
+              {HERO_SCORES.map((example, index) => (
                 <motion.div
-                  key={index}
+                  key={example.idPrefix}
                   className={cn("col-start-1 row-start-1", index !== activeScore && "pointer-events-none")}
                   initial={false}
                   animate={{ opacity: index === activeScore ? 1 : 0 }}
                   transition={{ duration: reduceMotion ? 0 : 0.65, ease: "easeInOut" }}
                   aria-hidden={index !== activeScore}
                 >
-                  <ScoreView score={score} size="sm" layers={FLOW_LAYERS} />
+                  <ScoreView score={example.score} idPrefix={example.idPrefix} size="sm" layers={FLOW_LAYERS} />
                 </motion.div>
               ))}
             </div>
 
             <figcaption className="sr-only">
               {lang === "zh"
-                ? "虚构的六意群韵律谱示例，不是评分表，也不代表研究结论。"
-                : "A fictional six-group prosody score, not a grading sheet and not a research finding."}
+                ? "虚构的韵律谱示例,不是评分表,也不代表研究结论。"
+                : "Fictional prosody score examples, not a grading sheet and not a research finding."}
             </figcaption>
           </figure>
 
