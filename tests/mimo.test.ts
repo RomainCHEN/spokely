@@ -85,3 +85,21 @@ describe("synthesizeSpeech concurrency", () => {
     expect(fetchMock).toHaveBeenCalledTimes(3);
   });
 });
+
+describe("synthesizeSpeech acronym preprocessing", () => {
+  it("spells acronyms out in the provider text without changing the caller's text", async () => {
+    vi.stubEnv("MIMO_API_KEY", "test-key");
+    const fetchMock = vi.fn().mockResolvedValue(audioResponse());
+    vi.stubGlobal("fetch", fetchMock);
+
+    const original = "We met at NYU today.";
+    await synthesizeSpeech({ text: original });
+
+    const calls = fetchMock.mock.calls as unknown as [string, { body?: string }][];
+    const body = JSON.parse(calls[0]?.[1]?.body ?? "{}") as {
+      messages?: { role?: string; content?: string }[];
+    };
+    expect(body.messages?.[1]?.content).toBe("We met at N.Y.U. today.");
+    expect(original).toBe("We met at NYU today.");
+  });
+});

@@ -90,11 +90,16 @@ describe("sentenceSpans and speechUnits", () => {
 
 
 describe("normalizeTtsText", () => {
-  it("expands professional initialisms to letter names for audio only", () => {
-    expect(normalizeTtsText("LLM, PET and KET")).toBe("ell-ell-em, pet and ket");
-    expect(normalizeTtsText("LLMs and APIs")).toBe("ell-ell-ems and ay-pee-eyes");
+  it("spells professional initialisms out for audio only", () => {
+    expect(normalizeTtsText("LLM, PET and KET")).toBe("L.L.M., pet and ket");
+    expect(normalizeTtsText("LLMs and APIs")).toBe("L.L.M.s and A.P.I.s");
     expect(normalizeTtsText("THIS HAS TO WORK")).toBe("THIS HAS TO WORK");
-    expect(normalizeTtsText("The API and SQL matter.")).toBe("The ay-pee-eye and sequel matter.");
+    expect(normalizeTtsText("The API and SQL matter.")).toBe("The A.P.I. and sequel matter.");
+  });
+
+  it("spells a consonant-heavy acronym such as NYU letter by letter", () => {
+    expect(normalizeTtsText("We met at NYU.")).toBe("We met at N.Y.U.");
+    expect(normalizeTtsText("The CEO and the FBI.")).toBe("The C.E.O. and the F.B.I.");
   });
 
   it("leaves lowercase words and known word-acronyms alone", () => {

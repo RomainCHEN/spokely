@@ -99,34 +99,29 @@ const CAPS_WORDS = new Set([
   "JUST", "LIKE", "WELL",
 ]);
 
-const LETTER_NAMES: Record<string, string> = {
-  A: "ay", B: "bee", C: "see", D: "dee", E: "ee", F: "eff", G: "gee",
-  H: "aitch", I: "eye", J: "jay", K: "kay", L: "ell", M: "em", N: "en",
-  O: "oh", P: "pee", Q: "cue", R: "ar", S: "ess", T: "tee", U: "you",
-  V: "vee", W: "double-you", X: "ex", Y: "why", Z: "zee",
-};
-
 /**
  * Audio-only pronunciation normalization. It never changes the displayed
- * script. Initialisms become a smoothly linked letter-name phrase (LLM →
- * ell-ell-em), while terms with a conventional word reading keep that reading
- * (PET → pet, KET → ket, SQL → sequel). Hyphens keep letter names in one
- * phrase instead of producing long letter-by-letter pauses.
+ * script. Initialisms are spelled out with periods (LLM → L.L.M.) because the
+ * reference engine reads that as distinct letter names; terms with a
+ * conventional word reading keep that reading (PET → pet, SQL → sequel,
+ * NASA → NASA). This is a heuristic: an emphasized all-caps word that is not
+ * in the exception lists is also spelled out.
  */
 export function normalizeTtsText(text: string): string {
   return text
-    .replace(/\b([A-Z]{2,5})(s|['’]s)?\b/g, (match, letters: string, suffix: string | undefined) => {
-      const whole = match.replace(/['’]s$/i, "").replace(/s$/i, "");
-      if (letters === "OK") return `okay${suffix ? "s" : ""}`;
-      if (CAPS_WORDS.has(match) || CAPS_WORDS.has(whole)) return match;
-      const word = PRONOUNCED_AS_WORD[letters];
-      if (word) return `${word}${suffix ? "s" : ""}`;
-      const spoken = letters
-        .split("")
-        .map((letter) => LETTER_NAMES[letter] ?? letter.toLowerCase())
-        .join("-");
-      return `${spoken}${suffix ? "s" : ""}`;
-    })
+    .replace(
+      /\b([A-Z]{2,6})(s|['’]s)?\b/g,
+      (match, letters: string, suffix: string | undefined, offset: number, wholeText: string) => {
+        const whole = match.replace(/['’]s$/i, "").replace(/s$/i, "");
+        if (letters === "OK") return `okay${suffix ? "s" : ""}`;
+        if (CAPS_WORDS.has(match) || CAPS_WORDS.has(whole)) return match;
+        const word = PRONOUNCED_AS_WORD[letters];
+        if (word) return `${word}${suffix ? "s" : ""}`;
+        const dotted = letters.split("").join(".");
+        if (suffix) return `${dotted}.s`;
+        return wholeText[offset + match.length] === "." ? dotted : `${dotted}.`;
+      },
+    )
     .replace(/\s+/g, " ")
     .trim();
 }
