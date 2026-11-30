@@ -23,7 +23,10 @@ interface TeleprompterProps {
   onClose: () => void;
 }
 
-const speeds = [14, 22, 32, 46, 64];
+function formatClock(totalSeconds: number): string {
+  const seconds = Math.max(0, Math.round(totalSeconds));
+  return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
+}
 
 export function Teleprompter({ score, open, onClose }: TeleprompterProps) {
   const { t, lang } = useLang();
@@ -35,17 +38,49 @@ export function Teleprompter({ score, open, onClose }: TeleprompterProps) {
   const startRef = useRef<HTMLButtonElement>(null);
   const mobileStartRef = useRef<HTMLButtonElement>(null);
   const previousFocus = useRef<HTMLElement | null>(null);
+  const pxPerSecondRef = useRef(0);
+  const hasStartedRef = useRef(false);
+  const playingRef = useRef(false);
   const [playing, setPlaying] = useState(false);
   const [countdown, setCountdown] = useState(0);
-  const [speedIndex, setSpeedIndex] = useState(2);
+  const [targetSeconds, setTargetSeconds] = useState(() =>
+    Math.max(15, Math.round(score?.stats.estimatedSeconds ?? 15)),
+  );
+  const targetSecondsRef = useRef(targetSeconds);
+  targetSecondsRef.current = targetSeconds;
+  playingRef.current = playing;
+  const estimatedSeconds = score?.stats.estimatedSeconds ?? 0;
+  const minSeconds = Math.max(10, Math.round(estimatedSeconds * 0.4));
+  const maxSeconds = Math.round(estimatedSeconds * 2.5);
   const [fontScale, setFontScale] = useState(1);
   const [mirror, setMirror] = useState(false);
   const [guides, setGuides] = useState(false);
   const [cues, setCues] = useState(true);
 
+  const computePace = useCallback(() => {
+    const element = scrollRef.current;
+    if (!element) return;
+    // Re-derive from the full current distance against the full target. This is
+    // deliberately not a remaining-distance / remaining-time correction: a
+    // font-size change mid-read just re-derives the pace for the new height.
+    // Clamp so degenerate heights cannot produce absurd scroll rates; if the
+    // clamp bites, the target duration is approximated rather than ignored.
+    const distance = Math.max(0, element.scrollHeight - element.clientHeight);
+    const seconds = Math.max(1, targetSecondsRef.current);
+    pxPerSecondRef.current = Math.min(400, Math.max(4, distance / seconds));
+  }, []);
+
+  const stepSeconds = useCallback(
+    (delta: number) => {
+      setTargetSeconds((value) => Math.min(maxSeconds, Math.max(minSeconds, value + delta)));
+    },
+    [maxSeconds, minSeconds],
+  );
+
   const reset = useCallback(() => {
     setPlaying(false);
     setCountdown(0);
+    hasStartedRef.current = false;
     scrollAccum.current = 0;
     if (scrollRef.current) scrollRef.current.scrollTop = 0;
   }, []);
@@ -54,8 +89,15 @@ export function Teleprompter({ score, open, onClose }: TeleprompterProps) {
     if (!open) {
       setPlaying(false);
       setCountdown(0);
+      hasStartedRef.current = false;
     }
   }, [open]);
+
+  useEffect(() => {
+    if (!open || !score) return;
+    setTargetSeconds(Math.max(15, Math.round(score.stats.estimatedSeconds)));
+    hasStartedRef.current = false;
+  }, [open, score]);
 
   useEffect(() => {
     if (!open) return;
@@ -80,7 +122,7 @@ export function Teleprompter({ score, open, onClose }: TeleprompterProps) {
       last = now;
       const element = scrollRef.current;
       if (element) {
-        scrollAccum.current += speeds[speedIndex] * dt;
+        scrollAccum.current += pxPerSecondRef.current * dt;
         const whole = Math.floor(scrollAccum.current);
         if (whole > 0) {
           element.scrollTop += whole;
@@ -95,20 +137,31 @@ export function Teleprompter({ score, open, onClose }: TeleprompterProps) {
     };
     raf = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(raf);
-  }, [open, playing, speedIndex]);
+  }, [open, playing]);
 
   useEffect(() => {
     if (!countdown) return;
     const timer = setTimeout(() => {
       if (countdown === 1) {
         setCountdown(0);
+        if (!hasStartedRef.current) {
+          computePace();
+          hasStartedRef.current = true;
+        }
         setPlaying(true);
       } else {
         setCountdown((value) => value - 1);
       }
     }, 750);
     return () => clearTimeout(timer);
-  }, [countdown]);
+  }, [countdown, computePace]);
+
+  useEffect(() => {
+    // Recompute for a font-size change while playing. Pausing and resuming must
+    // keep the pace, so this deliberately does not run on the playing transition.
+    if (!playingRef.current) return;
+    computePace();
+  }, [fontScale, computePace]);
 
   const toggle = useCallback(() => {
     if (playing) {
@@ -198,14 +251,29 @@ export function Teleprompter({ score, open, onClose }: TeleprompterProps) {
             <Plus size={15} />
           </button>
           <span className="mx-1 hidden h-4 w-px bg-white/15 sm:block" />
-          <button
-            type="button"
-            onClick={() => setSpeedIndex((v) => (v + 1) % speeds.length)}
-            className="tp-button px-3 font-mono text-[10px] tracking-wider"
-            aria-label={`${tp.speed}: ${speeds[speedIndex]} px/s`}
-          >
-            {speeds[speedIndex]} px/s
-          </button>
+          <div className="flex items-center gap-1" role="group" aria-label={tp.speed}>
+            <button
+              type="button"
+              onClick={() => stepSeconds(-15)}
+              disabled={targetSeconds <= minSeconds}
+              className="tp-button disabled:opacity-40"
+              aria-label={tp.paceShorter}
+            >
+              <Minus size={15} />
+            </button>
+            <span className="min-w-[3.25rem] text-center font-mono text-[10px] tracking-wider text-white/70">
+              {formatClock(targetSeconds)}
+            </span>
+            <button
+              type="button"
+              onClick={() => stepSeconds(15)}
+              disabled={targetSeconds >= maxSeconds}
+              className="tp-button disabled:opacity-40"
+              aria-label={tp.paceLonger}
+            >
+              <Plus size={15} />
+            </button>
+          </div>
           <button
             type="button"
             onClick={() => setMirror((v) => !v)}
@@ -295,7 +363,7 @@ export function Teleprompter({ score, open, onClose }: TeleprompterProps) {
               <span className="h-px w-8 bg-accent" />
               {tp.about(
                 score.stats.words,
-                Math.max(1, Math.round(score.stats.estimatedSeconds / 60)),
+                Math.max(1, Math.round(targetSeconds / 60)),
                 isPresetId(score.preset)
                   ? lang === "zh"
                     ? PRESETS[score.preset].nameZh

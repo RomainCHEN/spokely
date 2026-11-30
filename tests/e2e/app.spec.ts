@@ -1,5 +1,23 @@
 import { test, expect } from "@playwright/test";
 import { DEMO_SCORE, DEMO_SCRIPT } from "../../src/lib/demo";
+import { buildScore } from "../../src/lib/score/assemble";
+
+const LONG_SCORE = buildScore(
+  Array.from({ length: 8 }, (_, copy) =>
+    DEMO_SCORE.paragraphs.map((paragraph, index) => ({
+      ...paragraph,
+      index: copy * DEMO_SCORE.paragraphs.length + index,
+      paragraph: copy * DEMO_SCORE.paragraphs.length + index,
+    })),
+  ).flat(),
+  "natural",
+  "us",
+);
+
+function clock(seconds: number): string {
+  const rounded = Math.max(0, Math.round(seconds));
+  return `${Math.floor(rounded / 60)}:${String(rounded % 60).padStart(2, "0")}`;
+}
 
 const ndjson = [
   { type: "start", chunks: DEMO_SCORE.paragraphs.length, words: DEMO_SCORE.stats.words, paragraphs: DEMO_SCORE.paragraphs.length, preset: "natural", accent: "us" },
@@ -238,6 +256,76 @@ test("rehearsal focuses its start control when it opens", async ({ page }) => {
   await page.waitForTimeout(3200);
   expect(await page.evaluate(() => (document.querySelector(".teleprompter [role=region]") as HTMLElement).scrollTop)).toBeGreaterThan(0);
   await page.keyboard.press("Escape");
+});
+
+test("teleprompter scroll pace follows the chosen reading duration", async ({ page }) => {
+  await mockStudio(page);
+  await page.goto("/studio");
+  await page.fill("#script", DEMO_SCRIPT);
+  await page.getByRole("button", { name: /Score this script/i }).click();
+  await page.waitForFunction(() => document.querySelectorAll(".score-line").length > 3);
+  await page.getByRole("button", { name: /Rehearse/i }).click();
+
+  const shorten = page.getByRole("button", { name: "Shorten reading time" });
+  await shorten.click();
+  await expect(page.locator(".teleprompter").getByText("0:10", { exact: true })).toBeVisible();
+  await expect(shorten).toBeDisabled();
+  await expect(page.locator(".teleprompter")).toContainText(/about 1 min/);
+
+  await page.getByRole("button", { name: "Start", exact: true }).click();
+  await page.waitForFunction(
+    () => Array.from(document.querySelectorAll(".teleprompter button")).some((button) => button.textContent?.trim() === "Pause"),
+    null,
+    { timeout: 5000, polling: 50 },
+  );
+  const started = Date.now();
+  await page.waitForFunction(
+    () => Array.from(document.querySelectorAll(".teleprompter button")).some((button) => button.textContent?.trim() === "Start"),
+    null,
+    { timeout: 20000, polling: 50 },
+  );
+  const elapsed = Date.now() - started;
+  expect(elapsed).toBeGreaterThanOrEqual(7500);
+  expect(elapsed).toBeLessThanOrEqual(12500);
+});
+
+test("teleprompter duration stepper stays in sync with the header estimate", async ({ page }) => {
+  await page.addInitScript(
+    ({ score, script }) => {
+      window.localStorage.setItem(
+        "spokely.session.v3",
+        JSON.stringify({
+          script,
+          preset: "clear",
+          accent: "us",
+          score,
+          scoredScript: script,
+          scoredDeep: false,
+          deep: false,
+          layers: { focus: true, weak: true, chunks: true, links: true, tones: true, pauses: true },
+        }),
+      );
+    },
+    { score: LONG_SCORE, script: DEMO_SCRIPT },
+  );
+  await page.goto("/studio");
+  await page.getByRole("button", { name: /Rehearse/i }).click();
+  const pane = page.locator(".teleprompter");
+  const longer = page.getByRole("button", { name: "Lengthen reading time" });
+
+  const initial = Math.max(15, Math.round(LONG_SCORE.stats.estimatedSeconds));
+  await expect(pane.getByText(clock(initial), { exact: true })).toBeVisible();
+  await expect(pane).toContainText(`about ${Math.max(1, Math.round(initial / 60))} min`);
+
+  for (let i = 0; i < 4; i += 1) await longer.click();
+  const firstStep = initial + 60;
+  await expect(pane.getByText(clock(firstStep), { exact: true })).toBeVisible();
+  await expect(pane).toContainText(`about ${Math.max(1, Math.round(firstStep / 60))} min`);
+
+  for (let i = 0; i < 4; i += 1) await longer.click();
+  const secondStep = firstStep + 60;
+  await expect(pane.getByText(clock(secondStep), { exact: true })).toBeVisible();
+  await expect(pane).toContainText(`about ${Math.max(1, Math.round(secondStep / 60))} min`);
 });
 
 test("offers full, paragraph, and sentence-group playback", async ({ page }) => {
