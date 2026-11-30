@@ -272,6 +272,41 @@ test("audio pause resumes the same playback instead of restarting", async ({ pag
   await expect(page.getByRole("button", { name: /Pause full script/i })).toBeVisible();
 });
 
+test("pausing between chunks stays resumable and continues from the next chunk", async ({ page }) => {
+  await mockStudio(page);
+  let ttsCalls = 0;
+  await page.route("**/api/tts", async (route) => {
+    ttsCalls += 1;
+    if (ttsCalls > 1) await new Promise((resolve) => setTimeout(resolve, 4000));
+    return route.fulfill({
+      status: 200,
+      contentType: "audio/wav",
+      body: silentWav(ttsCalls === 1 ? 0.6 : 30),
+    });
+  });
+  await page.goto("/studio");
+  await page.fill("#script", DEMO_SCRIPT);
+  await page.getByRole("button", { name: /Score this script/i }).click();
+  await page.waitForFunction(() => document.querySelectorAll(".score-line").length > 3);
+  await page.getByRole("button", { name: /Read the full script/i }).click();
+
+  const progress = page.getByRole("progressbar");
+  await expect.poll(() => progress.getAttribute("aria-valuenow")).toBe("2");
+  // The first chunk has ended and the second TTS response is still in flight:
+  // pausing here must not cancel the session or lose the playback position.
+  await page.getByRole("button", { name: /Pause full script/i }).click();
+  await expect(page.getByRole("button", { name: /Resume full script/i })).toBeVisible();
+  await expect(progress).toHaveAttribute("aria-valuenow", "2");
+
+  await page.getByRole("button", { name: /Resume full script/i }).click();
+  await expect(page.getByRole("button", { name: /Pause full script/i })).toBeVisible();
+  await expect
+    .poll(() => page.getByRole("button", { name: /Pause full script/i }).getAttribute("aria-busy"))
+    .toBe("false");
+  // Resuming continues with the second chunk rather than restarting the script.
+  await expect(progress).toHaveAttribute("aria-valuenow", "2");
+});
+
 test("audio failure is visible at the current scroll position", async ({ page }) => {
   await mockStudio(page);
   await page.route("**/api/tts", (route) =>

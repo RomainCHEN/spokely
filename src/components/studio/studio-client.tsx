@@ -459,27 +459,17 @@ export function StudioClient() {
             });
           return;
         }
-        if (!audio && loadingGroup === id) {
-          // No audio element attached yet (first chunk still fetching). Record
-          // the pause intent; playFrom's fetch callback checks this ref before
-          // ever calling play(), so we land directly in a resumable paused
-          // state instead of starting playback just to immediately stop it.
-          pendingPauseRef.current = true;
-          setPaused(true);
+        if (loadingGroup === id) {
+          // A chunk (first or any later one) is still loading or settling its
+          // play(). Toggle the pause intent instead of touching audio or
+          // cancelling: the pending checks in playFrom apply it once the
+          // next chunk's audio actually attaches/settles, and toggling keeps
+          // a second click during this window from getting stuck.
+          pendingPauseRef.current = !pendingPauseRef.current;
+          setPaused(pendingPauseRef.current);
           return;
         }
         if (audio && !audio.ended) {
-          if (loadingGroup === id) {
-            // This chunk's audio.play() call may still be pending settlement.
-            // Calling audio.pause() now would interrupt that pending promise,
-            // which rejects it with an AbortError that play().catch below would
-            // otherwise mistake for a real playback failure and destroy the
-            // session over. Record intent instead and let the pending play()
-            // promise's own then/catch land us in the paused state.
-            pendingPauseRef.current = true;
-            setPaused(true);
-            return;
-          }
           if (!audio.paused) audio.pause();
           setPaused(true);
           return;
@@ -602,6 +592,7 @@ export function StudioClient() {
           return;
         }
         playIndex = index;
+        setLoadingGroup(id);
         setActiveParagraph(chunks[index]?.paragraphIndex ?? null);
         setPlaybackProgress({ index: index + 1, total: chunks.length });
         prefetch();
