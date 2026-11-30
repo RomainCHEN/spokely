@@ -949,7 +949,15 @@ export function StudioClient() {
             className="min-w-0 scroll-mt-24"
           >
             <p className="sr-only" role="status" aria-live="polite">
-              {phase === "scoring" ? c.scoring : shownScore ? c.scoreReady : ""}
+              {phase === "scoring"
+                ? meta.total > 0
+                  ? c.scoringProgress
+                      .replace("{done}", String(partial.size))
+                      .replace("{total}", String(meta.total))
+                  : c.scoring
+                : shownScore
+                  ? c.scoreReady
+                  : ""}
             </p>
             <p className="sr-only" role="status" aria-live="polite">
               {loadingGroup
