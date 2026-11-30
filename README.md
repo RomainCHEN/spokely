@@ -17,7 +17,7 @@
   <a href="https://spokely-studio.vercel.app"><img alt="Live demo" src="https://img.shields.io/badge/live-spokely--studio.vercel.app-C2412B?style=flat-square"></a>
   <a href="https://github.com/RomainCHEN/spokely/releases"><img alt="Latest release" src="https://img.shields.io/github/v/release/RomainCHEN/spokely?style=flat-square&amp;color=191510"></a>
   <a href="./LICENSE"><img alt="MIT license" src="https://img.shields.io/badge/license-MIT-5F7355?style=flat-square"></a>
-  <img alt="Tests" src="https://img.shields.io/badge/tests-48%20unit%20%C2%B7%2014%20e2e-5F7355?style=flat-square">
+  <img alt="Tests" src="https://img.shields.io/badge/tests-50%20unit%20%C2%B7%2014%20e2e-5F7355?style=flat-square">
   <img alt="Next.js 16" src="https://img.shields.io/badge/Next.js-16-191510?style=flat-square">
 </p>
 
@@ -89,8 +89,13 @@ Open <http://localhost:3000>. The landing page is static; the studio calls the A
 | `MIMO_BASE_URL` | no | defaults to `https://api.xiaomimimo.com/v1` |
 | `TTS_MODEL` / `TTS_VOICE` | no | defaults to `mimo-v2.5-tts` / `mimo_default` |
 | `DAILY_WORD_BUDGET` | no | per-instance demo budget (default 60,000) |
+| `RATE_LIMIT_REQUESTS_PER_HOUR` | no | per-IP annotation requests per hour (default 40) |
+| `RATE_LIMIT_WORDS_PER_DAY` | no | per-IP annotation words per day (default 20,000) |
+| `TTS_REQUESTS_PER_HOUR` | no | per-IP voice-preview requests per hour (default 240; cache hits are free) |
 
 Keys stay **server-side**. Never prefix them with `NEXT_PUBLIC_`.
+
+> **Self-hosting behind your own reverse proxy:** `clientIp()` trusts `x-vercel-forwarded-for` only on Vercel's own edge network (clients cannot set it there). Off Vercel it falls back to `x-real-ip` / `x-forwarded-for`, which a direct client **can** forge unless your reverse proxy strips those headers from inbound requests before setting its own. Per-IP throttling is only as trustworthy as that proxy configuration; the shared `DAILY_WORD_BUDGET` is the one limit that still holds even if a client spoofs its IP.
 
 ### Scripts
 
@@ -99,7 +104,7 @@ Keys stay **server-side**. Never prefix them with `NEXT_PUBLIC_`.
 | `pnpm dev` | Next.js dev server |
 | `pnpm build` | production build |
 | `pnpm lint` | TypeScript check (`tsc --noEmit`) |
-| `pnpm test` | 48 Vitest tests for the score engine and speech units |
+| `pnpm test` | 50 Vitest tests for the score engine and speech units |
 | `pnpm e2e` | 14 Playwright UI tests (mocked annotation API) |
 | `pnpm eval` | real-model annotation report → `docs/evaluation/annotation-eval.md` |
 

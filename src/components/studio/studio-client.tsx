@@ -456,8 +456,11 @@ export function StudioClient() {
             });
           return;
         }
-        if (audio && !audio.paused && !audio.ended) {
-          audio.pause();
+        if (audio && !audio.ended) {
+          // A browser can suspend or delay the element even after the Pause
+          // control has appeared. Keep the session and expose Resume instead
+          // of silently cancelling it.
+          if (!audio.paused) audio.pause();
           setPaused(true);
           return;
         }

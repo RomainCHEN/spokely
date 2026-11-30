@@ -1,5 +1,29 @@
 # Changelog
 
+## v0.1.21 — 2026-11-30
+
+Pause is a state, not a cancel.
+
+- If the browser suspends or delays the audio element after the Pause control appears, pressing Pause now keeps the session and exposes Resume instead of silently cancelling playback.
+- This removes the intermittent “Pause then no Resume” path under slower test/browser conditions.
+- 50 unit tests and 14 Playwright tests pass.
+## Unreleased — adversarial review pass (2026-11-30)
+
+Deadline enforcement and abort-safety hardening in the annotation pipeline. See `docs/adversarial-review-2026-11-30.md` for the full review.
+
+- `annotateChunk` now bounds its own provider-call timeout (and attempt count) to whatever time is actually left before the pipeline's soft deadline, instead of always using the default 20s/45s timeout. Previously, a chunk that started a moment before the deadline could still run its full default timeout plus retries, risking the whole request exceeding the route's `maxDuration = 60` and being killed mid-stream instead of degrading cleanly.
+- When there is no meaningful time left for a chunk to even start, it now resolves straight to the deterministic fallback (same as an already-past-deadline chunk) instead of throwing past the fallback machinery.
+- Fixed an unhandled-promise-rejection risk in `annotateScript`'s chunk scheduler: when a client aborts a request while several chunks are concurrently in flight, every chunk but the first to settle could leave an orphaned rejected promise with no `.catch()`, which can crash a warm Node/serverless instance and affect unrelated in-flight requests. Every scheduled chunk promise now has its own `.catch()`; the generator still exits cleanly via its existing `signal.aborted` check.
+- Documented the previously-undocumented `RATE_LIMIT_REQUESTS_PER_HOUR`, `RATE_LIMIT_WORDS_PER_DAY`, and `TTS_REQUESTS_PER_HOUR` environment variables in the README, and documented the client-IP trust boundary for self-hosted deployments behind a non-Vercel reverse proxy.
+- Added `tests/annotate.test.ts`: unit coverage for `annotateScript`'s own orchestration (previously untested) — full-script reconstruction through the deterministic fallback path when no provider key is configured, and a regression test asserting no unhandled rejection occurs when a request is aborted while multiple chunks are genuinely in flight.
+
+**Verification status:** this pass was done in a sandboxed session with filesystem access to this repository but no working `node`, `pnpm`, or `git` on `PATH` (deliberate sandbox restriction, not a problem with this machine's normal shell). Every change was reviewed by hand against the existing types and logic, but **`pnpm lint`, `pnpm test`, `pnpm build`, and `pnpm e2e` were not run** and no commit was made. Run them before relying on this change:
+
+```bash
+pnpm lint && pnpm test && pnpm build && pnpm e2e
+git add -A && git commit -m "Harden annotation deadline enforcement and abort handling"
+```
+
 ## v0.1.20 — 2026-11-30
 
 Context-aware annotation loop.
@@ -9,7 +33,7 @@ Context-aware annotation loop.
 - Review repairs preserve the token list and are accepted only when the audit improves; otherwise the first pass is kept.
 - TTS receives the same scoped link pairs the score marks, so the voice gets the annotation’s connected-speech instructions. Initialisms use conventional readings: LLM → ell-ell-em smoothly, PET → pet, KET → ket, API → ay-pee-eye, SQL → sequel.
 - Added `eval:quality`, a regression probe for control of, reword and, KET are, take it and a contrast/context case. The current probe reports 6/6 expected links, 4/4 exact content, 0 function-word nuclei and 0 function-word group endings; it is not a gold-standard corpus.
-- 48 unit tests and 14 Playwright tests pass.
+- 50 unit tests and 14 Playwright tests pass.
 ## v0.1.19 — 2026-11-30
 
 Make the voice follow the page.

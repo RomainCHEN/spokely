@@ -87,6 +87,13 @@ export function checkRateLimit(ip: string, words: number): RateLimitResult {
 }
 
 export function clientIp(headers: Headers): string {
+  // Per-IP throttling is only as strong as the header below is trustworthy.
+  // `x-vercel-forwarded-for` is set by Vercel's own edge network and cannot
+  // be forged by a client there. Off Vercel, `x-real-ip`/`x-forwarded-for`
+  // are client-controllable unless the reverse proxy strips them before
+  // adding its own -- see the README's "Self-hosting behind your own
+  // reverse proxy" note. The shared daily word budget in `checkRateLimit`
+  // does not depend on IP and still holds even if a client spoofs this.
   // Prefer headers set by the platform over a client-supplied XFF.
   const vercel = headers.get("x-vercel-forwarded-for");
   if (vercel) return vercel.split(",")[0].trim();

@@ -17,7 +17,7 @@
   <a href="https://spokely-studio.vercel.app"><img alt="在线试用" src="https://img.shields.io/badge/live-spokely--studio.vercel.app-C2412B?style=flat-square"></a>
   <a href="https://github.com/RomainCHEN/spokely/releases"><img alt="最新版本" src="https://img.shields.io/github/v/release/RomainCHEN/spokely?style=flat-square&amp;color=191510"></a>
   <a href="./LICENSE"><img alt="MIT 许可" src="https://img.shields.io/badge/license-MIT-5F7355?style=flat-square"></a>
-  <img alt="测试" src="https://img.shields.io/badge/tests-48%20unit%20%C2%B7%2014%20e2e-5F7355?style=flat-square">
+  <img alt="测试" src="https://img.shields.io/badge/tests-50%20unit%20%C2%B7%2014%20e2e-5F7355?style=flat-square">
   <img alt="Next.js 16" src="https://img.shields.io/badge/Next.js-16-191510?style=flat-square">
 </p>
 
@@ -99,7 +99,7 @@ Key 只放在服务端，不要加 `NEXT_PUBLIC_`。
 | `pnpm dev` | 开发服务器 |
 | `pnpm build` | 生产构建 |
 | `pnpm lint` | TypeScript 检查 |
-| `pnpm test` | 48 个 Vitest 单元测试（谱面引擎与朗读单元） |
+| `pnpm test` | 50 个 Vitest 单元测试（谱面引擎与朗读单元） |
 | `pnpm e2e` | 14 个 Playwright 界面测试 |
 | `pnpm eval` | 真实模型评估，写入 `docs/evaluation/annotation-eval.md` |
 

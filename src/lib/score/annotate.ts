@@ -84,6 +84,31 @@ async function annotateChunk(
 ): Promise<ParagraphScore> {
   const system = buildSystemPrompt(preset, accent);
   const user = `${buildUserPrompt(chunk, variation)}\n\nWHOLE-SCRIPT CONTEXT (context only, do not annotate it):\n${context || "(none)"}`;
+  // The pipeline's soft deadline only gates whether a chunk is allowed to
+  // *start* (see `startNext` below). Once a chunk has started, its provider
+  // calls must themselves be bounded by whatever time is actually left,
+  // otherwise a chunk that starts a moment before the deadline can still run
+  // its full default timeout (plus retries), pushing the whole request past
+  // the route's `maxDuration = 60` and causing an ungraceful mid-stream cut
+  // instead of a clean fallback + "done" event.
+  const remainingAtStart = deadline - Date.now();
+  if (remainingAtStart < 3_000) {
+    // Too little budget left to even attempt a call: go straight to the
+    // deterministic fallback instead of throwing, so this still resolves to
+    // a valid ParagraphScore (same shape `startNext`'s own pre-start check
+    // produces) rather than rejecting the chunk's promise with nothing ever
+    // landing in `buffer` for its index.
+    return {
+      index: chunk.index,
+      paragraph: chunk.paragraph,
+      text: chunk.text,
+      groups: fallbackGroups(chunk.tokens),
+      source: "fallback",
+      warning: `Deadline reached before this chunk could start (${Math.round(remainingAtStart)}ms left); offline rhythm rules used.`,
+    };
+  }
+  const primaryTimeoutMs = Math.max(4_000, Math.min(deep ? 45_000 : 20_000, remainingAtStart - 3_000));
+  const primaryAttempts = remainingAtStart < 15_000 ? 1 : undefined;
   try {
     const result = await callDeepSeek({
       system,
@@ -91,21 +116,25 @@ async function annotateChunk(
       signal,
       deep,
       temperature: variation ? 0.72 : 0.3,
+      timeoutMs: primaryTimeoutMs,
+      attempts: primaryAttempts,
     });
     const raw = parseRawPlan(result.content);
     const normalized = normalizePlan(raw.groups, chunk.tokens, { fuse: preset !== "clear" });
     let groups = normalized.groups;
     let issues = auditGroups(groups);
     const reviewedNotes: string[] = [];
-    for (let pass = 0; pass < 2 && issues.length > 0 && Date.now() < deadline - 7_000; pass += 1) {
+    for (let pass = 0; pass < 2 && issues.length > 0 && deadline - Date.now() > 7_000; pass += 1) {
       const before = issues.length;
       try {
+        const reviewRemaining = deadline - Date.now();
+        const reviewTimeoutMs = Math.max(3_000, Math.min(13_000, reviewRemaining - 4_000));
         const reviewed = await callDeepSeek({
           system: buildReviewSystemPrompt(),
           user: buildReviewUserPrompt(chunk, context, { groups: draftFromGroups(groups) }, issues),
           signal,
           temperature: pass === 0 ? 0.15 : 0.1,
-          timeoutMs: 13_000,
+          timeoutMs: reviewTimeoutMs,
           attempts: 1,
         });
         const reviewedRaw = parseRawPlan(reviewed.content);
@@ -141,12 +170,14 @@ async function annotateChunk(
     // with a short deadline; timeouts and HTTP failures already had their retry.
     if (/JSON/i.test(firstMessage) && !deep) {
       try {
+        const retryRemaining = deadline - Date.now();
+        const retryTimeoutMs = Math.max(3_000, Math.min(15_000, retryRemaining - 3_000));
         const retry = await callDeepSeek({
           system,
           user: `${user}\n\nReturn only the JSON object. Do not wrap it in prose or markdown.`,
           signal,
           temperature: 0.2,
-          timeoutMs: 15000,
+          timeoutMs: retryTimeoutMs,
           attempts: 1,
         });
         const raw = parseRawPlan(retry.content);
@@ -230,6 +261,19 @@ export async function* annotateScript(options: AnnotateOptions): AsyncGenerator<
           buffer.set(paragraph.index, paragraph);
           if (paragraph.source === "fallback") fallbacks += 1;
           return paragraph.index;
+        })
+        .catch(() => {
+          // annotateChunk only ever rejects when the shared AbortSignal was
+          // aborted (every other failure mode resolves to a fallback
+          // ParagraphScore). When the client cancels mid-stream, several
+          // chunks can be in flight at once; only the first rejection needs
+          // to reach the `Promise.race` below (the generator exits via the
+          // `signal.aborted` check at the top of the loop). Without this
+          // handler, every *other* pending chunk's rejection becomes an
+          // unhandled promise rejection after the generator has already
+          // returned, which can crash a warm Node/serverless process and
+          // take down unrelated in-flight requests on the same instance.
+          return chunk.index;
         })
         .finally(() => {
           pending.delete(chunk.index);
