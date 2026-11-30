@@ -3,6 +3,7 @@ import { z } from "zod";
 import { hasCachedSpeech, hasInflightSpeech, synthesizeSpeech } from "@/lib/ai/mimo";
 import { TTS_REQUEST_MAX } from "@/lib/speech";
 import { checkTtsRate, clientIp } from "@/lib/rate-limit";
+import { isCrossSiteBrowserRequest } from "@/lib/origin-guard";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
@@ -15,6 +16,10 @@ const BodySchema = z.object({
 });
 
 export async function POST(request: NextRequest) {
+  if (isCrossSiteBrowserRequest(request.headers)) {
+    return Response.json({ error: "Cross-site requests are not allowed." }, { status: 403 });
+  }
+
   let body: unknown;
   try {
     body = await request.json();

@@ -5,6 +5,7 @@ import { isPresetId } from "@/lib/score/presets";
 import { ACCENTS } from "@/lib/score/types";
 import { tokenizeScript } from "@/lib/score/tokenize";
 import { checkRateLimit, clientIp } from "@/lib/rate-limit";
+import { isCrossSiteBrowserRequest } from "@/lib/origin-guard";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
@@ -25,6 +26,10 @@ function jsonError(message: string, status: number, extra: Record<string, unknow
 }
 
 export async function POST(request: NextRequest) {
+  if (isCrossSiteBrowserRequest(request.headers)) {
+    return jsonError("Cross-site requests are not allowed.", 403);
+  }
+
   let body: unknown;
   try {
     body = await request.json();
