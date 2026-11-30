@@ -528,7 +528,7 @@ export function StudioClient() {
       const evictChunk = (index: number) => {
         const chunk = chunks[index]?.text;
         if (!chunk) return;
-        const cacheKey = `${chunk}\u0000${(hints ?? []).join("\u0000")}`;
+        const cacheKey = `${chunk}\u0000${(hints ?? []).join("\u0000")}\u0000${preset}`;
         const cached = ttsCache.current.get(cacheKey);
         if (!cached) return;
         URL.revokeObjectURL(cached);
@@ -541,13 +541,13 @@ export function StudioClient() {
         const task = (async () => {
           const chunk = chunks[index]?.text;
           if (!chunk) throw new Error(c.ttsUnavailable);
-          const cacheKey = `${chunk}\u0000${(hints ?? []).join("\u0000")}`;
+          const cacheKey = `${chunk}\u0000${(hints ?? []).join("\u0000")}\u0000${preset}`;
           const cached = ttsCache.current.get(cacheKey);
           if (cached) return cached;
           const response = await fetch("/api/tts", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ text: chunk, hints }),
+            body: JSON.stringify({ text: chunk, hints, preset }),
             signal: AbortSignal.any([controller.signal, AbortSignal.timeout(30_000)]),
           });
           if (!response.ok) {
@@ -673,7 +673,7 @@ export function StudioClient() {
 
       playFrom(startAt);
     },
-    [playingGroup, loadingGroup, paused, cancelPlayback, c.audioError, c.autoplayBlocked, c.ttsUnavailable],
+    [playingGroup, loadingGroup, paused, preset, cancelPlayback, c.audioError, c.autoplayBlocked, c.ttsUnavailable],
   );
 
   const copyScore = useCallback(async () => {

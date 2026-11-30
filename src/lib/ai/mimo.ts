@@ -1,11 +1,13 @@
 import { createHash } from "node:crypto";
 import { normalizeTtsText } from "@/lib/speech";
+import { isPresetId, type PresetId } from "@/lib/score/presets";
 
 export interface TtsOptions {
   text: string;
   voice?: string;
   style?: string;
   hints?: string[];
+  preset?: string;
   signal?: AbortSignal;
 }
 
@@ -50,39 +52,56 @@ function config() {
   return { key, base, model, voice };
 }
 
-export const TTS_STYLE =
-  "Warm, confident American English speaker in their late twenties. Natural connected speech, relaxed jaw, clear consonants, conversational rather than announcer-like. Medium pace with honest pauses. Do not over-articulate; let weak forms reduce. Carry a final consonant into a following vowel instead of releasing it (control of, reword and). Hyphenated letter names are one initialism; say them smoothly, without long pauses between letters.";
+const TTS_COMMON =
+  "Warm, confident American English speaker in their late twenties. Natural connected speech, relaxed jaw, clear consonants, conversational rather than announcer-like. Do not over-articulate; let weak forms reduce. Carry a final consonant into a following vowel instead of releasing it (control of, reword and). Dotted letter names like N.Y.U. are one initialism; say them smoothly, without long pauses between letters.";
 
-function styleForHints(hints?: string[]): string {
+const PRESET_DELIVERY: Record<PresetId, string> = {
+  natural:
+    "Medium pace with honest pauses and a lively, conversational tone range. Let thought groups breathe without sounding rehearsed.",
+  clear:
+    "Prioritise intelligibility over native-like reduction: slightly slower, crisper consonants, more breathing room, and firm stress on the focus word. Stay natural rather than announcer-like.",
+  executive:
+    "Sound authoritative and controlled: deliberate pace, grounded pitch, decisive falls at the ends of claims, and purposeful pauses. Do not sing-song.",
+  story:
+    "Sound like a narrator drawing the listener in: a wider pitch range, expressive but not theatrical, with dramatic beats and fall-rise colour where the line invites them.",
+};
+
+export function ttsStyleForPreset(preset?: string): string {
+  const id = isPresetId(preset) ? preset : "natural";
+  return `${TTS_COMMON} ${PRESET_DELIVERY[id]}`;
+}
+
+function styleForHints(hints?: string[], preset?: string): string {
   const clean = (hints ?? [])
     .map((hint) => hint.replace(/\s+/g, " ").trim())
     .filter((hint) => hint.length > 0 && hint.length <= 48)
     .slice(0, 8);
-  if (!clean.length) return TTS_STYLE;
-  return `${TTS_STYLE} In this line, connect these word pairs without a pause: ${clean.join("; ")}.`;
+  const base = ttsStyleForPreset(preset);
+  if (!clean.length) return base;
+  return `${base} In this line, connect these word pairs without a pause: ${clean.join("; ")}.`;
 }
 
 function speechKey(text: string, voice: string, style: string, model: string): string {
   return createHash("sha256").update(`${model}|${voice}|${style}|${text}`).digest("hex");
 }
 
-function cacheKeyFor(text: string, voice?: string, hints?: string[]): string {
+function cacheKeyFor(text: string, voice?: string, hints?: string[], preset?: string): string {
   const model = process.env.TTS_MODEL || "mimo-v2.5-tts";
   const selectedVoice = voice || process.env.TTS_VOICE || "mimo_default";
-  return speechKey(normalizeTtsText(text), selectedVoice, styleForHints(hints), model);
+  return speechKey(normalizeTtsText(text), selectedVoice, styleForHints(hints, preset), model);
 }
 
 /** Cache hits should not consume the synthesis rate budget. */
-export function hasCachedSpeech(text: string, voice?: string, hints?: string[]): boolean {
-  return cache.has(cacheKeyFor(text, voice, hints));
+export function hasCachedSpeech(text: string, voice?: string, hints?: string[], preset?: string): boolean {
+  return cache.has(cacheKeyFor(text, voice, hints, preset));
 }
 
 /**
  * A concurrent request already synthesizing this key will not cost another
  * provider call, so it should not consume the synthesis rate budget either.
  */
-export function hasInflightSpeech(text: string, voice?: string, hints?: string[]): boolean {
-  return inflight.has(cacheKeyFor(text, voice, hints));
+export function hasInflightSpeech(text: string, voice?: string, hints?: string[], preset?: string): boolean {
+  return inflight.has(cacheKeyFor(text, voice, hints, preset));
 }
 
 const UPSTREAM_TIMEOUT_MS = 20_000;
@@ -168,7 +187,7 @@ export async function synthesizeSpeech(options: TtsOptions): Promise<TtsResult> 
   const started = Date.now();
   const { key: apiKey, base, model, voice: defaultVoice } = config();
   const voice = options.voice || defaultVoice;
-  const style = options.style || styleForHints(options.hints);
+  const style = options.style || styleForHints(options.hints, options.preset);
   const text = normalizeTtsText(options.text);
   if (!text) throw new Error("Nothing to say");
 
