@@ -92,6 +92,7 @@ Open <http://localhost:3000>. The landing page is static; the studio calls the A
 | `RATE_LIMIT_REQUESTS_PER_HOUR` | no | per-IP annotation requests per hour (default 40) |
 | `RATE_LIMIT_WORDS_PER_DAY` | no | per-IP annotation words per day (default 20,000) |
 | `TTS_REQUESTS_PER_HOUR` | no | per-IP voice-preview requests per hour (default 240; cache hits are free) |
+| `DAILY_TTS_BUDGET` | no | per-instance voice-preview budget (default 2,000; cache hits and in-flight joins are free) |
 
 Keys stay **server-side**. Never prefix them with `NEXT_PUBLIC_`.
 

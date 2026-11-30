@@ -7,6 +7,7 @@ interface Bucket {
 
 const buckets = new Map<string, Bucket>();
 let globalWordCount = 0;
+let globalTtsCount = 0;
 let globalDayReset = nextUtcMidnight();
 
 const HOUR = 60 * 60 * 1000;
@@ -30,6 +31,16 @@ function numberFromEnv(name: string, fallback: number): number {
   return Number.isFinite(value) && value > 0 ? value : fallback;
 }
 
+function resetDailyCounters(now: number): void {
+  if (now < globalDayReset) return;
+  globalWordCount = 0;
+  globalTtsCount = 0;
+  globalDayReset = nextUtcMidnight();
+  for (const [key, bucket] of buckets) {
+    if (now >= bucket.dayReset) buckets.delete(key);
+  }
+}
+
 export interface RateLimitResult {
   ok: boolean;
   reason?: "rate" | "words" | "budget";
@@ -38,13 +49,7 @@ export interface RateLimitResult {
 
 export function checkRateLimit(ip: string, words: number): RateLimitResult {
   const now = Date.now();
-  if (now >= globalDayReset) {
-    globalWordCount = 0;
-    globalDayReset = nextUtcMidnight();
-    for (const [key, bucket] of buckets) {
-      if (now >= bucket.dayReset) buckets.delete(key);
-    }
-  }
+  resetDailyCounters(now);
 
   const budget = numberFromEnv("DAILY_WORD_BUDGET", 60_000);
   if (globalWordCount + words > budget) {
@@ -106,20 +111,30 @@ export function clientIp(headers: Headers): string {
 
 const ttsBuckets = new Map<string, { count: number; resetAt: number }>();
 
-export function checkTtsRate(ip: string, units = 1): { ok: boolean; retryAfter?: number } {
+export function checkTtsRate(
+  ip: string,
+  units = 1,
+): { ok: boolean; retryAfter?: number; reason?: "rate" | "budget" } {
   const now = Date.now();
-  const limit = numberFromEnv("TTS_REQUESTS_PER_HOUR", 240);
+  resetDailyCounters(now);
+
   const weight = Math.max(1, Math.ceil(units));
-  const bucket = ttsBuckets.get(ip);
+  const budget = numberFromEnv("DAILY_TTS_BUDGET", 2000);
+  if (globalTtsCount + weight > budget) {
+    return { ok: false, reason: "budget", retryAfter: Math.ceil((globalDayReset - now) / 1000) };
+  }
+
+  const limit = numberFromEnv("TTS_REQUESTS_PER_HOUR", 240);
+  let bucket = ttsBuckets.get(ip);
   if (!bucket || now >= bucket.resetAt) {
-    ttsBuckets.set(ip, { count: weight, resetAt: now + HOUR });
-    capBuckets(ttsBuckets);
-    return { ok: true };
+    bucket = { count: 0, resetAt: now + HOUR };
+    ttsBuckets.set(ip, bucket);
   }
   if (bucket.count + weight > limit) {
-    return { ok: false, retryAfter: Math.ceil((bucket.resetAt - now) / 1000) };
+    return { ok: false, reason: "rate", retryAfter: Math.ceil((bucket.resetAt - now) / 1000) };
   }
   bucket.count += weight;
+  globalTtsCount += weight;
   capBuckets(ttsBuckets);
   return { ok: true };
 }

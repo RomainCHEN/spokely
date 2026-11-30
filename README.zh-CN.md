@@ -89,6 +89,7 @@ pnpm dev
 | `MIMO_BASE_URL` | 否 | 默认 `https://api.xiaomimimo.com/v1` |
 | `TTS_MODEL` / `TTS_VOICE` | 否 | 默认 `mimo-v2.5-tts` / `mimo_default` |
 | `DAILY_WORD_BUDGET` | 否 | 单实例演示额度，默认 60,000 |
+| `DAILY_TTS_BUDGET` | 否 | 单实例语音预览额度，默认 2,000（缓存命中与并入进行中请求的调用不计） |
 
 Key 只放在服务端，不要加 `NEXT_PUBLIC_`。
 

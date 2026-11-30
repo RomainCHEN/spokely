@@ -38,8 +38,12 @@ export async function POST(request: NextRequest) {
     ? { ok: true as const }
     : checkTtsRate(clientIp(request.headers));
   if (!limit.ok) {
+    const message =
+      limit.reason === "budget"
+        ? "The shared daily voice budget is used up. Please come back tomorrow."
+        : "Voice preview limit reached. Try again later.";
     return Response.json(
-      { error: "Voice preview limit reached. Try again later." },
+      { error: message, reason: limit.reason },
       { status: 429, headers: { "Retry-After": String(limit.retryAfter ?? 3600) } },
     );
   }
