@@ -416,6 +416,20 @@ body::after {
   text-decoration: none;
 }
 
+.gap-nucleus-pulse .score-token[data-nucleus="true"] {
+  animation: gap-nucleus-pulse 1.2s cubic-bezier(0.22, 1, 0.36, 1) 1 both;
+}
+
+@keyframes gap-nucleus-pulse {
+  0%,
+  100% {
+    background-color: transparent;
+  }
+  35% {
+    background-color: color-mix(in srgb, var(--color-accent) 18%, transparent);
+  }
+}
+
 .score-contour {
   position: absolute;
   left: -0.04em;

@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useRef } from "react";
 import {
   ArrowRight,
   ArrowUpRight,
@@ -14,6 +15,7 @@ import {
   Sparkles,
   Waves,
 } from "lucide-react";
+import { useInView, useReducedMotion } from "motion/react";
 import { ScoreView } from "@/components/score/score-view";
 import { ButtonLink, Pill } from "@/components/ui";
 import { GAP_PLAIN, GAP_SCORE } from "@/lib/demo";
@@ -25,6 +27,10 @@ import { useLang } from "@/lib/i18n";
 export function Gap() {
   const { t } = useLang();
   const g = t.gap;
+  const scorePanelRef = useRef<HTMLDivElement>(null);
+  const scoreInView = useInView(scorePanelRef, { once: true, amount: 0.4 });
+  const reduceMotion = useReducedMotion();
+  const pulseNucleus = scoreInView && !reduceMotion;
   return (
     <section className="border-y border-rule bg-paper-deep/45">
       <div className="container-page py-20 md:py-28">
@@ -48,7 +54,13 @@ export function Gap() {
                 <p className="mt-6 font-serif text-[1.6rem] leading-[1.5] text-ink-soft">{GAP_PLAIN}</p>
               </div>
 
-              <div className="relative rounded-2xl border border-ink/15 bg-paper-raise p-5 shadow-paper sm:translate-y-6">
+              <div
+                ref={scorePanelRef}
+                className={cn(
+                  "relative rounded-2xl border border-ink/15 bg-paper-raise p-5 shadow-paper sm:translate-y-6",
+                  pulseNucleus && "gap-nucleus-pulse",
+                )}
+              >
                 <div className="flex items-center justify-between border-b border-rule pb-3">
                   <span className="font-mono text-[9px] uppercase tracking-[0.14em] text-accent-ink">{g.scoreLabel}</span>
                   <span className="font-mono text-[10px] uppercase tracking-[0.14em] text-muted">{g.scoreMeta}</span>
