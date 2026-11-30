@@ -7,7 +7,7 @@ import { useLang } from "@/lib/i18n";
 import { buttonClass } from "@/components/ui";
 
 export function Film() {
-  const { t, lang } = useLang();
+  const { t } = useLang();
   const c = t.film;
   const videoRef = useRef<HTMLVideoElement>(null);
   const [started, setStarted] = useState(false);
@@ -39,20 +39,6 @@ export function Film() {
               aria-describedby="film-description"
             >
               <source src="/media/spokely-promo.mp4" type="video/mp4" />
-              <track
-                kind="captions"
-                src="/media/spokely-promo-en.vtt"
-                srcLang="en"
-                label="English"
-                default={lang === "en"}
-              />
-              <track
-                kind="captions"
-                src="/media/spokely-promo-zh.vtt"
-                srcLang="zh"
-                label="中文"
-                default={lang === "zh"}
-              />
               <a href="/media/spokely-promo.mp4">{c.aria}</a>
             </video>
             {!started ? (

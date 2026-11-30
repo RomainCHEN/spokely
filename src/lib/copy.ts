@@ -70,12 +70,12 @@ const en = {
   film: {
     eyebrow: "The film",
     title: "See the score move.",
-    note: "40 seconds · sound on",
+    note: "20 seconds · captions on",
     cta: "Open the studio",
     play: "Play the film",
     aria: "Spokely product film: from a script to a prosody score.",
     description:
-      "A 40-second product film. The only speech is the synthetic reference voice of the example line.",
+      "A 20-second product film built from the real studio and rehearsal screens — no narration, the captions carry it.",
   },
   gap: {
     eyebrow: "The gap",
@@ -517,11 +517,11 @@ COPY.zh = {
   film: {
     eyebrow: "宣传片",
     title: "看谱面动起来。",
-    note: "40 秒 · 建议打开声音",
+    note: "20 秒 · 无需开声音",
     cta: "用你的稿子试一次",
     play: "播放宣传片",
     aria: "Spokely 产品宣传片：从稿子到韵律谱。",
-    description: "40 秒产品宣传片。片中的人声是示例句的合成参考音。",
+    description: "20 秒产品宣传片,画面来自真实的工作台与排练界面。全程没有人声旁白,字幕已经写清楚了。",
   },
   gap: {
     eyebrow: "断层",
