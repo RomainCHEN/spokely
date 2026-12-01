@@ -38,6 +38,7 @@ import { tokenizeScript } from "@/lib/score/tokenize";
 import type { Accent, ParagraphScore, Score } from "@/lib/score/types";
 import { ACCENTS } from "@/lib/score/types";
 import type { AnnotationEvent } from "@/lib/score/annotate";
+import { groupChunks, type PlaybackChunk } from "@/lib/score/playback";
 import type { TtsProsody } from "@/lib/score/tts-prosody";
 import { SAMPLES } from "@/lib/samples";
 import { cn } from "@/lib/cn";
@@ -48,7 +49,6 @@ const STORAGE_KEY = "spokely.session.v3";
 const MAX_WORDS = 1000;
 
 type Phase = "idle" | "scoring" | "ready" | "error";
-type PlaybackChunk = { text: string; paragraphIndex?: number; prosody?: TtsProsody };
 
 interface Session {
   script: string;
@@ -444,8 +444,8 @@ export function StudioClient() {
       text: string,
       hints?: string[],
       prosody?: TtsProsody,
-      startAt = 0,
       chunkMeta?: PlaybackChunk[],
+      startAt = 0,
     ) => {
       if (playingGroup === id) {
         const audio = audioRef.current;
@@ -512,11 +512,13 @@ export function StudioClient() {
         chunkMeta?.length
           ? chunkMeta
           : prosody && text.length <= TTS_REQUEST_MAX
-            ? [{ text, prosody }]
+            ? [{ text, prosody, pause: prosody.pause }]
             : splitSpeechText(text).map((chunk) => ({ text: chunk }));
       lastPlayRef.current = { id, text, chunks, hints };
-      const ttsKey = (chunk: PlaybackChunk) =>
-        `${chunk.text}\u0000${(hints ?? []).join("\u0000")}\u0000${preset}\u0000${JSON.stringify(chunk.prosody ?? null)}`;
+      const ttsKey = (chunk: PlaybackChunk) => {
+        const chunkHints = chunk.hints ?? hints;
+        return `${chunk.text}\u0000${(chunkHints ?? []).join("\u0000")}\u0000${preset}\u0000${JSON.stringify(chunk.prosody ?? null)}`;
+      };
       setPlaybackProgress({ index: 0, total: chunks.length });
       if (!chunks.length) {
         setPlayingGroup(null);
@@ -561,7 +563,7 @@ export function StudioClient() {
           const response = await fetch("/api/tts", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ text: chunk.text, hints, preset, prosody: chunk.prosody }),
+            body: JSON.stringify({ text: chunk.text, hints: chunk.hints ?? hints, preset, prosody: chunk.prosody }),
             signal: AbortSignal.any([controller.signal, AbortSignal.timeout(30_000)]),
           });
           if (!response.ok) {
@@ -748,12 +750,7 @@ export function StudioClient() {
 
   const fullChunks = useMemo<PlaybackChunk[]>(
     () =>
-      shownScore?.paragraphs.flatMap((paragraph) =>
-        splitSpeechText(paragraph.text).map((text) => ({
-          text,
-          paragraphIndex: paragraph.index,
-        })),
-      ) ?? [],
+      shownScore?.paragraphs.flatMap((paragraph) => groupChunks(paragraph.groups, paragraph.index)) ?? [],
     [shownScore],
   );
   const fullHints = useMemo(
@@ -1007,7 +1004,7 @@ export function StudioClient() {
                     <button
                       type="button"
                       onClick={() =>
-                      void handlePlayGroup("full", fullText, fullHints, undefined, 0, fullChunks)
+                      void handlePlayGroup("full", fullText, fullHints, undefined, fullChunks, 0)
                     }
                       className={buttonClass("secondary", "sm", "h-11 shrink-0 gap-2 whitespace-nowrap")}
                       aria-label={
@@ -1260,8 +1257,8 @@ export function StudioClient() {
                                 last.text,
                                 last.hints,
                                 undefined,
-                                last.failedAt ?? 0,
                                 last.chunks,
+                                last.failedAt ?? 0,
                               );
                           }}
                           className="mt-1 font-medium text-accent-ink underline decoration-accent/30 underline-offset-2 hover:decoration-current"

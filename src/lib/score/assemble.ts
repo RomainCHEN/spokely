@@ -1,7 +1,7 @@
-import type { Accent, ParagraphScore, Score, ScoreStats, ScoreGroup } from "./types";
+import type { Accent, ParagraphScore, Pause, Score, ScoreStats, ScoreGroup } from "./types";
 import { PAUSE_LABELS } from "./types";
 
-const PAUSE_SECONDS: Record<string, number> = {
+export const PAUSE_SECONDS: Record<Pause, number> = {
   none: 0,
   micro: 0.22,
   breath: 0.65,

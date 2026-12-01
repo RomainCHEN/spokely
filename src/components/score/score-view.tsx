@@ -8,6 +8,7 @@ import { isPunctuationToken, isWeakable } from "@/lib/score/lexicon";
 import { speechUnits } from "@/lib/score/speech-units";
 import { ttsLinkHints } from "@/lib/score/tts";
 import { prosodyFromGroup, type TtsProsody } from "@/lib/score/tts-prosody";
+import { groupChunks, type PlaybackChunk } from "@/lib/score/playback";
 import type { ScoreLayers } from "@/lib/score/layers";
 import { DEFAULT_LAYERS } from "@/lib/score/layers";
 import { useLang } from "@/lib/i18n";
@@ -23,7 +24,13 @@ interface ScoreViewProps {
   loadingGroup?: string | null;
   paused?: boolean;
   activeParagraph?: number | null;
-  onPlayGroup?: (id: string, text: string, hints?: string[], prosody?: TtsProsody) => void;
+  onPlayGroup?: (
+    id: string,
+    text: string,
+    hints?: string[],
+    prosody?: TtsProsody,
+    chunks?: PlaybackChunk[],
+  ) => void;
   className?: string;
 }
 
@@ -59,6 +66,7 @@ function BlockPlay({
   loading,
   paused,
   hints,
+  chunks,
   onPlay,
 }: {
   id: string;
@@ -69,7 +77,14 @@ function BlockPlay({
   loading: boolean;
   paused: boolean;
   hints: string[];
-  onPlay: (id: string, text: string, hints?: string[], prosody?: TtsProsody) => void;
+  chunks?: PlaybackChunk[];
+  onPlay: (
+    id: string,
+    text: string,
+    hints?: string[],
+    prosody?: TtsProsody,
+    chunks?: PlaybackChunk[],
+  ) => void;
 }) {
   const { t } = useLang();
   const action = playing ? (paused ? t.score.resumeAudio : t.score.pauseAudio) : ariaLabel;
@@ -78,7 +93,7 @@ function BlockPlay({
       type="button"
       className="score-block-play no-print"
       data-active={playing || undefined}
-      onClick={() => onPlay(id, text, hints)}
+      onClick={() => onPlay(id, text, hints, undefined, chunks)}
       aria-label={`${action}: ${label}`}
       aria-pressed={playing && !paused}
       aria-busy={loading}
@@ -110,7 +125,13 @@ function Line({
   groupId: string;
   layers: ScoreLayers;
   showPlay: boolean;
-  onPlayGroup?: (id: string, text: string, hints?: string[], prosody?: TtsProsody) => void;
+  onPlayGroup?: (
+    id: string,
+    text: string,
+    hints?: string[],
+    prosody?: TtsProsody,
+    chunks?: PlaybackChunk[],
+  ) => void;
   playing: boolean;
   loading: boolean;
   paused: boolean;
@@ -300,6 +321,7 @@ export function ScoreView({
                   loading={loadingGroup === `para-${paragraph.index}`}
                   paused={paused}
                   hints={ttsLinkHints(paragraph.groups)}
+                  chunks={groupChunks(paragraph.groups, paragraph.index)}
                   onPlay={onPlayGroup}
                 />
                 {units.length > 1
@@ -322,6 +344,10 @@ export function ScoreView({
                         loading={loadingGroup === unit.id}
                         paused={paused}
                         hints={ttsLinkHints(paragraph.groups.slice(unit.startGroup, unit.endGroup + 1))}
+                        chunks={groupChunks(
+                          paragraph.groups.slice(unit.startGroup, unit.endGroup + 1),
+                          paragraph.index,
+                        )}
                         onPlay={onPlayGroup}
                       />
                     ))

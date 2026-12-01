@@ -330,10 +330,10 @@ test("teleprompter duration stepper stays in sync with the header estimate", asy
 
 test("offers full, paragraph, and sentence-group playback", async ({ page }) => {
   await mockStudio(page);
-  let ttsBody: { text?: string } | null = null;
+  const ttsBodies: { text?: string }[] = [];
   await page.route("**/api/tts", async (route) => {
-    ttsBody = (await route.request().postDataJSON()) as { text?: string };
-    await route.fulfill({ status: 200, contentType: "audio/mpeg", body: Buffer.alloc(0) });
+    ttsBodies.push((await route.request().postDataJSON()) as { text?: string });
+    await route.fulfill({ status: 200, contentType: "audio/wav", body: silentWav(0.5) });
   });
   await page.goto("/studio");
   await page.fill("#script", DEMO_SCRIPT);
@@ -345,8 +345,11 @@ test("offers full, paragraph, and sentence-group playback", async ({ page }) => 
   await expect(page.getByRole("button", { name: /Read this sentence group/i }).first()).toBeVisible();
 
   await page.getByRole("button", { name: /Read the full script/i }).click();
-  await expect.poll(() => ttsBody?.text ?? "").toContain("Most of us can write the words.");
-  expect(ttsBody!.text).toContain("we're here to shape the line.");
+  await expect.poll(() => ttsBodies.length, { timeout: 15_000 }).toBe(6);
+  const texts = ttsBodies.map((body) => body.text ?? "");
+  expect(new Set(texts).size).toBe(6);
+  expect(texts.some((text) => text.includes("Most of us can write the words."))).toBe(true);
+  expect(texts.some((text) => text.includes("we're here to shape the line."))).toBe(true);
 });
 
 
