@@ -12,6 +12,8 @@ export interface AsrOptions {
   audio: Buffer;
   contentType: string;
   model?: string;
+  /** Request timeout; defaults to 20 s. */
+  timeoutMs?: number;
 }
 
 function audioFormat(contentType: string): "mp3" | "wav" {
@@ -42,7 +44,7 @@ export async function transcribeSpeech(options: AsrOptions): Promise<string> {
     method: "POST",
     headers: { Authorization: `Bearer ${options.apiKey}`, "Content-Type": "application/json" },
     body: JSON.stringify(body),
-    signal: AbortSignal.timeout(ASR_TIMEOUT_MS),
+    signal: AbortSignal.timeout(options.timeoutMs ?? ASR_TIMEOUT_MS),
   });
   if (!response.ok) {
     const detail = await response.text().catch(() => "");

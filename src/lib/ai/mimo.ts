@@ -55,11 +55,28 @@ interface VerifiedSpeech extends SpeechAudio {
 /** Synthesis attempts per clip; each one is checked by speech recognition. */
 export const MAX_SYNTHESIS_ATTEMPTS = 3;
 /**
- * No new attempt starts after this much time. An attempt is at most two
- * provider requests with 20 s timeouts each, so the worst case is about
- * 15 + 40 s, inside the route's 60 s limit and the client's 60 s timeout.
+ * Total time all attempts for one clip may use. The route's maxDuration is
+ * 60 s and the client gives up at 60 s, so this leaves 10 s for parsing the
+ * request, sending the clip and network time.
  */
-const ATTEMPT_DEADLINE_MS = 15_000;
+export const SYNTHESIS_BUDGET_MS = 50_000;
+/**
+ * The least time a new attempt is assumed to need. Measured on 2026-12-01:
+ * one synthesis + one recognition call took 5.6–11.3 s (median 8.1 s), so
+ * 12 s covers the slowest seen. If an earlier attempt in the same request was
+ * slower, that slower time is used instead.
+ */
+export const MIN_ATTEMPT_ESTIMATE_MS = 12_000;
+
+/**
+ * Whether another attempt should start: only if the time left in the budget
+ * covers the expected length of one more attempt. One slow attempt no longer
+ * uses up the retries on its own, as a flat cutoff did.
+ */
+export function canStartAttempt(elapsedMs: number, slowestAttemptMs: number): boolean {
+  const remaining = SYNTHESIS_BUDGET_MS - elapsedMs;
+  return remaining >= Math.max(MIN_ATTEMPT_ESTIMATE_MS, slowestAttemptMs);
+}
 
 /**
  * Every synthesis attempt that returned audio failed the transcript check,
@@ -255,7 +272,7 @@ interface UpstreamOptions {
 }
 
 /** One synthesis request. Throws on a network, HTTP or empty-audio failure. */
-async function requestAudio(options: UpstreamOptions): Promise<SpeechAudio> {
+async function requestAudio(options: UpstreamOptions, timeoutMs: number): Promise<SpeechAudio> {
   const body = {
     model: options.model,
     messages: [
@@ -268,7 +285,7 @@ async function requestAudio(options: UpstreamOptions): Promise<SpeechAudio> {
     method: "POST",
     headers: { Authorization: `Bearer ${options.apiKey}`, "Content-Type": "application/json" },
     body: JSON.stringify(body),
-    signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS),
+    signal: AbortSignal.timeout(timeoutMs),
   });
   if (!response.ok) {
     const detail = await response.text().catch(() => "");
@@ -289,25 +306,35 @@ async function requestAudio(options: UpstreamOptions): Promise<SpeechAudio> {
  * hears it: the voice sometimes repeats, drops or invents words. Up to
  * MAX_SYNTHESIS_ATTEMPTS synthesis requests, each followed by one recognition
  * request. A failed synthesis request, a recognition failure and a transcript
- * mismatch each use up one attempt. Only a verified clip is cached or
- * returned.
+ * mismatch each use up one attempt. Attempts share SYNTHESIS_BUDGET_MS: a
+ * new one starts only if canStartAttempt says it fits, and every provider
+ * request's timeout is capped at the time left, so a hung request cannot
+ * overrun the budget. Only a verified clip is cached or returned.
  */
 async function synthesizeUpstream(options: UpstreamOptions): Promise<VerifiedSpeech> {
   const started = Date.now();
+  const deadline = started + SYNTHESIS_BUDGET_MS;
+  const timeLeft = () => Math.max(1, Math.min(UPSTREAM_TIMEOUT_MS, deadline - Date.now()));
   const attempts: VerificationAttempt[] = [];
   let providerCalls = 0;
   let lastSynthesisError: unknown;
+  let slowestAttemptMs = 0;
 
   for (let attempt = 0; attempt < MAX_SYNTHESIS_ATTEMPTS; attempt += 1) {
-    if (attempt > 0 && Date.now() - started > ATTEMPT_DEADLINE_MS) break;
+    if (attempt > 0 && !canStartAttempt(Date.now() - started, slowestAttemptMs)) break;
+    const attemptStarted = Date.now();
+    const finishAttempt = () => {
+      slowestAttemptMs = Math.max(slowestAttemptMs, Date.now() - attemptStarted);
+    };
 
     let speech: SpeechAudio;
     providerCalls += 1;
     try {
-      speech = await requestAudio(options);
+      speech = await requestAudio(options, timeLeft());
     } catch (error) {
       lastSynthesisError = error;
       attempts.push({ outcome: "tts-failed", error: messageOf(error) });
+      finishAttempt();
       if (attempt < MAX_SYNTHESIS_ATTEMPTS - 1) await new Promise((resolve) => setTimeout(resolve, 600));
       continue;
     }
@@ -320,11 +347,14 @@ async function synthesizeUpstream(options: UpstreamOptions): Promise<VerifiedSpe
         base: options.base,
         audio: speech.audio,
         contentType: speech.contentType,
+        timeoutMs: timeLeft(),
       });
     } catch (error) {
       attempts.push({ outcome: "asr-failed", error: messageOf(error) });
+      finishAttempt();
       continue;
     }
+    finishAttempt();
 
     const match = compareTranscript(options.text, heard);
     if (match.ok) {

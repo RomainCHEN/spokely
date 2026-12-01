@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
+  canStartAttempt,
   hasCachedSpeech,
   hasInflightSpeech,
   MAX_SYNTHESIS_ATTEMPTS,
@@ -10,8 +11,92 @@ import {
 import { stubMimoFetch, ttsAudioResponse } from "./helpers/mimo-fetch";
 
 afterEach(() => {
+  vi.useRealTimers();
   vi.unstubAllEnvs();
   vi.unstubAllGlobals();
+});
+
+describe("attempt time budget", () => {
+  it("starts another attempt only when the time left covers one", () => {
+    // The real failure: a 15.2 s first attempt used to block any retry.
+    expect(canStartAttempt(15_200, 15_200)).toBe(true);
+    // Typical attempts leave room for a third.
+    expect(canStartAttempt(17_000, 9_000)).toBe(true);
+    // 10 s left is less than the 12 s minimum estimate.
+    expect(canStartAttempt(40_000, 8_000)).toBe(false);
+    // 20 s left, but this request's attempts have been taking 21 s.
+    expect(canStartAttempt(30_000, 21_000)).toBe(false);
+  });
+
+  it("retries after a slow first attempt instead of giving up", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.stubEnv("MIMO_API_KEY", "test-key");
+    const mimo = stubMimoFetch({
+      tts: (n) => {
+        vi.setSystemTime(Date.now() + (n === 0 ? 15_000 : 6_000));
+        return ttsAudioResponse(`clip-${n}`);
+      },
+      heard: (n, said) => {
+        vi.setSystemTime(Date.now() + 1_500);
+        return n === 0 ? "Budget probe slow first wrong words." : said;
+      },
+    });
+
+    const result = await synthesizeSpeech({ text: "Budget probe slow first." });
+
+    expect(result.attempts.map((attempt) => attempt.outcome)).toEqual(["mismatch", "verified"]);
+    expect(mimo.ttsCalls).toBe(2);
+  });
+
+  it("stops when the next attempt would not fit in the budget", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.stubEnv("MIMO_API_KEY", "test-key");
+    const mimo = stubMimoFetch({
+      tts: () => {
+        vi.setSystemTime(Date.now() + 18_000);
+        return ttsAudioResponse();
+      },
+      heard: () => {
+        vi.setSystemTime(Date.now() + 2_000);
+        return "Something else entirely.";
+      },
+    });
+
+    const failure = await synthesizeSpeech({ text: "Budget probe always slow." }).catch((error) => error);
+
+    // 2 attempts × 20 s = 40 s used; 10 s left is less than one 20 s attempt.
+    expect(failure).toBeInstanceOf(SpeechVerificationError);
+    expect((failure as SpeechVerificationError).attempts).toHaveLength(2);
+    expect(mimo.ttsCalls).toBe(2);
+  });
+
+  it("caps each provider request's timeout at the time left in the budget", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.stubEnv("MIMO_API_KEY", "test-key");
+    const timeouts: number[] = [];
+    const realTimeout = AbortSignal.timeout.bind(AbortSignal);
+    vi.spyOn(AbortSignal, "timeout").mockImplementation((ms: number) => {
+      timeouts.push(ms);
+      return realTimeout(ms);
+    });
+    stubMimoFetch({
+      tts: () => {
+        vi.setSystemTime(Date.now() + 19_000);
+        return ttsAudioResponse();
+      },
+      heard: () => {
+        vi.setSystemTime(Date.now() + 1_000);
+        return "Something else entirely.";
+      },
+    });
+
+    await synthesizeSpeech({ text: "Budget probe timeouts." }).catch(() => undefined);
+    vi.restoreAllMocks();
+
+    // Attempt 1: 20 s each. Attempt 2 starts at 20 s; its recognition call
+    // starts at 39 s with 11 s left, so its timeout is 11 s, not 20 s.
+    expect(timeouts).toEqual([20_000, 20_000, 20_000, 11_000]);
+  });
 });
 
 const asrDown = () => Response.json({ error: "asr down" }, { status: 503 });
