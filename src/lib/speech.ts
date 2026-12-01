@@ -106,6 +106,16 @@ const CAPS_WORDS = new Set([
  * conventional word reading keep that reading (PET → pet, SQL → sequel,
  * NASA → NASA). This is a heuristic: an emphasized all-caps word that is not
  * in the exception lists is also spelled out.
+ *
+ * Known limitation (accepted 2026-12-01): MiMo sometimes garbles spelled-out
+ * letters at random, repeating letters or adding words that are not in the
+ * text, and no text-level fix has been found. In 6 real calls of the demo's
+ * "…major at NYU." line sent as "N.Y.U.", only 1 transcribed cleanly
+ * (MiMo ASR heard "N-N-NY1DU", "N1U", "N Y Y U" and invented trailing words
+ * in the others). Naming the dotted form in the prosody stress clause, or
+ * dropping the prosody clauses, did not reliably help. A same-length control
+ * word ("Toronto") was clean in 2 of 2. The playback speed control can change
+ * pace but cannot repair a garbled word.
  */
 export function normalizeTtsText(text: string): string {
   return text
