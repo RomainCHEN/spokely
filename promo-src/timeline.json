@@ -1,0 +1,118 @@
+{
+  "fps": 30,
+  "duration": 40.0,
+  "width": 1920,
+  "height": 1080,
+  "bpm": 72,
+  "bar": 3.333333333,
+  "voice": {
+    "file": "assets/audio/demo-short.mp3",
+    "at": 17.55,
+    "sourceOnset": 0.1148333333,
+    "duration": 6.4
+  },
+  "sections": [
+    {
+      "id": "hook",
+      "t0": 0.0,
+      "t1": 4.4
+    },
+    {
+      "id": "script",
+      "t0": 4.4,
+      "t1": 9.4
+    },
+    {
+      "id": "score",
+      "t0": 9.4,
+      "t1": 16.8
+    },
+    {
+      "id": "listen",
+      "t0": 16.8,
+      "t1": 24.0
+    },
+    {
+      "id": "rehearse",
+      "t0": 24.0,
+      "t1": 29.8
+    },
+    {
+      "id": "mobile",
+      "t0": 29.8,
+      "t1": 35.2
+    },
+    {
+      "id": "end",
+      "t0": 35.2,
+      "t1": 40.0
+    }
+  ],
+  "events": [
+    {
+      "t": 0.55,
+      "name": "hook_title_in",
+      "sound": "chime"
+    },
+    {
+      "t": 2.35,
+      "name": "hook_second_in",
+      "sound": "soft_pop"
+    },
+    {
+      "t": 4.35,
+      "name": "script_enter",
+      "sound": "whoosh"
+    },
+    {
+      "t": 4.85,
+      "name": "script_card_settle",
+      "sound": "tap"
+    },
+    {
+      "t": 9.35,
+      "name": "score_enter",
+      "sound": "whoosh"
+    },
+    {
+      "t": 16.75,
+      "name": "listen_enter",
+      "sound": "tap"
+    },
+    {
+      "t": 17.25,
+      "name": "play_click",
+      "sound": "click"
+    },
+    {
+      "t": 17.55,
+      "name": "voice_start",
+      "sound": "silent"
+    },
+    {
+      "t": 24.0,
+      "name": "rehearse_enter",
+      "sound": "whoosh_thud"
+    },
+    {
+      "t": 30.0,
+      "name": "mobile_enter",
+      "sound": "whoosh_pop"
+    },
+    {
+      "t": 30.25,
+      "name": "mobile_card",
+      "sound": "tap"
+    },
+    {
+      "t": 35.2,
+      "name": "end_enter",
+      "sound": "chime"
+    },
+    {
+      "t": 37.0,
+      "name": "end_url",
+      "sound": "soft_pop"
+    }
+  ]
+}

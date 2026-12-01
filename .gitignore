@@ -29,3 +29,11 @@ docs/evaluation/screenshots/score-audit/
 
 # Agent/session archives are not part of the project.
 dsh-session-*.zip
+
+# Promo video production tooling: build artifacts, venv, and binaries aren't versioned.
+promo-src/.venv/
+promo-src/node_modules/
+promo-src/build/
+promo-src/out/
+promo-src/final/
+promo-src/__pycache__/

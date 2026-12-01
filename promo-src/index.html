@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Spokely — Keep every word. Shape the delivery.</title>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<div id="stage">
+  <div class="paper-lines"></div>
+  <div class="grain"></div>
+
+  <div class="masthead" id="masthead">
+    <span class="mast-mark"></span>
+    <span>SPOKELY / PROSODY STUDIO</span>
+  </div>
+
+  <section class="scene" id="hook">
+    <div class="hook-copy">
+      <div class="hook-line-wrap"><div class="hook-line" id="hook1">You wrote</div></div>
+      <div class="hook-line-wrap"><div class="hook-line" id="hook2">the words.</div></div>
+      <p class="hook-sub" id="hookSub">Now make them land.</p>
+    </div>
+    <svg class="contour contour-hook" id="hookContour" viewBox="0 0 1920 1080" aria-hidden="true">
+      <path id="hookPath" d="M120 704 C 330 646, 470 704, 650 674 S 930 598, 1120 660 S 1390 690, 1570 626" />
+    </svg>
+  </section>
+
+  <section class="scene" id="script">
+    <div class="copy-block script-copy">
+      <h2 class="display">No new<br>words.</h2>
+      <div class="red-rule" id="scriptRule"></div>
+    </div>
+    <figure class="shot script-card" id="scriptCard">
+      <img src="assets/ui/script-card.png" alt="Spokely script editor with the Maya example">
+    </figure>
+  </section>
+
+  <section class="scene" id="score">
+    <div class="copy-block score-copy">
+      <div class="eyebrow">THE SCORE</div>
+      <h2 class="display">See the line<br>before you<br><em>say it.</em></h2>
+    </div>
+    <figure class="window score-window" id="scoreWindow">
+      <div class="window-bar"><span></span><span></span><span></span><span class="window-url">spokely / studio</span></div>
+      <div class="window-body score-body"><img id="scoreImg" src="assets/ui/score-card.png" alt="Spokely prosody score"><div class="glare" id="glare"></div></div>
+    </figure>
+  </section>
+
+  <section class="scene" id="listen">
+    <div class="copy-block listen-copy">
+      <div class="eyebrow">REFERENCE VOICE</div>
+      <h2 class="display">Hear a<br>reference<br><em>reading.</em></h2>
+      <p class="micro listen-note">SYNTHETIC GENERAL AMERICAN / ONE READING</p>
+    </div>
+    <figure class="window listen-window" id="listenWindow">
+      <div class="window-bar"><span></span><span></span><span></span><span class="window-url">spokely / studio</span></div>
+      <div class="window-body listen-body"><img src="assets/ui/score-active.png" alt="Spokely score with the first paragraph highlighted during playback"></div>
+    </figure>
+    <div class="play-pulse" id="playPulse" aria-hidden="true"></div>
+    <div class="wave-wrap" id="waveWrap">
+      <div class="wave" id="wave"><div class="wave-playhead" id="wavePlayhead"></div></div>
+      <div class="wave-label"><span>REFERENCE VOICE</span><span id="waveTime">0.0s</span></div>
+      <div class="wave-progress" id="waveProgress"></div>
+    </div>
+  </section>
+
+  <section class="scene" id="rehearse">
+    <figure class="stage-frame" id="rehearseFrame">
+      <img src="assets/ui/teleprompter.png" alt="Spokely teleprompter rehearsal view">
+      <div class="read-line" id="readLine"></div>
+    </figure>
+    <div class="rehearse-copy" id="rehearseCopy">
+      <span class="eyebrow light">REHEARSAL</span>
+      <h2 class="display light">Rehearse with the<br>score in front of you.</h2>
+    </div>
+  </section>
+
+  <section class="scene" id="mobile">
+    <div class="copy-block mobile-copy">
+      <div class="eyebrow">ON YOUR PHONE</div>
+      <h2 class="display mobile-display"><span id="m1">Stress.</span><br><span id="m2">Grouping.</span><br><span id="m3">Pauses.</span></h2>
+    </div>
+    <div class="phone" id="phone">
+      <div class="phone-screen"><img id="phoneImg" src="assets/ui/mobile-score-inner.png" alt="Spokely score on a phone"><div class="phone-tap" id="phoneTap"></div></div>
+      <div class="phone-notch"></div>
+    </div>
+    <div class="mobile-rule" id="mobileRule"></div>
+  </section>
+
+  <section class="scene" id="end">
+    <div class="end-wrap">
+      <div class="end-logo" id="endLogo">
+        <svg viewBox="0 0 32 32" fill="none" aria-hidden="true">
+          <path id="endMark" d="M4 22c4 0 5-12 10-12s6 10 10 10" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"/>
+          <circle cx="14" cy="10" r="2.2" fill="var(--accent)"/>
+        </svg>
+      </div>
+      <div class="end-word-wrap"><div class="end-word" id="endWord">spokely</div></div>
+      <p class="end-tag" id="endTag">Keep every word. Shape the delivery.</p>
+      <div class="end-rule" id="endRule"></div>
+      <div class="end-url" id="endUrl">spokely-studio.vercel.app</div>
+    </div>
+    <svg class="contour contour-end" id="endContour" viewBox="0 0 1920 1080" aria-hidden="true">
+      <path id="endPath" d="M560 824 C 720 786, 840 836, 990 804 S 1200 748, 1370 800" />
+    </svg>
+  </section>
+
+  <div class="wipe" id="wipe"><span class="wipe-edge"></span></div>
+</div>
+<script src="promo.js"></script>
+</body>
+</html>
