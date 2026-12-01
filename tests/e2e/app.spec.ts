@@ -695,6 +695,33 @@ test("prefetches two chunks ahead and requests nothing more while paused", async
   await expect.poll(() => requestTimes.length, { timeout: 5000 }).toBe(4);
 });
 
+test("a clip withheld by verification says so instead of reporting an outage", async ({ page }) => {
+  await mockStudio(page);
+  let ttsCalls = 0;
+  await page.route("**/api/tts", (route) => {
+    ttsCalls += 1;
+    return route.fulfill({
+      status: 502,
+      contentType: "application/json",
+      body: JSON.stringify({ error: "withheld", reason: "verification" }),
+    });
+  });
+  await page.goto("/studio");
+  await page.fill("#script", DEMO_SCRIPT);
+  await page.getByRole("button", { name: /Score this script/i }).click();
+  await page.waitForFunction(() => document.querySelectorAll(".score-line").length > 3);
+  await page.getByRole("button", { name: /Read the full script/i }).click();
+
+  await expect(page.getByText(/couldn't confirm this reference audio said your words correctly/i)).toBeVisible();
+  await expect(page.getByText(/reference voice is unavailable/i)).toHaveCount(0);
+  // Playback stopped at the withheld clip instead of skipping ahead.
+  await expect(page.getByRole("button", { name: /Read the full script/i })).toBeVisible();
+  const callsAtFailure = ttsCalls;
+  await page.waitForTimeout(500);
+  expect(ttsCalls).toBe(callsAtFailure);
+  await expect(page.getByRole("button", { name: "Try again", exact: true })).toBeVisible();
+});
+
 test("audio failure is visible at the current scroll position", async ({ page }) => {
   await mockStudio(page);
   await page.route("**/api/tts", (route) =>

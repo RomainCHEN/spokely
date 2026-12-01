@@ -601,10 +601,16 @@ export function StudioClient() {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ text: chunk.text, hints: chunk.hints ?? hints, preset, prosody: chunk.prosody }),
-            signal: AbortSignal.any([controller.signal, AbortSignal.timeout(30_000)]),
+            // Matches the route's 60 s limit: a clip that fails verification
+            // is re-synthesized and re-checked on the server before it returns.
+            signal: AbortSignal.any([controller.signal, AbortSignal.timeout(60_000)]),
           });
           if (!response.ok) {
-            throw new Error(response.status === 429 ? c.ttsLimit : c.ttsUnavailable);
+            if (response.status === 429) throw new Error(c.ttsLimit);
+            const failure = (await response.json().catch(() => null)) as { reason?: unknown } | null;
+            // The server withheld a clip that did not say the script's words;
+            // say so instead of reporting a generic outage.
+            throw new Error(failure?.reason === "verification" ? c.ttsUnverified : c.ttsUnavailable);
           }
           const blob = await response.blob();
           if (!blob.size || !blob.type.startsWith("audio/")) {
@@ -756,7 +762,18 @@ export function StudioClient() {
 
       playFrom(startAt);
     },
-    [playingGroup, loadingGroup, paused, preset, cancelPlayback, c.audioError, c.autoplayBlocked, c.ttsUnavailable],
+    [
+      playingGroup,
+      loadingGroup,
+      paused,
+      preset,
+      cancelPlayback,
+      c.audioError,
+      c.autoplayBlocked,
+      c.ttsUnavailable,
+      c.ttsUnverified,
+      c.ttsLimit,
+    ],
   );
 
   const copyScore = useCallback(async () => {
