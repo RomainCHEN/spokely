@@ -38,7 +38,7 @@ import { tokenizeScript } from "@/lib/score/tokenize";
 import type { Accent, ParagraphScore, Score } from "@/lib/score/types";
 import { ACCENTS } from "@/lib/score/types";
 import type { AnnotationEvent } from "@/lib/score/annotate";
-import { groupChunks, type PlaybackChunk } from "@/lib/score/playback";
+import { groupChunks, pauseGapMs, type PlaybackChunk } from "@/lib/score/playback";
 import type { TtsProsody } from "@/lib/score/tts-prosody";
 import { SAMPLES } from "@/lib/samples";
 import { cn } from "@/lib/cn";
@@ -142,6 +142,7 @@ export function StudioClient() {
   } | null>(null);
   const playToken = useRef(0);
   const pendingPauseRef = useRef(false);
+  const gapTimerRef = useRef<number | null>(null);
 
   const handlePresetChange = useCallback((id: PresetId) => {
     setPreset(id);
@@ -208,6 +209,10 @@ export function StudioClient() {
     return () => {
       abortRef.current?.abort();
       playToken.current += 1;
+      if (gapTimerRef.current !== null) {
+        window.clearTimeout(gapTimerRef.current);
+        gapTimerRef.current = null;
+      }
       ttsAbortRef.current?.abort();
       audioRef.current?.pause();
       unlockRef.current?.pause();
@@ -255,6 +260,10 @@ export function StudioClient() {
   const cancelPlayback = useCallback(() => {
     playToken.current += 1;
     pendingPauseRef.current = false;
+    if (gapTimerRef.current !== null) {
+      window.clearTimeout(gapTimerRef.current);
+      gapTimerRef.current = null;
+    }
     ttsAbortRef.current?.abort();
     ttsAbortRef.current = null;
     audioRef.current?.pause();
@@ -624,7 +633,25 @@ export function StudioClient() {
             unlockRef.current = null;
             audio.src = url;
             audioRef.current = audio;
-            audio.onended = () => playFrom(index + 1);
+            audio.onended = () => {
+              const nextIndex = index + 1;
+              if (nextIndex >= chunks.length) {
+                playFrom(nextIndex);
+                return;
+              }
+              const gapMs = pauseGapMs(chunks[index]?.pause);
+              if (gapMs <= 0) {
+                playFrom(nextIndex);
+                return;
+              }
+              // The gap is real playback time too: mark it as loading so a Pause
+              // click here records intent instead of cancelling the session.
+              setLoadingGroup(id);
+              gapTimerRef.current = window.setTimeout(() => {
+                gapTimerRef.current = null;
+                playFrom(nextIndex);
+              }, gapMs);
+            };
             audio.onerror = () => {
               evictChunk(index);
               fail(c.audioError, index);

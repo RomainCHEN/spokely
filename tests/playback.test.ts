@@ -1,11 +1,16 @@
 import { describe, expect, it } from "vitest";
-import { groupChunks, groupText } from "@/lib/score/playback";
+import { groupChunks, groupText, pauseGapMs } from "@/lib/score/playback";
 import { PAUSE_SECONDS } from "@/lib/score/assemble";
 import { DEMO_SCORE } from "@/lib/demo";
 
 describe("group-aligned playback chunks", () => {
   it("keeps the canonical pause durations used by the score estimate", () => {
     expect(PAUSE_SECONDS).toEqual({ none: 0, micro: 0.22, breath: 0.65, beat: 1.5 });
+    expect(pauseGapMs("none")).toBe(0);
+    expect(pauseGapMs(undefined)).toBe(0);
+    expect(pauseGapMs("micro")).toBe(220);
+    expect(pauseGapMs("breath")).toBe(650);
+    expect(pauseGapMs("beat")).toBe(1500);
   });
 
   it("builds one chunk per breath group with its own prosody, pause and hints", () => {

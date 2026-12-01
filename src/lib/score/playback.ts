@@ -2,6 +2,7 @@ import type { Pause, ScoreGroup } from "./types";
 import { prosodyFromGroup, type TtsProsody } from "./tts-prosody";
 import { ttsLinkHints } from "./tts";
 import { splitSpeechText, TTS_REQUEST_MAX } from "@/lib/speech";
+import { PAUSE_SECONDS } from "./assemble";
 
 export interface PlaybackChunk {
   text: string;
@@ -13,6 +14,16 @@ export interface PlaybackChunk {
 
 export function groupText(group: ScoreGroup): string {
   return group.tokens.map((token) => token.text).join(" ");
+}
+
+/**
+ * The silent gap to insert after this group's clip during continuous playback.
+ * Uses the same canonical durations as `estimatedSeconds`, so the teleprompter's
+ * time estimate and the audible gaps share one source of truth.
+ */
+export function pauseGapMs(pause?: Pause): number {
+  if (!pause || pause === "none") return 0;
+  return Math.round(PAUSE_SECONDS[pause] * 1000);
 }
 
 /**

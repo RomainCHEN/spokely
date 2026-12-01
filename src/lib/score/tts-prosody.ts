@@ -51,6 +51,12 @@ const PAUSE_CLAUSE: Record<Pause, string> = {
   beat: "Finish the line with a short dramatic beat.",
 };
 
+/**
+ * Best-effort delivery instructions for the voice. MiMo exposes no determinism
+ * controls and does not reliably honor per-word stress across repeated calls,
+ * so this is a nudge rather than a guarantee; pause timing is enforced
+ * separately at playback time.
+ */
 export function buildProsodyClause(prosody?: TtsProsody): string {
   if (!prosody) return "";
   const clauses: string[] = [];

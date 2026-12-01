@@ -1,6 +1,7 @@
 import { test, expect } from "@playwright/test";
 import { DEMO_SCORE, DEMO_SCRIPT } from "../../src/lib/demo";
 import { buildScore } from "../../src/lib/score/assemble";
+import { pauseGapMs } from "../../src/lib/score/playback";
 
 const LONG_SCORE = buildScore(
   Array.from({ length: 8 }, (_, copy) =>
@@ -330,9 +331,11 @@ test("teleprompter duration stepper stays in sync with the header estimate", asy
 
 test("offers full, paragraph, and sentence-group playback", async ({ page }) => {
   await mockStudio(page);
-  const ttsBodies: { text?: string }[] = [];
+  const ttsBodies: { text?: string; preset?: string; prosody?: { nucleus?: string[]; tone?: string } }[] = [];
   await page.route("**/api/tts", async (route) => {
-    ttsBodies.push((await route.request().postDataJSON()) as { text?: string });
+    ttsBodies.push(
+      (await route.request().postDataJSON()) as { text?: string; preset?: string; prosody?: { nucleus?: string[]; tone?: string } },
+    );
     await route.fulfill({ status: 200, contentType: "audio/wav", body: silentWav(0.5) });
   });
   await page.goto("/studio");
@@ -350,6 +353,54 @@ test("offers full, paragraph, and sentence-group playback", async ({ page }) => 
   expect(new Set(texts).size).toBe(6);
   expect(texts.some((text) => text.includes("Most of us can write the words."))).toBe(true);
   expect(texts.some((text) => text.includes("we're here to shape the line."))).toBe(true);
+
+  for (const body of ttsBodies) {
+    expect(body.preset).toBe("clear");
+    expect(body.prosody?.nucleus?.length).toBe(1);
+  }
+  const wordsBody = ttsBodies.find((body) => body.text === "Most of us can write the words.");
+  expect(wordsBody?.prosody?.nucleus).toEqual(["words"]);
+  expect(wordsBody?.prosody?.tone).toBe("fall");
+  const lineBody = ttsBodies.find((body) => body.text === "we're here to shape the line.");
+  expect(lineBody?.prosody?.nucleus).toEqual(["line"]);
+});
+
+test("continuous playback inserts the score's own pauses between group clips", async ({ page }) => {
+  await mockStudio(page);
+  await page.route("**/api/tts", (route) =>
+    route.fulfill({ status: 200, contentType: "audio/wav", body: silentWav(1) }),
+  );
+  await page.goto("/studio");
+  await page.fill("#script", DEMO_SCRIPT);
+  await page.getByRole("button", { name: /Score this script/i }).click();
+  await page.waitForFunction(() => document.querySelectorAll(".score-line").length > 3);
+
+  const groups = DEMO_SCORE.paragraphs.flatMap((paragraph) => paragraph.groups);
+  const expectedSeconds =
+    groups.length + groups.slice(0, -1).reduce((sum, group) => sum + pauseGapMs(group.pause) / 1000, 0);
+
+  await page.getByRole("button", { name: /Read the full script/i }).click();
+  await page.waitForFunction(
+    () => {
+      const button = document.querySelector('button[aria-label*="full script"]');
+      return button?.getAttribute("aria-busy") === "false" && /Pause/i.test(button?.getAttribute("aria-label") ?? "");
+    },
+    null,
+    { timeout: 5000, polling: 50 },
+  );
+  const started = Date.now();
+  await page.waitForFunction(
+    () => {
+      const button = document.querySelector('button[aria-label*="full script"]');
+      return /Read all/i.test(button?.getAttribute("aria-label") ?? "");
+    },
+    null,
+    { timeout: 30_000, polling: 50 },
+  );
+  const elapsedSeconds = (Date.now() - started) / 1000;
+
+  expect(elapsedSeconds).toBeGreaterThanOrEqual(expectedSeconds * 0.75);
+  expect(elapsedSeconds).toBeLessThanOrEqual(expectedSeconds * 1.25);
 });
 
 
