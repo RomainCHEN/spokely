@@ -25,6 +25,7 @@ import { SiteHeader } from "@/components/site-header";
 import { ScoreView } from "@/components/score/score-view";
 import { ttsLinkHints } from "@/lib/score/tts";
 import { SILENT_AUDIO, splitSpeechText, TTS_REQUEST_MAX } from "@/lib/speech";
+import { trimSpeechSilence } from "@/lib/audio-trim";
 import { DEFAULT_LAYERS, layersForPreset, type ScoreLayers } from "@/lib/score/layers";
 import { Legend } from "@/components/score/legend";
 import Link from "next/link";
@@ -582,7 +583,11 @@ export function StudioClient() {
           if (!blob.size || !blob.type.startsWith("audio/")) {
             throw new Error("The reference voice returned an empty clip.");
           }
-          const url = URL.createObjectURL(blob);
+          // Trim once per clip, before caching, so replays reuse the trimmed audio.
+          const trimmed = await trimSpeechSilence(blob).catch(() => {
+            throw new Error(c.audioError);
+          });
+          const url = URL.createObjectURL(trimmed);
           if (ttsCache.current.size >= 128) {
             const oldest = ttsCache.current.keys().next().value;
             if (oldest) {

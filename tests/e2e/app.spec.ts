@@ -56,6 +56,25 @@ function silentWav(seconds = 2): Buffer {
   return buffer;
 }
 
+/** A 220 Hz tone with silence on both sides, like a synthesized clip's edges. */
+function paddedToneWav(leadSeconds: number, toneSeconds: number, trailSeconds: number): Buffer {
+  const rate = 24000;
+  const lead = Math.round(leadSeconds * rate);
+  const tone = Math.round(toneSeconds * rate);
+  const buffer = silentWav(0);
+  const samples = lead + tone + Math.round(trailSeconds * rate);
+  const wav = Buffer.alloc(44 + samples * 2);
+  buffer.copy(wav, 0, 0, 44);
+  wav.writeUInt32LE(36 + samples * 2, 4);
+  wav.writeUInt32LE(rate, 24);
+  wav.writeUInt32LE(rate * 2, 28);
+  wav.writeUInt32LE(samples * 2, 40);
+  for (let i = 0; i < tone; i += 1) {
+    wav.writeInt16LE(Math.round(0.3 * 32767 * Math.sin((2 * Math.PI * 220 * i) / rate)), 44 + (lead + i) * 2);
+  }
+  return wav;
+}
+
 async function mockStudio(page: import("@playwright/test").Page) {
   await page.route("**/api/annotate", (route) =>
     route.fulfill({
@@ -407,6 +426,36 @@ test("continuous playback inserts the score's own pauses between chunk clips", a
 
   expect(elapsedSeconds).toBeGreaterThanOrEqual(expectedSeconds * 0.75);
   expect(elapsedSeconds).toBeLessThanOrEqual(expectedSeconds * 1.25);
+});
+
+test("trims each clip's own edge silence before it plays", async ({ page }) => {
+  await mockStudio(page);
+  await page.addInitScript(`
+    window.__played = [];
+    var original = HTMLMediaElement.prototype.play;
+    HTMLMediaElement.prototype.play = function () {
+      var el = this;
+      el.addEventListener("playing", function () {
+        if (el.currentSrc.startsWith("blob:")) window.__played.push(el.duration);
+      }, { once: true });
+      return original.call(el);
+    };
+  `);
+  // 0.6s of silence, 1s of tone, 0.6s of silence: 2.2s as delivered.
+  await page.route("**/api/tts", (route) =>
+    route.fulfill({ status: 200, contentType: "audio/wav", body: paddedToneWav(0.6, 1, 0.6) }),
+  );
+  await page.goto("/studio");
+  await page.fill("#script", DEMO_SCRIPT);
+  await page.getByRole("button", { name: /Score this script/i }).click();
+  await page.waitForFunction(() => document.querySelectorAll(".score-line").length > 3);
+  await page.getByRole("button", { name: /Read this sentence group/i }).first().click();
+
+  await expect.poll(() => page.evaluate("window.__played.length"), { timeout: 10_000 }).toBeGreaterThan(0);
+  const [duration] = (await page.evaluate("window.__played")) as number[];
+  // The tone plus the short pads kept around speech (0.05s lead, 0.08s trail, one 20 ms window each side).
+  expect(duration).toBeGreaterThanOrEqual(1);
+  expect(duration).toBeLessThanOrEqual(1.2);
 });
 
 
