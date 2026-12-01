@@ -138,3 +138,26 @@ export function checkTtsRate(
   capBuckets(ttsBuckets);
   return { ok: true };
 }
+
+/**
+ * Settles a TTS request's charge once its real provider usage is known.
+ * `checkTtsRate` reserves 1 unit before synthesis starts; this adds the
+ * difference (positive when verification and retries used more calls,
+ * negative to refund a reservation that cost nothing). It never rejects,
+ * so a request already under way can push the counters past their limits;
+ * the next `checkTtsRate` then refuses. Counters never go below zero.
+ */
+export function adjustTtsUsage(ip: string, delta: number): void {
+  if (!Number.isFinite(delta) || delta === 0) return;
+  const now = Date.now();
+  resetDailyCounters(now);
+  const change = Math.trunc(delta);
+  globalTtsCount = Math.max(0, globalTtsCount + change);
+  const bucket = ttsBuckets.get(ip);
+  if (bucket && now < bucket.resetAt) {
+    bucket.count = Math.max(0, bucket.count + change);
+  } else if (change > 0) {
+    ttsBuckets.set(ip, { count: change, resetAt: now + HOUR });
+    capBuckets(ttsBuckets);
+  }
+}

@@ -1,8 +1,8 @@
 import { NextRequest } from "next/server";
 import { z } from "zod";
-import { hasCachedSpeech, hasInflightSpeech, synthesizeSpeech } from "@/lib/ai/mimo";
+import { hasCachedSpeech, hasInflightSpeech, SpeechVerificationError, synthesizeSpeech } from "@/lib/ai/mimo";
 import { TTS_REQUEST_MAX } from "@/lib/speech";
-import { checkTtsRate, clientIp } from "@/lib/rate-limit";
+import { adjustTtsUsage, checkTtsRate, clientIp } from "@/lib/rate-limit";
 import { isCrossSiteBrowserRequest } from "@/lib/origin-guard";
 import { isPresetId } from "@/lib/score/presets";
 import { PAUSES, TONES } from "@/lib/score/types";
@@ -48,9 +48,12 @@ export async function POST(request: NextRequest) {
   const noProviderCall =
     hasCachedSpeech(parsed.data.text, parsed.data.voice, parsed.data.hints, preset, prosody) ||
     hasInflightSpeech(parsed.data.text, parsed.data.voice, parsed.data.hints, preset, prosody);
-  const limit = noProviderCall
-    ? { ok: true as const }
-    : checkTtsRate(clientIp(request.headers));
+  const ip = clientIp(request.headers);
+  // Reserve 1 unit up front so an exhausted budget stops work before it
+  // starts; the real charge (every synthesis and recognition call) is
+  // settled in onProviderCalls once synthesis finishes.
+  const limit = noProviderCall ? { ok: true as const } : checkTtsRate(ip);
+  const reserved = noProviderCall ? 0 : 1;
   if (!limit.ok) {
     const message =
       limit.reason === "budget"
@@ -70,7 +73,13 @@ export async function POST(request: NextRequest) {
       preset,
       prosody,
       signal: request.signal,
+      // Runs only if this request started the provider work, and also when
+      // the client disconnects first, so abandoned work is still charged.
+      onProviderCalls: (calls) => adjustTtsUsage(ip, calls - reserved),
     });
+    // Another request filled the cache or started this synthesis between the
+    // budget check and the call, so this one cost nothing: refund it.
+    if (result.cached && reserved) adjustTtsUsage(ip, -reserved);
     return new Response(new Uint8Array(result.audio), {
       headers: {
         "Content-Type": result.contentType,
@@ -81,6 +90,20 @@ export async function POST(request: NextRequest) {
       },
     });
   } catch (error) {
+    if (error instanceof SpeechVerificationError) {
+      // Log outcomes and scores only: transcripts contain the user's script.
+      console.error(
+        "[tts] verification failed",
+        error.attempts.map(({ outcome, errors, similarity }) => ({ outcome, errors, similarity })),
+      );
+      return Response.json(
+        {
+          error: "We couldn't confirm the reference audio said your words correctly, so we didn't play it.",
+          reason: "verification",
+        },
+        { status: 502 },
+      );
+    }
     console.error("[tts]", error);
     return Response.json(
       { error: "The reference voice is unavailable right now. Please try again." },
