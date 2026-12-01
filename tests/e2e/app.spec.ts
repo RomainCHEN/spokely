@@ -459,6 +459,127 @@ test("trims each clip's own edge silence before it plays", async ({ page }) => {
 });
 
 
+test("speed control cycles through five speeds and persists across a reload", async ({ page }) => {
+  await mockStudio(page);
+  await page.goto("/studio");
+  await page.fill("#script", DEMO_SCRIPT);
+  await page.getByRole("button", { name: /Score this script/i }).click();
+  await page.waitForFunction(() => document.querySelectorAll(".score-line").length > 3);
+
+  const speed = page.getByRole("button", { name: /^Playback speed:/ });
+  await expect(speed).toHaveAttribute("aria-label", "Playback speed: 1×");
+  const seen: string[] = [];
+  for (let i = 0; i < 5; i += 1) {
+    await speed.click();
+    seen.push((await speed.getAttribute("aria-label")) ?? "");
+  }
+  expect(seen).toEqual([
+    "Playback speed: 1.15×",
+    "Playback speed: 1.3×",
+    "Playback speed: 1.5×",
+    "Playback speed: 0.85×",
+    "Playback speed: 1×",
+  ]);
+
+  await speed.click();
+  await speed.click();
+  await expect(speed).toHaveAttribute("aria-label", "Playback speed: 1.3×");
+  await expect
+    .poll(() => page.evaluate(() => JSON.parse(localStorage.getItem("spokely.session.v3") ?? "{}").speed))
+    .toBe(1.3);
+  await page.reload();
+  await expect(page.getByRole("button", { name: /^Playback speed:/ })).toHaveAttribute(
+    "aria-label",
+    "Playback speed: 1.3×",
+  );
+});
+
+test("changing speed applies to the clip already playing, with pitch preserved", async ({ page }) => {
+  await mockStudio(page);
+  await page.addInitScript(`
+    window.__audios = [];
+    var original = HTMLMediaElement.prototype.play;
+    HTMLMediaElement.prototype.play = function () {
+      if (window.__audios.indexOf(this) < 0) window.__audios.push(this);
+      return original.call(this);
+    };
+  `);
+  await page.route("**/api/tts", (route) =>
+    route.fulfill({ status: 200, contentType: "audio/wav", body: silentWav(30) }),
+  );
+  await page.goto("/studio");
+  await page.fill("#script", DEMO_SCRIPT);
+  await page.getByRole("button", { name: /Score this script/i }).click();
+  await page.waitForFunction(() => document.querySelectorAll(".score-line").length > 3);
+  await page.getByRole("button", { name: /Read the full script/i }).click();
+  await expect(page.getByRole("button", { name: /Pause full script/i })).toHaveAttribute("aria-busy", "false");
+
+  const playing = () =>
+    page.evaluate(() => {
+      const audio = (window as unknown as { __audios: HTMLAudioElement[] }).__audios.find((el) =>
+        el.currentSrc.startsWith("blob:"),
+      );
+      return audio
+        ? { rate: audio.playbackRate, paused: audio.paused, preservesPitch: audio.preservesPitch, time: audio.currentTime }
+        : null;
+    });
+  expect((await playing())?.rate).toBe(1);
+  await page.getByRole("button", { name: /^Playback speed:/ }).click();
+  await page.getByRole("button", { name: /^Playback speed:/ }).click();
+  await page.getByRole("button", { name: /^Playback speed:/ }).click();
+  const after = await playing();
+  // Same element, still playing, now at 1.5x: no restart and no reload.
+  expect(after?.rate).toBe(1.5);
+  expect(after?.paused).toBe(false);
+  expect(after?.preservesPitch).toBe(true);
+  expect(after?.time ?? 0).toBeGreaterThan(0);
+});
+
+test("1.5× speed shortens both the clips and the inserted pauses", async ({ page }) => {
+  await mockStudio(page);
+  await page.route("**/api/tts", (route) =>
+    route.fulfill({ status: 200, contentType: "audio/wav", body: silentWav(1) }),
+  );
+  await page.goto("/studio");
+  await page.fill("#script", DEMO_SCRIPT);
+  await page.getByRole("button", { name: /Score this script/i }).click();
+  await page.waitForFunction(() => document.querySelectorAll(".score-line").length > 3);
+  await page.getByRole("button", { name: /^Playback speed:/ }).click();
+  await page.getByRole("button", { name: /^Playback speed:/ }).click();
+  await page.getByRole("button", { name: /^Playback speed:/ }).click();
+  await expect(page.getByRole("button", { name: /^Playback speed:/ })).toHaveAttribute(
+    "aria-label",
+    "Playback speed: 1.5×",
+  );
+
+  const chunks = DEMO_SCORE.paragraphs.flatMap((paragraph) => groupChunks(paragraph.groups, paragraph.index));
+  const atOneX =
+    chunks.length + chunks.slice(0, -1).reduce((sum, chunk) => sum + pauseGapMs(chunk.pause) / 1000, 0);
+  const expectedSeconds = atOneX / 1.5;
+
+  await page.getByRole("button", { name: /Read the full script/i }).click();
+  await page.waitForFunction(
+    () => {
+      const button = document.querySelector('button[aria-label*="full script"]');
+      return button?.getAttribute("aria-busy") === "false" && /Pause/i.test(button?.getAttribute("aria-label") ?? "");
+    },
+    null,
+    { timeout: 5000, polling: 50 },
+  );
+  const started = Date.now();
+  await page.waitForFunction(
+    () => /Read all/i.test(document.querySelector('button[aria-label*="full script"]')?.getAttribute("aria-label") ?? ""),
+    null,
+    { timeout: 30_000, polling: 50 },
+  );
+  const elapsedSeconds = (Date.now() - started) / 1000;
+
+  expect(elapsedSeconds).toBeGreaterThanOrEqual(expectedSeconds * 0.75);
+  expect(elapsedSeconds).toBeLessThanOrEqual(expectedSeconds * 1.25);
+  // Clearly faster than the same playback at 1x.
+  expect(elapsedSeconds).toBeLessThan(atOneX * 0.8);
+});
+
 test("audio pause resumes the same playback instead of restarting", async ({ page }) => {
   await mockStudio(page);
   await page.route("**/api/tts", (route) =>

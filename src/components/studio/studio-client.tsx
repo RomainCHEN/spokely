@@ -8,6 +8,7 @@ import {
   Copy,
   Download,
   FileText,
+  Gauge,
   Info,
   Loader2,
   MonitorPlay,
@@ -40,6 +41,14 @@ import type { Accent, ParagraphScore, Score } from "@/lib/score/types";
 import { ACCENTS } from "@/lib/score/types";
 import type { AnnotationEvent } from "@/lib/score/annotate";
 import { groupChunks, pauseGapMs, type PlaybackChunk } from "@/lib/score/playback";
+import {
+  DEFAULT_PLAYBACK_SPEED,
+  formatPlaybackSpeed,
+  isPlaybackSpeed,
+  nextPlaybackSpeed,
+  scaledGapMs,
+  type PlaybackSpeed,
+} from "@/lib/playback-speed";
 import type { TtsProsody } from "@/lib/score/tts-prosody";
 import { SAMPLES } from "@/lib/samples";
 import { cn } from "@/lib/cn";
@@ -62,6 +71,7 @@ interface Session {
   scoredDeep: boolean;
   deep: boolean;
   layers: ScoreLayers;
+  speed: PlaybackSpeed;
 }
 
 const TONE_GLYPH: Record<string, string> = {
@@ -128,6 +138,7 @@ export function StudioClient() {
   const [hydrated, setHydrated] = useState(false);
   const [printedAt, setPrintedAt] = useState("");
   const [onboarded, setOnboarded] = useState(true);
+  const [speed, setSpeed] = useState<PlaybackSpeed>(DEFAULT_PLAYBACK_SPEED);
 
   const abortRef = useRef<AbortController | null>(null);
   const previewRef = useRef<HTMLDivElement>(null);
@@ -146,6 +157,9 @@ export function StudioClient() {
   const playToken = useRef(0);
   const pendingPauseRef = useRef(false);
   const gapTimerRef = useRef<number | null>(null);
+  // Read by playback callbacks at the moment a clip attaches or a gap starts,
+  // so a speed change applies to the next clip and gap without restarting.
+  const speedRef = useRef<PlaybackSpeed>(DEFAULT_PLAYBACK_SPEED);
 
   const handlePresetChange = useCallback((id: PresetId) => {
     setPreset(id);
@@ -178,6 +192,7 @@ export function StudioClient() {
         if (typeof data.deep === "boolean") setDeep(data.deep);
         if (typeof data.scoredDeep === "boolean") setScoredDeep(data.scoredDeep);
         if (data.layers) setLayers({ ...DEFAULT_LAYERS, ...data.layers, links: true });
+        if (isPlaybackSpeed(data.speed)) setSpeed(data.speed);
         if (data.score && Array.isArray(data.score.paragraphs) && data.score.version === 1) {
           setScore(data.score);
           setScoredScript(typeof data.scoredScript === "string" ? data.scoredScript : data.script ?? "");
@@ -199,14 +214,24 @@ export function StudioClient() {
     if (!hydrated) return;
     const timer = window.setTimeout(() => {
       try {
-        const session: Session = { script, preset, accent, score, scoredScript, scoredDeep, deep, layers };
+        const session: Session = { script, preset, accent, score, scoredScript, scoredDeep, deep, layers, speed };
         window.localStorage.setItem(STORAGE_KEY, JSON.stringify(session));
       } catch {
         // Ignore quota errors.
       }
     }, 450);
     return () => window.clearTimeout(timer);
-  }, [script, preset, accent, score, scoredScript, scoredDeep, deep, layers, hydrated]);
+  }, [script, preset, accent, score, scoredScript, scoredDeep, deep, layers, speed, hydrated]);
+
+  useEffect(() => {
+    speedRef.current = speed;
+    // Apply to the clip that is playing (or paused) right now.
+    const audio = audioRef.current;
+    if (audio) {
+      audio.defaultPlaybackRate = speed;
+      audio.playbackRate = speed;
+    }
+  }, [speed]);
 
   useEffect(() => {
     return () => {
@@ -642,6 +667,10 @@ export function StudioClient() {
             const audio = unlockRef.current ?? new Audio();
             unlockRef.current = null;
             audio.src = url;
+            // Setting src runs the media load algorithm, which resets
+            // playbackRate to defaultPlaybackRate, so set both after src.
+            audio.defaultPlaybackRate = speedRef.current;
+            audio.playbackRate = speedRef.current;
             audioRef.current = audio;
             audio.onplaying = prefetch;
             audio.onended = () => {
@@ -650,7 +679,7 @@ export function StudioClient() {
                 playFrom(nextIndex);
                 return;
               }
-              const gapMs = pauseGapMs(chunks[index]?.pause);
+              const gapMs = scaledGapMs(pauseGapMs(chunks[index]?.pause), speedRef.current);
               if (gapMs <= 0) {
                 playFrom(nextIndex);
                 return;
@@ -1078,6 +1107,15 @@ export function StudioClient() {
                             : t.score.pauseFull
                           : t.score.playFull}
                       </span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setSpeed((current) => nextPlaybackSpeed(current))}
+                      className={buttonClass("secondary", "sm", "h-11 shrink-0 gap-1.5 whitespace-nowrap tabular-nums")}
+                      aria-label={`${t.score.playbackSpeed}: ${formatPlaybackSpeed(speed)}`}
+                      title={t.score.playbackSpeed}
+                    >
+                      <Gauge size={14} aria-hidden="true" /> {formatPlaybackSpeed(speed)}
                     </button>
                     <button
                       type="button"
