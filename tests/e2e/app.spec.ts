@@ -1,7 +1,7 @@
 import { test, expect } from "@playwright/test";
 import { DEMO_SCORE, DEMO_SCRIPT } from "../../src/lib/demo";
 import { buildScore } from "../../src/lib/score/assemble";
-import { pauseGapMs } from "../../src/lib/score/playback";
+import { groupChunks, pauseGapMs } from "../../src/lib/score/playback";
 
 const LONG_SCORE = buildScore(
   Array.from({ length: 8 }, (_, copy) =>
@@ -348,11 +348,13 @@ test("offers full, paragraph, and sentence-group playback", async ({ page }) => 
   await expect(page.getByRole("button", { name: /Read this sentence group/i }).first()).toBeVisible();
 
   await page.getByRole("button", { name: /Read the full script/i }).click();
-  await expect.poll(() => ttsBodies.length, { timeout: 15_000 }).toBe(6);
+  // One request per chunk: groups joined by none/micro pauses share a request,
+  // and each breath/beat pause starts a new one.
+  const expectedChunks = DEMO_SCORE.paragraphs.flatMap((paragraph) => groupChunks(paragraph.groups, paragraph.index));
+  await expect.poll(() => ttsBodies.length, { timeout: 15_000 }).toBe(expectedChunks.length);
   const texts = ttsBodies.map((body) => body.text ?? "");
-  expect(new Set(texts).size).toBe(6);
-  expect(texts.some((text) => text.includes("Most of us can write the words."))).toBe(true);
-  expect(texts.some((text) => text.includes("we're here to shape the line."))).toBe(true);
+  expect(texts).toEqual(expectedChunks.map((chunk) => chunk.text));
+  expect(new Set(texts).size).toBe(expectedChunks.length);
 
   for (const body of ttsBodies) {
     expect(body.preset).toBe("clear");
@@ -361,11 +363,13 @@ test("offers full, paragraph, and sentence-group playback", async ({ page }) => 
   const wordsBody = ttsBodies.find((body) => body.text === "Most of us can write the words.");
   expect(wordsBody?.prosody?.nucleus).toEqual(["words"]);
   expect(wordsBody?.prosody?.tone).toBe("fall");
-  const lineBody = ttsBodies.find((body) => body.text === "we're here to shape the line.");
-  expect(lineBody?.prosody?.nucleus).toEqual(["line"]);
+  // A merged chunk carries its last group's prosody.
+  const mergedBody = ttsBodies.find((body) => body.text === "We're not here to erase your accent; we're here to shape the line.");
+  expect(mergedBody?.prosody?.nucleus).toEqual(["line"]);
+  expect(mergedBody?.prosody?.tone).toBe("fall");
 });
 
-test("continuous playback inserts the score's own pauses between group clips", async ({ page }) => {
+test("continuous playback inserts the score's own pauses between chunk clips", async ({ page }) => {
   await mockStudio(page);
   await page.route("**/api/tts", (route) =>
     route.fulfill({ status: 200, contentType: "audio/wav", body: silentWav(1) }),
@@ -375,9 +379,11 @@ test("continuous playback inserts the score's own pauses between group clips", a
   await page.getByRole("button", { name: /Score this script/i }).click();
   await page.waitForFunction(() => document.querySelectorAll(".score-line").length > 3);
 
-  const groups = DEMO_SCORE.paragraphs.flatMap((paragraph) => paragraph.groups);
+  // Each mocked clip lasts 1s; the gap after every chunk but the last is the
+  // score's own pause for that chunk.
+  const chunks = DEMO_SCORE.paragraphs.flatMap((paragraph) => groupChunks(paragraph.groups, paragraph.index));
   const expectedSeconds =
-    groups.length + groups.slice(0, -1).reduce((sum, group) => sum + pauseGapMs(group.pause) / 1000, 0);
+    chunks.length + chunks.slice(0, -1).reduce((sum, chunk) => sum + pauseGapMs(chunk.pause) / 1000, 0);
 
   await page.getByRole("button", { name: /Read the full script/i }).click();
   await page.waitForFunction(

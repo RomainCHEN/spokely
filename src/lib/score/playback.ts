@@ -26,28 +26,73 @@ export function pauseGapMs(pause?: Pause): number {
   return Math.round(PAUSE_SECONDS[pause] * 1000);
 }
 
+/** Pauses a listener actually hears as a break; only these start a new clip. */
+function isSalientPause(pause: Pause): boolean {
+  return pause === "breath" || pause === "beat";
+}
+
 /**
- * One TTS request per breath group, carrying that group's own prosody and link
- * hints. A group that somehow exceeds the provider's request limit is split as a
- * defensive fallback; the prosody hint applies to its first piece and the pause
- * to its last piece.
+ * Continuous-playback chunks. Consecutive groups joined by a `none` or `micro`
+ * pause share one TTS request; a `breath` or `beat` pause ends the chunk, so
+ * the gap after it is inserted deterministically at playback time. Splitting
+ * at every group boundary measurably lengthened the audio (each short clip is
+ * read as a complete utterance, with its own lead/trail silence), so clip
+ * boundaries are spent only where the pause is perceptible.
+ *
+ * A merged chunk sends only its LAST group's prosody (tone, nucleus, anchor,
+ * weak words). This is a deliberate simplification: prosody is a best-effort
+ * nudge even for a single group, and tone is clause-final anyway, so several
+ * groups' word-level stress is not encoded in one instruction. Link hints are
+ * computed across every group in the chunk, since they apply to its whole text.
+ *
+ * `TTS_REQUEST_MAX` is a hard cap: a chunk that would exceed it ends early at
+ * the last group boundary, and a single group that alone exceeds it is split as
+ * a defensive fallback (prosody on its first piece, pause on its last).
  */
 export function groupChunks(groups: ScoreGroup[], paragraphIndex?: number): PlaybackChunk[] {
-  return groups.flatMap((group) => {
-    const text = groupText(group);
-    const prosody = prosodyFromGroup(group);
-    const hints = ttsLinkHints([group]);
-    if (text.length <= TTS_REQUEST_MAX) {
-      return [{ text, paragraphIndex, prosody, pause: group.pause, hints }];
-    }
-    const parts = splitSpeechText(text);
-    const last = parts.length - 1;
-    return parts.map((part, index) => ({
-      text: part,
+  const chunks: PlaybackChunk[] = [];
+  let pending: ScoreGroup[] = [];
+  let pendingLength = 0;
+
+  const flush = () => {
+    if (!pending.length) return;
+    const last = pending[pending.length - 1];
+    chunks.push({
+      text: pending.map(groupText).join(" "),
       paragraphIndex,
-      prosody: index === 0 ? prosody : undefined,
-      pause: index === last ? group.pause : ("none" as Pause),
-      hints: index === 0 ? hints : [],
-    }));
-  });
+      prosody: prosodyFromGroup(last),
+      pause: last.pause,
+      hints: ttsLinkHints(pending),
+    });
+    pending = [];
+    pendingLength = 0;
+  };
+
+  for (const group of groups) {
+    const text = groupText(group);
+    if (text.length > TTS_REQUEST_MAX) {
+      flush();
+      const parts = splitSpeechText(text);
+      const last = parts.length - 1;
+      const prosody = prosodyFromGroup(group);
+      const hints = ttsLinkHints([group]);
+      parts.forEach((part, index) => {
+        chunks.push({
+          text: part,
+          paragraphIndex,
+          prosody: index === 0 ? prosody : undefined,
+          pause: index === last ? group.pause : "none",
+          hints: index === 0 ? hints : [],
+        });
+      });
+      continue;
+    }
+    const joinedLength = pending.length ? pendingLength + 1 + text.length : text.length;
+    if (pending.length && joinedLength > TTS_REQUEST_MAX) flush();
+    pendingLength = pending.length ? pendingLength + 1 + text.length : text.length;
+    pending.push(group);
+    if (isSalientPause(group.pause)) flush();
+  }
+  flush();
+  return chunks;
 }
