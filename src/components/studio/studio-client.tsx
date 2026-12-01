@@ -48,6 +48,8 @@ import { useLang } from "@/lib/i18n";
 
 const STORAGE_KEY = "spokely.session.v3";
 const MAX_WORDS = 1000;
+/** Chunks requested ahead of the one playing during continuous playback. */
+const PREFETCH_AHEAD = 2;
 
 type Phase = "idle" | "scoring" | "ready" | "error";
 
@@ -603,11 +605,14 @@ export function StudioClient() {
         return task;
       };
 
-      // Keep only the current chunk and one ahead in flight. The cache cannot
-      // evict a URL that is still queued, and a long script does not consume
-      // the whole hourly TTS budget while the user is paused.
+      // Keep the current chunk and two ahead in flight: one ahead stalls when a
+      // short clip plus its pause is shorter than the next request's latency.
+      // Prefetching advances only while playback is not paused, so a paused
+      // session never spends TTS budget beyond the chunks already requested;
+      // resuming (the clip's `playing` event) catches the window up.
       const prefetch = () => {
-        while (nextToPrefetch < chunks.length && nextToPrefetch <= playIndex + 1) {
+        if (token !== playToken.current || controller.signal.aborted || pendingPauseRef.current) return;
+        while (nextToPrefetch < chunks.length && nextToPrefetch <= playIndex + PREFETCH_AHEAD) {
           const index = nextToPrefetch;
           nextToPrefetch += 1;
           void fetchChunk(index).catch(() => {
@@ -638,6 +643,7 @@ export function StudioClient() {
             unlockRef.current = null;
             audio.src = url;
             audioRef.current = audio;
+            audio.onplaying = prefetch;
             audio.onended = () => {
               const nextIndex = index + 1;
               if (nextIndex >= chunks.length) {

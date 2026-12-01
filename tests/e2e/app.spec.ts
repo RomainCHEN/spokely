@@ -530,6 +530,50 @@ test("pausing between chunks stays resumable and continues from the next chunk",
   await expect(progress).toHaveAttribute("aria-valuenow", "2");
 });
 
+test("prefetches two chunks ahead and requests nothing more while paused", async ({ page }) => {
+  await mockStudio(page);
+  const requestTimes: number[] = [];
+  await page.route("**/api/tts", (route) => {
+    requestTimes.push(Date.now());
+    return route.fulfill({ status: 200, contentType: "audio/wav", body: silentWav(1.5) });
+  });
+  await page.goto("/studio");
+  await page.fill("#script", DEMO_SCRIPT);
+  await page.getByRole("button", { name: /Score this script/i }).click();
+  await page.waitForFunction(() => document.querySelectorAll(".score-line").length > 3);
+  const chunks = DEMO_SCORE.paragraphs.flatMap((paragraph) => groupChunks(paragraph.groups, paragraph.index));
+  expect(chunks.length).toBeGreaterThan(3);
+
+  await page.getByRole("button", { name: /Read the full script/i }).click();
+  await page.bringToFront();
+  // The playing chunk and the two after it are requested up front.
+  await expect.poll(() => requestTimes.length, { timeout: 5000 }).toBe(3);
+  const button = page.locator('button[aria-label*="full script"]');
+  await expect(button).toHaveAttribute("aria-busy", "false", { timeout: 5000 });
+  // Pause inside the inserted gap after the first clip, where the next chunk
+  // still attaches (paused) and would otherwise widen the prefetch window.
+  await expect
+    .poll(
+      async () => {
+        await page.bringToFront();
+        return button.getAttribute("aria-busy");
+      },
+      { timeout: 5000, intervals: [20] },
+    )
+    .toBe("true");
+  await page.getByRole("button", { name: /Pause full script/i }).click();
+  await expect(page.getByRole("button", { name: /Resume full script/i })).toBeVisible();
+  const pausedAt = Date.now();
+  await page.waitForTimeout(2500);
+  expect(requestTimes.filter((time) => time >= pausedAt)).toHaveLength(0);
+  expect(requestTimes).toHaveLength(3);
+
+  // Resuming catches the window up to two ahead of the playing chunk.
+  await page.getByRole("button", { name: /Resume full script/i }).click();
+  await page.bringToFront();
+  await expect.poll(() => requestTimes.length, { timeout: 5000 }).toBe(4);
+});
+
 test("audio failure is visible at the current scroll position", async ({ page }) => {
   await mockStudio(page);
   await page.route("**/api/tts", (route) =>
