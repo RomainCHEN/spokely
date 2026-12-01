@@ -120,6 +120,33 @@ function splitAtPunctuation(ranges: Range[], tokens: ScoreToken[]): { ranges: Ra
   return { ranges: out, splits };
 }
 
+/** True when a token carries no trailing punctuation (no clause edge after it). */
+function isBare(text: string): boolean {
+  return /[\p{L}\p{N}']$/u.test(text);
+}
+
+/**
+ * Two adjacent bare content words where the first plausibly modifies the
+ * second as a noun ("delivery time", "finance major"). There is no tagger, so
+ * this stays conservative: any function word, known verb, adjective, adverb,
+ * number, or -ly/-ed/-ing form on either side rules a compound out.
+ */
+function isNounCompound(current: string, next: string): boolean {
+  if (!next || !isBare(current)) return false;
+  const words = [bareWord(current), bareWord(next)];
+  if (words.some((word) => !word || word.includes("'"))) return false;
+  if (!isContentWord(current) || !isContentWord(next)) return false;
+  if (ATTRIBUTIVE_ADJECTIVES.has(words[0])) return false;
+  return words.every(
+    (word) =>
+      !isBoundaryWord(word) &&
+      !COMPLEMENT_VERBS.has(word) &&
+      !DEGREE_ADVERBS.has(word) &&
+      !NUMBER_WORDS.has(word) &&
+      !/(?:ly|ed|ing)$/.test(word),
+  );
+}
+
 function chooseSplit(start: number, end: number, tokens: ScoreToken[]): number {
   const upper = Math.min(start + MAX_GROUP_TOKENS - 1, end - 3);
   let best = Math.min(start + 6, end - 3);
@@ -129,9 +156,20 @@ function chooseSplit(start: number, end: number, tokens: ScoreToken[]): number {
     let score = 4 - Math.abs(length - 7) * 1.6;
     const current = tokens[i].text;
     const next = tokens[i + 1]?.text ?? "";
+    const previous = tokens[i - 1].text;
+    // An object pronoun closes its verb's phrase ("teach it | in about ten
+    // minutes"), so it is not a dangling boundary word there. "her" is left
+    // out because it is just as often a possessive ("teach her | students").
+    const closesVerbObject =
+      bareWord(current) !== "her" &&
+      OBJECT_PRONOUNS.has(bareWord(current)) &&
+      isBare(previous) &&
+      COMPLEMENT_VERBS.has(bareWord(previous));
     if (STRONG_END.test(current)) score += 12;
     else if (/[,;:—]$/.test(current)) score += 8;
-    if (isBoundaryWord(current)) score -= 9;
+    if (isBoundaryWord(current) && !closesVerbObject) score -= 9;
+    // Keep a verb with its object pronoun, as shouldMerge does for two groups.
+    if (isBare(current) && COMPLEMENT_VERBS.has(bareWord(current)) && OBJECT_PRONOUNS.has(bareWord(next))) score -= 9;
     if (ATTRIBUTIVE_ADJECTIVES.has(bareWord(current))) score -= 9;
     if (AUXILIARIES.has(bareWord(current)) || CONJUNCTIONS.has(bareWord(current))) score -= 9;
     if (NUMBER_WORDS.has(bareWord(current))) score -= 9;
@@ -139,7 +177,10 @@ function chooseSplit(start: number, end: number, tokens: ScoreToken[]): number {
     if (DEGREE_ADVERBS.has(bareWord(current))) score -= 9;
     if (next && isBoundaryWord(next)) score -= 2;
     if (RELATIVE.has(bareWord(next))) score += 8;
-    if (isContentWord(current) && next && isContentWord(next)) score += 1;
+    // A compound is a weaker signal than the closed-class rules above, so it
+    // costs less than they do.
+    if (isNounCompound(current, next)) score -= 6;
+    else if (isContentWord(current) && next && isContentWord(next)) score += 1;
     if (score > bestScore) {
       bestScore = score;
       best = i;

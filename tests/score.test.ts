@@ -375,3 +375,80 @@ describe("second-round boundary regressions", () => {
     expect(groups.some((group) => group.tokens.at(-1)?.text === "how")).toBe(false);
   });
 });
+
+describe("forced-split boundaries", () => {
+  const texts = (groups: ReturnType<typeof normalizePlan>["groups"]) =>
+    groups.map((group) => group.tokens.map((token) => token.text).join(" "));
+  const oneGroup = (tokens: string[]): RawGroup[] => [
+    { start: 0, end: tokens.length - 1, nucleus: tokens.length - 1, tone: "fall", pause: "breath" },
+  ];
+
+  it("keeps a verb with its object pronoun when an over-long group is split", () => {
+    const tokens = "Tomorrow morning the new team will help them settle in quickly.".split(" ");
+    const groups = normalizePlan(oneGroup(tokens), tokens).groups;
+    expect(groups.length).toBeGreaterThan(1);
+    expect(groups.some((group) => group.tokens.at(-1)?.text === "help")).toBe(false);
+    expect(texts(groups).some((text) => text.includes("help them"))).toBe(true);
+  });
+
+  it("does not split a verb from a possessive her", () => {
+    const tokens = "Next spring the whole family will meet her parents in Lisbon.".split(" ");
+    const groups = normalizePlan(oneGroup(tokens), tokens).groups;
+    expect(groups.length).toBeGreaterThan(1);
+    expect(groups.some((group) => ["meet", "her"].includes(group.tokens.at(-1)?.text ?? ""))).toBe(false);
+  });
+
+  it("keeps a noun-noun compound together when an over-long group is split", () => {
+    const tokens = "Last quarter our team cut support ticket volume by forty percent.".split(" ");
+    const groups = normalizePlan(oneGroup(tokens), tokens).groups;
+    expect(groups.length).toBeGreaterThan(1);
+    expect(texts(groups).some((text) => text.includes("support ticket volume"))).toBe(true);
+  });
+
+  // Real DeepSeek responses (clear preset, US accent) for the talk and
+  // interview samples, captured 2026-12-01. Each raw group was within the
+  // limit; mergeBadBoundaries joined two of them and the forced split cut
+  // the result at "teach | it" and "delivery | time".
+  it("does not breathe between teach and it in the real talk plan", () => {
+    const tokens = ["So", "today,", "I'm", "going", "to", "show", "you", "how", "that", "delivery", "works,", "and", "how", "we", "can", "teach", "it", "in", "about", "ten", "minutes."];
+    const raw: RawGroup[] = [
+      { start: 0, end: 1, nucleus: 1, tone: "fall", pause: "breath" },
+      { start: 2, end: 6, nucleus: 5, tone: "fall", pause: "none" },
+      { start: 7, end: 10, nucleus: 9, tone: "fall", pause: "micro" },
+      { start: 11, end: 16, nucleus: 16, tone: "fall", pause: "none" },
+      { start: 17, end: 20, nucleus: 20, tone: "fall", pause: "breath" },
+    ];
+    const groups = normalizePlan(raw, tokens).groups;
+    expect(flatten(groups)).toEqual(tokens);
+    expect(groups.some((group) => group.tokens.at(-1)?.text === "teach")).toBe(false);
+    expect(texts(groups)).toContain("and how we can teach it");
+  });
+
+  it("does not breathe inside delivery time in the real interview plan", () => {
+    const tokens = ["Last", "year,", "our", "team", "cut", "delivery", "time", "by", "thirty", "percent.", "Not", "by", "working", "harder,", "but", "by", "listening", "to", "the", "drivers.", "They", "told", "us", "where", "the", "real", "bottlenecks", "were,", "and", "we", "rebuilt", "the", "route", "plan", "around", "them."];
+    const raw: RawGroup[] = [
+      { start: 0, end: 9, nucleus: 9, tone: "fall", pause: "breath" },
+      { start: 10, end: 13, nucleus: 13, tone: "fall-rise", pause: "micro" },
+      { start: 14, end: 19, nucleus: 16, tone: "fall", pause: "breath" },
+      { start: 20, end: 27, nucleus: 26, tone: "fall", pause: "micro" },
+      { start: 28, end: 35, nucleus: 30, tone: "fall", pause: "breath" },
+    ];
+    const groups = normalizePlan(raw, tokens).groups;
+    expect(flatten(groups)).toEqual(tokens);
+    expect(groups.some((group) => group.tokens.at(-1)?.text === "delivery")).toBe(false);
+    expect(texts(groups).some((text) => text.includes("delivery time"))).toBe(true);
+  });
+
+  it("keeps logistics startup together in the real interview opening", () => {
+    const tokens = ["Thanks", "for", "making", "the", "time.", "I'm", "Wei,", "and", "I", "lead", "product", "operations", "at", "a", "logistics", "startup", "in", "Shenzhen."];
+    const raw: RawGroup[] = [
+      { start: 0, end: 4, nucleus: 4, tone: "fall", pause: "breath" },
+      { start: 5, end: 6, nucleus: 6, tone: "fall", pause: "micro" },
+      { start: 7, end: 11, nucleus: 11, tone: "fall", pause: "none" },
+      { start: 12, end: 17, nucleus: 17, tone: "fall", pause: "breath" },
+    ];
+    const groups = normalizePlan(raw, tokens).groups;
+    expect(flatten(groups)).toEqual(tokens);
+    expect(groups.some((group) => group.tokens.at(-1)?.text === "logistics")).toBe(false);
+  });
+});
