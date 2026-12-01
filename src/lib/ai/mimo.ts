@@ -1,5 +1,7 @@
 import { createHash } from "node:crypto";
+import { transcribeSpeech } from "@/lib/ai/mimo-asr";
 import { normalizeTtsText } from "@/lib/speech";
+import { comparableWords, compareTranscript } from "@/lib/speech-verify";
 import { isPresetId, type PresetId } from "@/lib/score/presets";
 import { buildProsodyClause, type TtsProsody } from "@/lib/score/tts-prosody";
 
@@ -11,6 +13,22 @@ export interface TtsOptions {
   preset?: string;
   prosody?: TtsProsody;
   signal?: AbortSignal;
+  /**
+   * Called once with the number of provider requests (synthesis + speech
+   * recognition) this call started, when that work settles. Called even if
+   * this caller aborts, and never for a cache hit or a joined in-flight call.
+   */
+  onProviderCalls?: (calls: number) => void;
+}
+
+export interface VerificationAttempt {
+  outcome: "verified" | "mismatch" | "asr-failed" | "tts-failed";
+  /** Word errors between the sent text and the transcript (verified/mismatch). */
+  errors?: number;
+  similarity?: number;
+  /** What speech recognition heard (verified/mismatch). Contains script text. */
+  heard?: string;
+  error?: string;
 }
 
 export interface TtsResult {
@@ -18,6 +36,10 @@ export interface TtsResult {
   contentType: string;
   cached: boolean;
   latencyMs: number;
+  /** Provider requests this call started; 0 for a cache hit or joined call. */
+  providerCalls: number;
+  /** Synthesis attempts behind this clip; empty for a cache hit or joined call. */
+  attempts: VerificationAttempt[];
 }
 
 interface SpeechAudio {
@@ -25,9 +47,63 @@ interface SpeechAudio {
   contentType: string;
 }
 
+interface VerifiedSpeech extends SpeechAudio {
+  providerCalls: number;
+  attempts: VerificationAttempt[];
+}
+
+/** Synthesis attempts per clip; each one is checked by speech recognition. */
+export const MAX_SYNTHESIS_ATTEMPTS = 3;
+/**
+ * No new attempt starts after this much time. An attempt is at most two
+ * provider requests with 20 s timeouts each, so the worst case is about
+ * 15 + 40 s, inside the route's 60 s limit and the client's 60 s timeout.
+ */
+const ATTEMPT_DEADLINE_MS = 15_000;
+
+/**
+ * Every synthesis attempt that returned audio failed the transcript check,
+ * or the check itself could not run. The audio was neither cached nor
+ * returned.
+ */
+export class SpeechVerificationError extends Error {
+  readonly attempts: VerificationAttempt[];
+  readonly providerCalls: number;
+
+  constructor(attempts: VerificationAttempt[], providerCalls: number) {
+    super(`Synthesized audio failed verification on all ${attempts.length} attempts`);
+    this.name = "SpeechVerificationError";
+    this.attempts = attempts;
+    this.providerCalls = providerCalls;
+  }
+}
+
+/** Every synthesis attempt failed at the provider; no audio came back. */
+export class SpeechSynthesisError extends Error {
+  readonly attempts: VerificationAttempt[];
+  readonly providerCalls: number;
+
+  constructor(message: string, attempts: VerificationAttempt[], providerCalls: number) {
+    super(message);
+    this.name = "SpeechSynthesisError";
+    this.attempts = attempts;
+    this.providerCalls = providerCalls;
+  }
+}
+
+function providerCallsOf(error: unknown): number {
+  return error instanceof SpeechVerificationError || error instanceof SpeechSynthesisError
+    ? error.providerCalls
+    : 1;
+}
+
+function messageOf(error: unknown): string {
+  return error instanceof Error ? error.message.slice(0, 240) : String(error).slice(0, 240);
+}
+
 const MAX_CACHE_BYTES = 24 * 1024 * 1024;
 const cache = new Map<string, SpeechAudio>();
-const inflight = new Map<string, Promise<SpeechAudio>>();
+const inflight = new Map<string, Promise<VerifiedSpeech>>();
 let cacheBytes = 0;
 
 function remember(key: string, audio: Buffer, contentType: string) {
@@ -167,15 +243,19 @@ async function untilAborted<T>(promise: Promise<T>, signal?: AbortSignal): Promi
   });
 }
 
-async function synthesizeUpstream(options: {
+interface UpstreamOptions {
   keyHash: string;
   apiKey: string;
   base: string;
   model: string;
   voice: string;
   style: string;
+  /** The normalized text sent to the voice; the transcript is checked against it. */
   text: string;
-}): Promise<SpeechAudio> {
+}
+
+/** One synthesis request. Throws on a network, HTTP or empty-audio failure. */
+async function requestAudio(options: UpstreamOptions): Promise<SpeechAudio> {
   const body = {
     model: options.model,
     messages: [
@@ -184,36 +264,81 @@ async function synthesizeUpstream(options: {
     ],
     audio: { format: "mp3", voice: options.voice },
   };
-
-  let lastError: unknown;
-  for (let attempt = 0; attempt < 2; attempt += 1) {
-    try {
-      const response = await fetch(`${options.base}/chat/completions`, {
-        method: "POST",
-        headers: { Authorization: `Bearer ${options.apiKey}`, "Content-Type": "application/json" },
-        body: JSON.stringify(body),
-        signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS),
-      });
-      if (!response.ok) {
-        const detail = await response.text().catch(() => "");
-        throw new Error(`MiMo ${response.status}: ${detail.slice(0, 240)}`);
-      }
-      const data = (await response.json()) as {
-        choices?: { message?: { audio?: { data?: string } } }[];
-      };
-      const dataUrl = data.choices?.[0]?.message?.audio?.data;
-      if (!dataUrl) throw new Error("MiMo returned no audio");
-      const audio = Buffer.from(dataUrl, "base64");
-      if (!audio.byteLength) throw new Error("MiMo returned empty audio");
-      const contentType = "audio/mpeg";
-      remember(options.keyHash, audio, contentType);
-      return { audio, contentType };
-    } catch (error) {
-      lastError = error;
-      if (attempt === 0) await new Promise((resolve) => setTimeout(resolve, 600));
-    }
+  const response = await fetch(`${options.base}/chat/completions`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${options.apiKey}`, "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+    signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS),
+  });
+  if (!response.ok) {
+    const detail = await response.text().catch(() => "");
+    throw new Error(`MiMo ${response.status}: ${detail.slice(0, 240)}`);
   }
-  throw lastError instanceof Error ? lastError : new Error("Speech synthesis failed");
+  const data = (await response.json()) as {
+    choices?: { message?: { audio?: { data?: string } } }[];
+  };
+  const dataUrl = data.choices?.[0]?.message?.audio?.data;
+  if (!dataUrl) throw new Error("MiMo returned no audio");
+  const audio = Buffer.from(dataUrl, "base64");
+  if (!audio.byteLength) throw new Error("MiMo returned empty audio");
+  return { audio, contentType: "audio/mpeg" };
+}
+
+/**
+ * Synthesizes, then checks the clip with speech recognition before anyone
+ * hears it: the voice sometimes repeats, drops or invents words. Up to
+ * MAX_SYNTHESIS_ATTEMPTS synthesis requests, each followed by one recognition
+ * request. A failed synthesis request, a recognition failure and a transcript
+ * mismatch each use up one attempt. Only a verified clip is cached or
+ * returned.
+ */
+async function synthesizeUpstream(options: UpstreamOptions): Promise<VerifiedSpeech> {
+  const started = Date.now();
+  const attempts: VerificationAttempt[] = [];
+  let providerCalls = 0;
+  let lastSynthesisError: unknown;
+
+  for (let attempt = 0; attempt < MAX_SYNTHESIS_ATTEMPTS; attempt += 1) {
+    if (attempt > 0 && Date.now() - started > ATTEMPT_DEADLINE_MS) break;
+
+    let speech: SpeechAudio;
+    providerCalls += 1;
+    try {
+      speech = await requestAudio(options);
+    } catch (error) {
+      lastSynthesisError = error;
+      attempts.push({ outcome: "tts-failed", error: messageOf(error) });
+      if (attempt < MAX_SYNTHESIS_ATTEMPTS - 1) await new Promise((resolve) => setTimeout(resolve, 600));
+      continue;
+    }
+
+    let heard: string;
+    providerCalls += 1;
+    try {
+      heard = await transcribeSpeech({
+        apiKey: options.apiKey,
+        base: options.base,
+        audio: speech.audio,
+        contentType: speech.contentType,
+      });
+    } catch (error) {
+      attempts.push({ outcome: "asr-failed", error: messageOf(error) });
+      continue;
+    }
+
+    const match = compareTranscript(options.text, heard);
+    if (match.ok) {
+      attempts.push({ outcome: "verified", errors: match.errors, similarity: match.similarity, heard });
+      remember(options.keyHash, speech.audio, speech.contentType);
+      return { ...speech, providerCalls, attempts };
+    }
+    attempts.push({ outcome: "mismatch", errors: match.errors, similarity: match.similarity, heard });
+  }
+
+  if (attempts.every((attempt) => attempt.outcome === "tts-failed")) {
+    throw new SpeechSynthesisError(messageOf(lastSynthesisError), attempts, providerCalls);
+  }
+  throw new SpeechVerificationError(attempts, providerCalls);
 }
 
 export async function synthesizeSpeech(options: TtsOptions): Promise<TtsResult> {
@@ -222,7 +347,8 @@ export async function synthesizeSpeech(options: TtsOptions): Promise<TtsResult> 
   const voice = options.voice || defaultVoice;
   const style = options.style || styleForRequest(options.hints, options.preset, options.prosody);
   const text = normalizeTtsText(options.text);
-  if (!text) throw new Error("Nothing to say");
+  // A clip with no words to compare could never pass verification.
+  if (!text || comparableWords(text).length === 0) throw new Error("Nothing to say");
 
   const keyHash = speechKey(
     text,
@@ -236,18 +362,23 @@ export async function synthesizeSpeech(options: TtsOptions): Promise<TtsResult> 
     // Refresh LRU position.
     cache.delete(keyHash);
     cache.set(keyHash, hit);
-    return { audio: hit.audio, contentType: hit.contentType, cached: true, latencyMs: 0 };
+    return { audio: hit.audio, contentType: hit.contentType, cached: true, latencyMs: 0, providerCalls: 0, attempts: [] };
   }
   if (options.signal?.aborted) throw abortReason(options.signal);
 
   const existing = inflight.get(keyHash);
-  let shared: Promise<SpeechAudio>;
+  let shared: Promise<VerifiedSpeech>;
   if (existing) {
     shared = existing;
   } else {
     shared = synthesizeUpstream({ keyHash, apiKey, base, model, voice, style, text });
     inflight.set(keyHash, shared);
+    const report = options.onProviderCalls;
     shared
+      .then(
+        (speech) => report?.(speech.providerCalls),
+        (error: unknown) => report?.(providerCallsOf(error)),
+      )
       .finally(() => {
         if (inflight.get(keyHash) === shared) inflight.delete(keyHash);
       })
@@ -262,5 +393,7 @@ export async function synthesizeSpeech(options: TtsOptions): Promise<TtsResult> 
     contentType: speech.contentType,
     cached: Boolean(existing),
     latencyMs: Date.now() - started,
+    providerCalls: existing ? 0 : speech.providerCalls,
+    attempts: existing ? [] : speech.attempts,
   };
 }

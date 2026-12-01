@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { buildProsodyClause, prosodyFromGroup } from "@/lib/score/tts-prosody";
 import { hasCachedSpeech, synthesizeSpeech } from "@/lib/ai/mimo";
 import type { ScoreGroup } from "@/lib/score/types";
+import { stubMimoFetch } from "./helpers/mimo-fetch";
 
 const group: ScoreGroup = {
   tokens: [
@@ -48,14 +49,7 @@ describe("prosodyFromGroup", () => {
 describe("prosody cache isolation", () => {
   it("does not reuse cached audio across different prosody or preset", async () => {
     vi.stubEnv("MIMO_API_KEY", "test-key");
-    vi.stubGlobal(
-      "fetch",
-      vi.fn().mockResolvedValue(
-        Response.json({
-          choices: [{ message: { audio: { data: Buffer.from("prosody-audio").toString("base64") } } }],
-        }),
-      ),
-    );
+    stubMimoFetch();
 
     const text = "Most of us can write the words.";
     const prosody = prosodyFromGroup(group);

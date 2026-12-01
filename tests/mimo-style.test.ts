@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { hasCachedSpeech, synthesizeSpeech, ttsStyleForPreset } from "@/lib/ai/mimo";
+import { stubMimoFetch } from "./helpers/mimo-fetch";
 
 afterEach(() => {
   vi.unstubAllEnvs();
@@ -23,12 +24,7 @@ describe("preset TTS baselines", () => {
 
   it("keeps cache entries distinct across presets", async () => {
     vi.stubEnv("MIMO_API_KEY", "test-key");
-    const fetchMock = vi.fn().mockResolvedValue(
-      Response.json({
-        choices: [{ message: { audio: { data: Buffer.from("preset-audio").toString("base64") } } }],
-      }),
-    );
-    vi.stubGlobal("fetch", fetchMock);
+    stubMimoFetch();
 
     const text = "Preset cache probe one.";
     await synthesizeSpeech({ text, preset: "clear" });

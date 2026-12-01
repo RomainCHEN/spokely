@@ -1,0 +1,169 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+import {
+  hasCachedSpeech,
+  hasInflightSpeech,
+  MAX_SYNTHESIS_ATTEMPTS,
+  SpeechSynthesisError,
+  SpeechVerificationError,
+  synthesizeSpeech,
+} from "@/lib/ai/mimo";
+import { stubMimoFetch, ttsAudioResponse } from "./helpers/mimo-fetch";
+
+afterEach(() => {
+  vi.unstubAllEnvs();
+  vi.unstubAllGlobals();
+});
+
+const asrDown = () => Response.json({ error: "asr down" }, { status: 503 });
+
+describe("synthesizeSpeech verification", () => {
+  it("costs one synthesis and one recognition call when the first clip verifies", async () => {
+    vi.stubEnv("MIMO_API_KEY", "test-key");
+    const mimo = stubMimoFetch();
+    const calls: number[] = [];
+
+    const text = "Verify probe common case.";
+    const result = await synthesizeSpeech({ text, onProviderCalls: (n) => calls.push(n) });
+
+    expect(mimo.ttsCalls).toBe(1);
+    expect(mimo.asrCalls).toBe(1);
+    expect(result.providerCalls).toBe(2);
+    expect(result.attempts.map((attempt) => attempt.outcome)).toEqual(["verified"]);
+    await vi.waitFor(() => expect(calls).toEqual([2]));
+    expect(hasCachedSpeech(text)).toBe(true);
+  });
+
+  it("retries a clip that says the wrong words and returns the first one that verifies", async () => {
+    vi.stubEnv("MIMO_API_KEY", "test-key");
+    const mimo = stubMimoFetch({
+      heard: (n, said) => (n === 0 ? "Verify probe I am parroted retry." : said),
+    });
+
+    const text = "Verify probe retry.";
+    const result = await synthesizeSpeech({ text });
+
+    expect(mimo.ttsCalls).toBe(2);
+    expect(mimo.asrCalls).toBe(2);
+    expect(result.audio.toString()).toBe("clip-1");
+    expect(result.attempts.map((attempt) => attempt.outcome)).toEqual(["mismatch", "verified"]);
+    expect(result.attempts[0].errors).toBeGreaterThan(0);
+    expect(result.providerCalls).toBe(4);
+  });
+
+  it("stops after the attempt limit, never caches the clip and reports every call", async () => {
+    vi.stubEnv("MIMO_API_KEY", "test-key");
+    const mimo = stubMimoFetch({ heard: () => "Something else entirely was said here." });
+    const calls: number[] = [];
+
+    const text = "Verify probe always wrong.";
+    const failure = await synthesizeSpeech({ text, onProviderCalls: (n) => calls.push(n) }).catch((error) => error);
+
+    expect(failure).toBeInstanceOf(SpeechVerificationError);
+    expect((failure as SpeechVerificationError).attempts.map((attempt) => attempt.outcome)).toEqual([
+      "mismatch",
+      "mismatch",
+      "mismatch",
+    ]);
+    expect(mimo.ttsCalls).toBe(MAX_SYNTHESIS_ATTEMPTS);
+    expect(mimo.asrCalls).toBe(MAX_SYNTHESIS_ATTEMPTS);
+    await vi.waitFor(() => expect(calls).toEqual([2 * MAX_SYNTHESIS_ATTEMPTS]));
+    expect(hasCachedSpeech(text)).toBe(false);
+    expect(hasInflightSpeech(text)).toBe(false);
+
+    // A later request starts over rather than replaying a rejected clip.
+    const retried = await synthesizeSpeech({ text }).catch((error) => error);
+    expect(retried).toBeInstanceOf(SpeechVerificationError);
+    expect(mimo.ttsCalls).toBe(2 * MAX_SYNTHESIS_ATTEMPTS);
+  });
+
+  it("counts a recognition outage against the same attempt limit and withholds the clip", async () => {
+    vi.stubEnv("MIMO_API_KEY", "test-key");
+    const mimo = stubMimoFetch({ heard: asrDown });
+
+    const text = "Verify probe recognition down.";
+    const failure = await synthesizeSpeech({ text }).catch((error) => error);
+
+    expect(failure).toBeInstanceOf(SpeechVerificationError);
+    expect((failure as SpeechVerificationError).attempts.map((attempt) => attempt.outcome)).toEqual([
+      "asr-failed",
+      "asr-failed",
+      "asr-failed",
+    ]);
+    expect((failure as SpeechVerificationError).providerCalls).toBe(6);
+    expect(mimo.ttsCalls).toBe(MAX_SYNTHESIS_ATTEMPTS);
+    expect(hasCachedSpeech(text)).toBe(false);
+  });
+
+  it("verifies a clip after a synthesis failure without exceeding the attempt limit", async () => {
+    vi.stubEnv("MIMO_API_KEY", "test-key");
+    const mimo = stubMimoFetch({
+      tts: (n) => (n === 0 ? Response.json({ error: "busy" }, { status: 500 }) : ttsAudioResponse(`clip-${n}`)),
+      heard: (n, said) => (n === 0 ? asrDown() : said),
+    });
+
+    const text = "Verify probe mixed failures.";
+    const result = await synthesizeSpeech({ text });
+
+    expect(result.attempts.map((attempt) => attempt.outcome)).toEqual(["tts-failed", "asr-failed", "verified"]);
+    expect(result.audio.toString()).toBe("clip-2");
+    expect(mimo.ttsCalls).toBe(3);
+    expect(mimo.asrCalls).toBe(2);
+    expect(result.providerCalls).toBe(5);
+  });
+
+  it("reports a provider outage as a synthesis error, not a verification failure", async () => {
+    vi.stubEnv("MIMO_API_KEY", "test-key");
+    const mimo = stubMimoFetch({ tts: () => Response.json({ error: "down" }, { status: 500 }) });
+
+    const failure = await synthesizeSpeech({ text: "Verify probe outage." }).catch((error) => error);
+
+    expect(failure).toBeInstanceOf(SpeechSynthesisError);
+    expect(failure).not.toBeInstanceOf(SpeechVerificationError);
+    expect((failure as SpeechSynthesisError).providerCalls).toBe(3);
+    expect(mimo.asrCalls).toBe(0);
+  });
+
+  it("does not report provider calls for a cache hit or a joined in-flight call", async () => {
+    vi.stubEnv("MIMO_API_KEY", "test-key");
+    stubMimoFetch();
+    const calls: number[] = [];
+    const report = (n: number) => calls.push(n);
+
+    const text = "Verify probe accounting.";
+    const [first, joined] = await Promise.all([
+      synthesizeSpeech({ text, onProviderCalls: report }),
+      synthesizeSpeech({ text, onProviderCalls: report }),
+    ]);
+    const hit = await synthesizeSpeech({ text, onProviderCalls: report });
+
+    expect(first.providerCalls).toBe(2);
+    expect(joined.providerCalls).toBe(0);
+    expect(hit.providerCalls).toBe(0);
+    await vi.waitFor(() => expect(calls).toEqual([2]));
+  });
+
+  it("still reports provider calls when the caller that started them aborts", async () => {
+    vi.stubEnv("MIMO_API_KEY", "test-key");
+    let resolveTts!: (response: Response) => void;
+    stubMimoFetch({
+      tts: () =>
+        new Promise<Response>((resolve) => {
+          resolveTts = resolve;
+        }),
+    });
+    const calls: number[] = [];
+    const controller = new AbortController();
+
+    const pending = synthesizeSpeech({
+      text: "Verify probe abort.",
+      signal: controller.signal,
+      onProviderCalls: (n) => calls.push(n),
+    });
+    controller.abort();
+    await expect(pending).rejects.toMatchObject({ name: "AbortError" });
+
+    await vi.waitFor(() => expect(resolveTts).toBeTypeOf("function"));
+    resolveTts(ttsAudioResponse());
+    await vi.waitFor(() => expect(calls).toEqual([2]));
+  });
+});

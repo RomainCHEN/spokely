@@ -1,11 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { hasCachedSpeech, hasInflightSpeech, synthesizeSpeech } from "@/lib/ai/mimo";
-
-function audioResponse(): Response {
-  return Response.json({
-    choices: [{ message: { audio: { data: Buffer.from("fake-mp3-bytes").toString("base64") } } }],
-  });
-}
+import { stubMimoFetch, ttsAudioResponse, ttsTextOf } from "./helpers/mimo-fetch";
 
 afterEach(() => {
   vi.unstubAllEnvs();
@@ -15,26 +10,26 @@ afterEach(() => {
 describe("synthesizeSpeech concurrency", () => {
   it("uses one upstream request for concurrent callers of the same text", async () => {
     vi.stubEnv("MIMO_API_KEY", "test-key");
-    let resolveFetch!: (response: Response) => void;
-    const fetchMock = vi.fn(
-      () =>
+    let resolveTts!: (response: Response) => void;
+    const mimo = stubMimoFetch({
+      tts: () =>
         new Promise<Response>((resolve) => {
-          resolveFetch = resolve;
+          resolveTts = resolve;
         }),
-    );
-    vi.stubGlobal("fetch", fetchMock);
+    });
 
     const text = "Concurrent dedupe probe one.";
     const first = synthesizeSpeech({ text });
     const second = synthesizeSpeech({ text });
 
-    expect(fetchMock).toHaveBeenCalledTimes(1);
+    await vi.waitFor(() => expect(mimo.ttsCalls).toBe(1));
     expect(hasInflightSpeech(text)).toBe(true);
 
-    resolveFetch(audioResponse());
+    resolveTts(ttsAudioResponse());
     const [a, b] = await Promise.all([first, second]);
 
-    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(mimo.ttsCalls).toBe(1);
+    expect(mimo.asrCalls).toBe(1);
     expect(a.audio.equals(b.audio)).toBe(true);
     expect([a.cached, b.cached].sort()).toEqual([false, true]);
     expect(hasCachedSpeech(text)).toBe(true);
@@ -43,14 +38,13 @@ describe("synthesizeSpeech concurrency", () => {
 
   it("does not cancel the shared upstream call when the first caller aborts", async () => {
     vi.stubEnv("MIMO_API_KEY", "test-key");
-    let resolveFetch!: (response: Response) => void;
-    const fetchMock = vi.fn(
-      () =>
+    let resolveTts!: (response: Response) => void;
+    const mimo = stubMimoFetch({
+      tts: () =>
         new Promise<Response>((resolve) => {
-          resolveFetch = resolve;
+          resolveTts = resolve;
         }),
-    );
-    vi.stubGlobal("fetch", fetchMock);
+    });
 
     const text = "Concurrent dedupe probe two.";
     const controller = new AbortController();
@@ -61,45 +55,40 @@ describe("synthesizeSpeech concurrency", () => {
     await expect(aborted).rejects.toMatchObject({ name: "AbortError" });
     expect(hasInflightSpeech(text)).toBe(true);
 
-    resolveFetch(audioResponse());
+    await vi.waitFor(() => expect(mimo.ttsCalls).toBe(1));
+    resolveTts(ttsAudioResponse());
     const result = await joined;
     expect(result.audio.length).toBeGreaterThan(0);
-    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(mimo.ttsCalls).toBe(1);
   });
 
   it("clears the in-flight entry after a failed synthesis", async () => {
     vi.stubEnv("MIMO_API_KEY", "test-key");
-    const fetchMock = vi
-      .fn()
-      .mockResolvedValueOnce(Response.json({ error: "down" }, { status: 500 }))
-      .mockResolvedValueOnce(Response.json({ error: "down" }, { status: 500 }))
-      .mockResolvedValueOnce(audioResponse());
-    vi.stubGlobal("fetch", fetchMock);
+    const mimo = stubMimoFetch({
+      tts: (n) => (n < 3 ? Response.json({ error: "down" }, { status: 500 }) : ttsAudioResponse()),
+    });
 
     const text = "Concurrent dedupe probe three.";
     await expect(synthesizeSpeech({ text })).rejects.toThrow(/MiMo 500/);
     expect(hasInflightSpeech(text)).toBe(false);
+    expect(mimo.ttsCalls).toBe(3);
 
     const result = await synthesizeSpeech({ text });
     expect(result.audio.length).toBeGreaterThan(0);
-    expect(fetchMock).toHaveBeenCalledTimes(3);
+    expect(mimo.ttsCalls).toBe(4);
   });
 });
 
 describe("synthesizeSpeech acronym preprocessing", () => {
   it("spells acronyms out in the provider text without changing the caller's text", async () => {
     vi.stubEnv("MIMO_API_KEY", "test-key");
-    const fetchMock = vi.fn().mockResolvedValue(audioResponse());
-    vi.stubGlobal("fetch", fetchMock);
+    const mimo = stubMimoFetch();
 
     const original = "We met at NYU today.";
     await synthesizeSpeech({ text: original });
 
-    const calls = fetchMock.mock.calls as unknown as [string, { body?: string }][];
-    const body = JSON.parse(calls[0]?.[1]?.body ?? "{}") as {
-      messages?: { role?: string; content?: string }[];
-    };
-    expect(body.messages?.[1]?.content).toBe("We met at N.Y.U. today.");
+    const calls = mimo.fetchMock.mock.calls as unknown as [string, { body?: string }][];
+    expect(ttsTextOf(calls[0]?.[1])).toBe("We met at N.Y.U. today.");
     expect(original).toBe("We met at NYU today.");
   });
 });
