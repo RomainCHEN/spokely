@@ -115,7 +115,8 @@ const CAPS_WORDS = new Set([
  * in the others). Naming the dotted form in the prosody stress clause, or
  * dropping the prosody clauses, did not reliably help. A same-length control
  * word ("Toronto") was clean in 2 of 2. The playback speed control can change
- * pace but cannot repair a garbled word.
+ * pace but cannot repair a garbled word. Investigation history:
+ * docs/handoff-2026-12-01.md §3.7.
  */
 export function normalizeTtsText(text: string): string {
   return text
