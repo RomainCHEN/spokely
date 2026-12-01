@@ -714,12 +714,159 @@ test("a clip withheld by verification says so instead of reporting an outage", a
 
   await expect(page.getByText(/couldn't confirm this reference audio said your words correctly/i)).toBeVisible();
   await expect(page.getByText(/reference voice is unavailable/i)).toHaveCount(0);
-  // Playback stopped at the withheld clip instead of skipping ahead.
+  // Every clip was withheld: playback skipped the first two, then stopped at
+  // the third in a row instead of skipping through the whole script.
   await expect(page.getByRole("button", { name: /Read the full script/i })).toBeVisible();
   const callsAtFailure = ttsCalls;
   await page.waitForTimeout(500);
   expect(ttsCalls).toBe(callsAtFailure);
   await expect(page.getByRole("button", { name: "Try again", exact: true })).toBeVisible();
+});
+
+/** Counts clips that actually started playing (blob URLs, not the unlock clip). */
+const COUNT_PLAYED = `
+  window.__played = [];
+  var original = HTMLMediaElement.prototype.play;
+  HTMLMediaElement.prototype.play = function () {
+    var el = this;
+    el.addEventListener("playing", function () {
+      if (el.currentSrc.startsWith("blob:")) window.__played.push(el.currentSrc);
+    }, { once: true });
+    return original.call(el);
+  };
+`;
+
+const WITHHELD = { status: 502, contentType: "application/json", body: JSON.stringify({ error: "withheld", reason: "verification" }) };
+
+test("continuous playback skips a withheld clip, marks its line, and the line retries on its own", async ({ page }) => {
+  await mockStudio(page);
+  await page.addInitScript(COUNT_PLAYED);
+  const chunks = DEMO_SCORE.paragraphs.flatMap((paragraph) => groupChunks(paragraph.groups, paragraph.index));
+  const skippedText = chunks[1].text; // "Most of us can write the words." = line 1-0
+  const requested: string[] = [];
+  let withhold = true;
+  await page.route("**/api/tts", async (route) => {
+    const text = ((await route.request().postDataJSON()) as { text: string }).text;
+    requested.push(text);
+    if (text === skippedText && withhold) return route.fulfill(WITHHELD);
+    return route.fulfill({ status: 200, contentType: "audio/wav", body: silentWav(0.5) });
+  });
+  await page.goto("/studio");
+  await page.fill("#script", DEMO_SCRIPT);
+  await page.getByRole("button", { name: /Score this script/i }).click();
+  await page.waitForFunction(() => document.querySelectorAll(".score-line").length > 3);
+  await page.getByRole("button", { name: /Read the full script/i }).click();
+
+  // Playback continues past the withheld chunk to the end of the script.
+  await expect(page.getByText("Finished. 1 line couldn't be confirmed, so it was skipped. It's marked ! in the score.")).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByRole("button", { name: /Read the full script/i })).toBeVisible();
+  expect(requested).toEqual(chunks.map((chunk) => chunk.text));
+  expect(await page.evaluate(() => new Set((window as unknown as { __played: string[] }).__played).size)).toBe(chunks.length - 1);
+  // No Try again: the summary is a notice, not a stopped session.
+  await expect(page.getByRole("button", { name: "Try again", exact: true })).toHaveCount(0);
+
+  // The marker sits on exactly the withheld line (paragraph 2, line 1).
+  const lines = page.locator(".score-line");
+  await expect(page.locator(".score-unavailable")).toHaveCount(1);
+  await expect(lines.nth(2).locator(".score-unavailable")).toHaveAttribute(
+    "aria-label",
+    "The reference voice couldn't confirm this line, so it was skipped. Play the line to try again.",
+  );
+
+  // That line's own play button retries just that line; success clears the mark.
+  withhold = false;
+  await lines.nth(2).getByRole("button", { name: "Hear this line" }).click();
+  await expect.poll(() => requested.length).toBe(chunks.length + 1);
+  expect(requested.at(-1)).toBe(skippedText);
+  await expect(page.locator(".score-unavailable")).toHaveCount(0);
+});
+
+test("a single line whose clip is withheld still stops with the message", async ({ page }) => {
+  await mockStudio(page);
+  await page.route("**/api/tts", (route) => route.fulfill(WITHHELD));
+  await page.goto("/studio");
+  await page.fill("#script", DEMO_SCRIPT);
+  await page.getByRole("button", { name: /Score this script/i }).click();
+  await page.waitForFunction(() => document.querySelectorAll(".score-line").length > 3);
+  await page.locator(".score-line").nth(2).getByRole("button", { name: "Hear this line" }).click();
+
+  await expect(page.getByText(/couldn't confirm this reference audio said your words correctly/i)).toBeVisible();
+  await expect(page.getByRole("button", { name: "Try again", exact: true })).toBeVisible();
+  // Nothing was skipped, so nothing is marked.
+  await expect(page.locator(".score-unavailable")).toHaveCount(0);
+});
+
+test("skips withheld clips at the start and the end of a continuous read", async ({ page }) => {
+  await mockStudio(page);
+  await page.addInitScript(COUNT_PLAYED);
+  const chunks = DEMO_SCORE.paragraphs.flatMap((paragraph) => groupChunks(paragraph.groups, paragraph.index));
+  const withheld = new Set([chunks[0].text, chunks[chunks.length - 1].text]);
+  await page.route("**/api/tts", async (route) => {
+    const text = ((await route.request().postDataJSON()) as { text: string }).text;
+    if (withheld.has(text)) return route.fulfill(WITHHELD);
+    return route.fulfill({ status: 200, contentType: "audio/wav", body: silentWav(0.5) });
+  });
+  await page.goto("/studio");
+  await page.fill("#script", DEMO_SCRIPT);
+  await page.getByRole("button", { name: /Score this script/i }).click();
+  await page.waitForFunction(() => document.querySelectorAll(".score-line").length > 3);
+  await page.getByRole("button", { name: /Read the full script/i }).click();
+
+  // The first and last chunks each read two score lines, so 4 lines are marked.
+  await expect(page.getByText("Finished. 4 lines couldn't be confirmed, so they were skipped. They're marked ! in the score.")).toBeVisible({ timeout: 15_000 });
+  expect(await page.evaluate(() => new Set((window as unknown as { __played: string[] }).__played).size)).toBe(chunks.length - 2);
+  const marked = await page
+    .locator(".score-line")
+    .evaluateAll((nodes) => nodes.map((node, index) => (node.querySelector(".score-unavailable") ? index : -1)).filter((index) => index >= 0));
+  // Lines in order: 0-0, 0-1, 1-0, 1-1, 1-2, 1-3.
+  expect(marked).toEqual([0, 1, 4, 5]);
+});
+
+test("a wait past the scheduled pause says the next line is being checked", async ({ page }) => {
+  await mockStudio(page);
+  const chunks = DEMO_SCORE.paragraphs.flatMap((paragraph) => groupChunks(paragraph.groups, paragraph.index));
+  await page.route("**/api/tts", async (route) => {
+    const text = ((await route.request().postDataJSON()) as { text: string }).text;
+    // Like a verification retry: the second clip takes 4 s to arrive.
+    if (text === chunks[1].text) await new Promise((resolve) => setTimeout(resolve, 4_000));
+    await route.fulfill({ status: 200, contentType: "audio/wav", body: silentWav(0.5) });
+  });
+  await page.goto("/studio");
+  await page.fill("#script", DEMO_SCRIPT);
+  await page.getByRole("button", { name: /Score this script/i }).click();
+  await page.waitForFunction(() => document.querySelectorAll(".score-line").length > 3);
+  await page.getByRole("button", { name: /Read the full script/i }).click();
+
+  const note = page.locator(".score-checking");
+  await expect(note).toHaveText("Checking the next line's audio…", { timeout: 6_000 });
+  await expect(page.getByRole("status").filter({ hasText: "Checking the next line's audio…" })).toHaveCount(1);
+  // Gone once the clip arrives, and absent for the rest of the read.
+  await expect(note).toHaveCount(0, { timeout: 6_000 });
+  await expect(page.getByRole("button", { name: /Read the full script/i })).toBeVisible({ timeout: 15_000 });
+});
+
+test("a scheduled pause alone does not show the checking note", async ({ page }) => {
+  await mockStudio(page);
+  await page.addInitScript(`
+    window.__checking = false;
+    new MutationObserver(function () {
+      if (document.querySelector(".score-checking")) window.__checking = true;
+    }).observe(document, { childList: true, subtree: true });
+  `);
+  await page.route("**/api/tts", (route) =>
+    route.fulfill({ status: 200, contentType: "audio/wav", body: silentWav(0.5) }),
+  );
+  await page.goto("/studio");
+  await page.fill("#script", DEMO_SCRIPT);
+  await page.getByRole("button", { name: /Score this script/i }).click();
+  await page.waitForFunction(() => document.querySelectorAll(".score-line").length > 3);
+  await page.getByRole("button", { name: /Read the full script/i }).click();
+  await page.waitForFunction(
+    () => /Read all/i.test(document.querySelector('button[aria-label*="full script"]')?.getAttribute("aria-label") ?? ""),
+    null,
+    { timeout: 15_000, polling: 50 },
+  );
+  expect(await page.evaluate(() => (window as unknown as { __checking: boolean }).__checking)).toBe(false);
 });
 
 test("audio failure is visible at the current scroll position", async ({ page }) => {

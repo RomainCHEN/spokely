@@ -24,6 +24,8 @@ interface ScoreViewProps {
   loadingGroup?: string | null;
   paused?: boolean;
   activeParagraph?: number | null;
+  /** Line ids whose audio was withheld by verification during playback. */
+  unavailableLines?: ReadonlySet<string>;
   onPlayGroup?: (
     id: string,
     text: string,
@@ -120,11 +122,13 @@ function Line({
   loading,
   paused,
   blockActive,
+  unavailable,
 }: {
   group: ScoreGroup;
   groupId: string;
   layers: ScoreLayers;
   showPlay: boolean;
+  unavailable: boolean;
   onPlayGroup?: (
     id: string,
     text: string,
@@ -259,6 +263,18 @@ function Line({
                     ?
                   </span>
                 ) : null}
+                {isLastRun && unavailable ? (
+                  // Same marker as an uncertain reading, with "!": this line's
+                  // reference audio was skipped during continuous playback.
+                  <span
+                    className="score-uncertain score-unavailable no-print"
+                    title={t.score.unavailableLine}
+                    role="img"
+                    aria-label={t.score.unavailableLine}
+                  >
+                    !
+                  </span>
+                ) : null}
               </span>
               {!isLastRun && !noSpaceBefore(lastIndex + 1) ? " " : null}
             </Fragment>
@@ -279,6 +295,7 @@ export function ScoreView({
   loadingGroup,
   paused = false,
   activeParagraph = null,
+  unavailableLines,
   onPlayGroup,
   className,
 }: ScoreViewProps) {
@@ -347,6 +364,7 @@ export function ScoreView({
                         chunks={groupChunks(
                           paragraph.groups.slice(unit.startGroup, unit.endGroup + 1),
                           paragraph.index,
+                          unit.startGroup,
                         )}
                         onPlay={onPlayGroup}
                       />
@@ -380,6 +398,7 @@ export function ScoreView({
                   loading={loadingGroup === id}
                   paused={paused}
                   blockActive={blockActive}
+                  unavailable={unavailableLines?.has(id) ?? false}
                 />
               );
             })}

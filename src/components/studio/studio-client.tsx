@@ -59,6 +59,22 @@ const STORAGE_KEY = "spokely.session.v3";
 const MAX_WORDS = 1000;
 /** Chunks requested ahead of the one playing during continuous playback. */
 const PREFETCH_AHEAD = 2;
+/**
+ * Continuous playback skips a clip the server withheld, but stops after this
+ * many in a row: recognition being down also withholds every clip, and
+ * skipping on would spend budget on every remaining line while nothing plays.
+ */
+const MAX_CONSECUTIVE_SKIPS = 3;
+/**
+ * A wait for the next clip longer than this, after its scheduled pause has
+ * already played, shows the "checking" note. The unhidden waits measured on
+ * 2026-12-01 were 1.4 s and 3.9 s.
+ */
+const CHECKING_NOTICE_MS = 1_200;
+const NO_LINES: ReadonlySet<string> = new Set();
+
+/** The server withheld this clip because it failed verification. */
+class UnverifiedClipError extends Error {}
 
 type Phase = "idle" | "scoring" | "ready" | "error";
 
@@ -139,6 +155,13 @@ export function StudioClient() {
   const [printedAt, setPrintedAt] = useState("");
   const [onboarded, setOnboarded] = useState(true);
   const [speed, setSpeed] = useState<PlaybackSpeed>(DEFAULT_PLAYBACK_SPEED);
+  // Lines whose reference audio was skipped, tagged with the score they
+  // belong to, so a new or cleared score never shows stale marks.
+  const [unavailable, setUnavailable] = useState<{ score: Score | null; lines: ReadonlySet<string> }>({
+    score: null,
+    lines: NO_LINES,
+  });
+  const [checkingAudio, setCheckingAudio] = useState(false);
 
   const abortRef = useRef<AbortController | null>(null);
   const previewRef = useRef<HTMLDivElement>(null);
@@ -157,6 +180,7 @@ export function StudioClient() {
   const playToken = useRef(0);
   const pendingPauseRef = useRef(false);
   const gapTimerRef = useRef<number | null>(null);
+  const checkingTimerRef = useRef<number | null>(null);
   // Read by playback callbacks at the moment a clip attaches or a gap starts,
   // so a speed change applies to the next clip and gap without restarting.
   const speedRef = useRef<PlaybackSpeed>(DEFAULT_PLAYBACK_SPEED);
@@ -292,6 +316,11 @@ export function StudioClient() {
       window.clearTimeout(gapTimerRef.current);
       gapTimerRef.current = null;
     }
+    if (checkingTimerRef.current !== null) {
+      window.clearTimeout(checkingTimerRef.current);
+      checkingTimerRef.current = null;
+    }
+    setCheckingAudio(false);
     ttsAbortRef.current?.abort();
     ttsAbortRef.current = null;
     audioRef.current?.pause();
@@ -566,6 +595,28 @@ export function StudioClient() {
       const tasks: Array<Promise<string> | undefined> = new Array(chunks.length);
       let playIndex = startAt;
       let nextToPrefetch = startAt;
+      let skipped = 0;
+      let consecutiveSkips = 0;
+      const playScore = score;
+
+      // Marks or clears score lines whose audio was withheld. A mark stays
+      // until that line's audio is verified again or the score changes.
+      const markLines = (lineIds: string[], unavailableNow: boolean) => {
+        if (!lineIds.length) return;
+        setUnavailable((previous) => {
+          const base = previous.score === playScore ? previous.lines : NO_LINES;
+          const next = new Set(base);
+          lineIds.forEach((lineId) => (unavailableNow ? next.add(lineId) : next.delete(lineId)));
+          if (previous.score === playScore && next.size === base.size) return previous;
+          return { score: playScore, lines: next };
+        });
+      };
+
+      const clearCheckingTimer = () => {
+        if (checkingTimerRef.current === null) return;
+        window.clearTimeout(checkingTimerRef.current);
+        checkingTimerRef.current = null;
+      };
 
       const fail = (message: string, failedAt?: number) => {
         if (token !== playToken.current) return;
@@ -610,7 +661,8 @@ export function StudioClient() {
             const failure = (await response.json().catch(() => null)) as { reason?: unknown } | null;
             // The server withheld a clip that did not say the script's words;
             // say so instead of reporting a generic outage.
-            throw new Error(failure?.reason === "verification" ? c.ttsUnverified : c.ttsUnavailable);
+            if (failure?.reason === "verification") throw new UnverifiedClipError(c.ttsUnverified);
+            throw new Error(c.ttsUnavailable);
           }
           const blob = await response.blob();
           if (!blob.size || !blob.type.startsWith("audio/")) {
@@ -660,6 +712,12 @@ export function StudioClient() {
           setPaused(false);
           setPlaybackProgress(null);
           setActiveParagraph(null);
+          if (skipped > 0) {
+            setAudioError(false);
+            setTtsError(
+              skipped === 1 ? t.score.skippedOne : t.score.skippedMany.replace("{count}", String(skipped)),
+            );
+          }
           return;
         }
         playIndex = index;
@@ -667,9 +725,28 @@ export function StudioClient() {
         setActiveParagraph(chunks[index]?.paragraphIndex ?? null);
         setPlaybackProgress({ index: index + 1, total: chunks.length });
         prefetch();
+        // This chunk's scheduled pause has already played, so a wait past
+        // CHECKING_NOTICE_MS is a real stall: say the audio is being checked
+        // rather than leave unexplained silence. Not for the first chunk,
+        // whose wait is the ordinary start-up load.
+        clearCheckingTimer();
+        if (index > startAt) {
+          checkingTimerRef.current = window.setTimeout(() => {
+            checkingTimerRef.current = null;
+            if (token === playToken.current) setCheckingAudio(true);
+          }, CHECKING_NOTICE_MS);
+        }
+        const settled = () => {
+          if (token !== playToken.current) return;
+          clearCheckingTimer();
+          setCheckingAudio(false);
+        };
         fetchChunk(index)
           .then((url) => {
+            settled();
             if (token !== playToken.current || controller.signal.aborted) return;
+            consecutiveSkips = 0;
+            markLines(chunks[index]?.lineIds ?? [id], false);
             const audio = unlockRef.current ?? new Audio();
             unlockRef.current = null;
             audio.src = url;
@@ -755,7 +832,31 @@ export function StudioClient() {
               });
           })
           .catch((caught) => {
+            settled();
             if (token !== playToken.current) return;
+            // Continuous playback skips a withheld clip instead of ending
+            // the session: mark its lines and go straight to the next chunk.
+            // No extra gap: the previous chunk's pause, and usually a wait
+            // for this one, have already played, so adding this chunk's
+            // pause would stack two pauses into one longer silence. A single
+            // line has nothing to continue to and still stops with a message.
+            // Only score chunks carry line ids; a single line split for length
+            // has none, so it keeps the single-line behavior.
+            const lineIds = chunks[index]?.lineIds ?? [];
+            if (caught instanceof UnverifiedClipError && chunks.length > 1 && lineIds.length > 0) {
+              markLines(lineIds, true);
+              // Count score lines, not clips, to match the "!" marks a user sees.
+              skipped += lineIds.length;
+              consecutiveSkips += 1;
+              if (consecutiveSkips < MAX_CONSECUTIVE_SKIPS) {
+                playFrom(index + 1);
+                return;
+              }
+              // Too many in a row: stop, and let Try again resume from the
+              // first clip of this run of skips.
+              fail(caught.message, index - consecutiveSkips + 1);
+              return;
+            }
             fail(caught instanceof Error ? caught.message : c.ttsUnavailable, index);
           });
       };
@@ -767,7 +868,10 @@ export function StudioClient() {
       loadingGroup,
       paused,
       preset,
+      score,
       cancelPlayback,
+      t.score.skippedOne,
+      t.score.skippedMany,
       c.audioError,
       c.autoplayBlocked,
       c.ttsUnavailable,
@@ -827,6 +931,8 @@ export function StudioClient() {
     [streamParagraphs, preset, accent],
   );
   const shownScore = phase === "scoring" ? liveScore : score;
+  const unavailableLines =
+    shownScore && unavailable.score === shownScore ? unavailable.lines : NO_LINES;
   const fullText = useMemo(
     () => shownScore?.paragraphs.map((paragraph) => paragraph.text.trim()).filter(Boolean).join("\n\n") ?? "",
     [shownScore],
@@ -1056,7 +1162,9 @@ export function StudioClient() {
             </p>
             <p className="sr-only" role="status" aria-live="polite">
               {loadingGroup
-                ? t.score.loadingAudio
+                ? checkingAudio
+                  ? t.score.checkingNext
+                  : t.score.loadingAudio
                 : playingGroup === "full" && activeParagraph != null
                   ? `${lang === "zh" ? `第 ${activeParagraph + 1} 段。` : `Paragraph ${activeParagraph + 1}. `}${
                       paused ? t.score.audioPaused : t.score.audioPlaying
@@ -1222,6 +1330,12 @@ export function StudioClient() {
                     style={{ width: `${(playbackProgress.index / playbackProgress.total) * 100}%` }}
                   />
                 </div>
+                {checkingAudio ? (
+                  <span className="score-checking inline-flex items-center gap-1 text-[10px] text-muted">
+                    <Loader2 size={10} className="animate-spin" />
+                    {t.score.checkingNext}
+                  </span>
+                ) : null}
                 <span className="font-mono text-[9px] tabular-nums text-muted">
                   {playbackProgress.index}/{playbackProgress.total}
                 </span>
@@ -1392,6 +1506,7 @@ export function StudioClient() {
                       loadingGroup={loadingGroup}
                       paused={paused}
                       activeParagraph={activeParagraph}
+                      unavailableLines={unavailableLines}
                       onPlayGroup={handlePlayGroup}
                     />
                     {phase === "scoring" ? (

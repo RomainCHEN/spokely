@@ -422,6 +422,10 @@ const en = {
     hearLine: "Hear this line",
     pauseLine: "Pause this line",
     uncertain: "The model sees more than one natural reading here. Try another version.",
+    unavailableLine: "The reference voice couldn't confirm this line, so it was skipped. Play the line to try again.",
+    skippedOne: "Finished. 1 line couldn't be confirmed, so it was skipped. It's marked ! in the score.",
+    skippedMany: "Finished. {count} lines couldn't be confirmed, so they were skipped. They're marked ! in the score.",
+    checkingNext: "Checking the next line's audio…",
     joined: "read as one unit",
     line: "line",
     toneLabels: {
@@ -865,6 +869,10 @@ COPY.zh = {
     hearLine: "听这一行",
     pauseLine: "暂停这一行",
     uncertain: "模型也拿不准这里该怎么读。换一种读法看看。",
+    unavailableLine: "示范音没能确认这一行读对了，所以跳过了。播放这一行再试一次。",
+    skippedOne: "朗读完了。有 1 行没能确认读对，已跳过，谱面上用 ! 标出。",
+    skippedMany: "朗读完了。有 {count} 行没能确认读对，已跳过，谱面上用 ! 标出。",
+    checkingNext: "正在核对下一句的示范音…",
     joined: "连起来读",
     line: "行",
     toneLabels: {

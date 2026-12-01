@@ -39,6 +39,19 @@ describe("pause-aligned playback chunks", () => {
     expect(chunk.hints).toEqual(ttsLinkHints([first, second]));
   });
 
+  it("names the score lines each chunk reads, offset for a sentence group", () => {
+    const chunks = DEMO_SCORE.paragraphs.flatMap((paragraph) => groupChunks(paragraph.groups, paragraph.index));
+    // Paragraph 0's two groups merge across a micro pause; paragraph 1 has
+    // [breath, breath, micro, breath].
+    expect(chunks.map((chunk) => chunk.lineIds)).toEqual([["0-0", "0-1"], ["1-0"], ["1-1"], ["1-2", "1-3"]]);
+
+    const unit = groupChunks(DEMO_SCORE.paragraphs[1].groups.slice(2), 1, 2);
+    expect(unit.map((chunk) => chunk.lineIds)).toEqual([["1-2", "1-3"]]);
+
+    // Without a paragraph there are no score lines to name.
+    expect(groupChunks(DEMO_SCORE.paragraphs[0].groups).every((chunk) => chunk.lineIds?.length === 0)).toBe(true);
+  });
+
   it("ends a merged chunk early rather than exceed the request cap", () => {
     const group = (word: string, pause: "micro" | "breath") => ({
       tokens: Array.from({ length: 30 }, (_, i) => ({ i, text: `${word}${i}`, stress: 1 as const })),

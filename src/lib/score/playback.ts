@@ -10,6 +10,8 @@ export interface PlaybackChunk {
   prosody?: TtsProsody;
   pause?: Pause;
   hints?: string[];
+  /** Score line ids (`${paragraphIndex}-${groupIndex}`) this chunk reads. */
+  lineIds?: string[];
 }
 
 export function groupText(group: ScoreGroup): string {
@@ -48,11 +50,18 @@ function isSalientPause(pause: Pause): boolean {
  * `TTS_REQUEST_MAX` is a hard cap: a chunk that would exceed it ends early at
  * the last group boundary, and a single group that alone exceeds it is split as
  * a defensive fallback (prosody on its first piece, pause on its last).
+ *
+ * `firstGroupIndex` is the index of `groups[0]` within its paragraph (non-zero
+ * for a sentence group), so each chunk's `lineIds` name the right score lines.
+ * Line ids are only set when `paragraphIndex` is given.
  */
-export function groupChunks(groups: ScoreGroup[], paragraphIndex?: number): PlaybackChunk[] {
+export function groupChunks(groups: ScoreGroup[], paragraphIndex?: number, firstGroupIndex = 0): PlaybackChunk[] {
   const chunks: PlaybackChunk[] = [];
   let pending: ScoreGroup[] = [];
+  let pendingIds: string[] = [];
   let pendingLength = 0;
+  const lineId = (offset: number) =>
+    paragraphIndex === undefined ? [] : [`${paragraphIndex}-${firstGroupIndex + offset}`];
 
   const flush = () => {
     if (!pending.length) return;
@@ -63,12 +72,14 @@ export function groupChunks(groups: ScoreGroup[], paragraphIndex?: number): Play
       prosody: prosodyFromGroup(last),
       pause: last.pause,
       hints: ttsLinkHints(pending),
+      lineIds: pendingIds,
     });
     pending = [];
+    pendingIds = [];
     pendingLength = 0;
   };
 
-  for (const group of groups) {
+  groups.forEach((group, offset) => {
     const text = groupText(group);
     if (text.length > TTS_REQUEST_MAX) {
       flush();
@@ -83,16 +94,18 @@ export function groupChunks(groups: ScoreGroup[], paragraphIndex?: number): Play
           prosody: index === 0 ? prosody : undefined,
           pause: index === last ? group.pause : "none",
           hints: index === 0 ? hints : [],
+          lineIds: lineId(offset),
         });
       });
-      continue;
+      return;
     }
     const joinedLength = pending.length ? pendingLength + 1 + text.length : text.length;
     if (pending.length && joinedLength > TTS_REQUEST_MAX) flush();
     pendingLength = pending.length ? pendingLength + 1 + text.length : text.length;
     pending.push(group);
+    pendingIds.push(...lineId(offset));
     if (isSalientPause(group.pause)) flush();
-  }
+  });
   flush();
   return chunks;
 }
