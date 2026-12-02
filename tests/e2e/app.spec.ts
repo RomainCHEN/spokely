@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import path from "node:path";
 import { test, expect } from "@playwright/test";
 import { DEMO_SCORE, DEMO_SCRIPT } from "../../src/lib/demo";
 import { buildScore } from "../../src/lib/score/assemble";
@@ -966,4 +968,81 @@ test("audio failure is visible at the current scroll position", async ({ page })
   expect(box).not.toBeNull();
   expect(box!.y).toBeGreaterThan(0);
   expect(box!.y + box!.height).toBeLessThan(page.viewportSize()!.height);
+});
+
+/**
+ * tests/fixtures/lines-4.mp3 reads the second demo paragraph as four tones
+ * with known silences: 0.7 s after line 1 (starts 2.42 s into the file), 0.7 s
+ * after line 2 (4.92 s), 0.4 s after line 3 (7.12 s). The trimmer drops the
+ * first 0.25 s, so the lines start about 2.2, 4.7 and 6.9 s into the clip.
+ * Set LINE_FOLLOW_SHOTS to a directory to save a screenshot at each step.
+ */
+test("the current-line cue follows the voice through a paragraph", async ({ page }) => {
+  test.setTimeout(60_000);
+  await mockStudio(page);
+  const clip = readFileSync(path.join(process.cwd(), "tests/fixtures/lines-4.mp3"));
+  await page.route("**/api/tts", (route) => route.fulfill({ status: 200, contentType: "audio/mpeg", body: clip }));
+  await page.goto("/studio");
+  await page.fill("#script", DEMO_SCRIPT);
+  await page.getByRole("button", { name: /Score this script/i }).click();
+  await page.waitForFunction(() => document.querySelectorAll(".score-line").length > 3);
+
+  const shots = process.env.LINE_FOLLOW_SHOTS;
+  const shoot = async (name: string) => {
+    if (shots) await page.locator("#score-paragraph-1").screenshot({ path: path.join(shots, `${name}.png`) });
+  };
+  const second = page.locator("#score-paragraph-1");
+  const current = page.locator('.score-line[aria-current="true"]');
+  await shoot("0-before");
+
+  await page.getByRole("button", { name: /Read this paragraph/i }).nth(1).click();
+  await expect(current).toHaveCount(1);
+  await expect(current).toContainText("Most of us can write the words.");
+  await shoot("1-first-line");
+  // The block keeps its highlight on every line; the cue is on one of them.
+  await expect(second.locator(".score-line--block-active")).toHaveCount(4);
+  await expect(second.locator(".score-line--current")).toHaveCount(1);
+  await expect(page.locator("#score-paragraph-0 .score-line--block-active")).toHaveCount(0);
+
+  const rule = (locator: import("@playwright/test").Locator) =>
+    locator.evaluate((element) => getComputedStyle(element, "::before").width);
+  expect(await rule(current)).toBe("3px");
+  expect(await rule(second.locator(".score-line:not(.score-line--current)").first())).toBe("1px");
+
+  await expect(current).toContainText("The hard part is the delivery.", { timeout: 10_000 });
+  await shoot("2-second-line");
+  await expect(current).toContainText("erase your accent", { timeout: 10_000 });
+  await shoot("3-third-line");
+  await expect(current).toContainText("we're here to shape the line.", { timeout: 10_000 });
+  await shoot("4-last-line");
+  await expect(current).toHaveCount(1);
+
+  // The clip ends: no cue and no block highlight remain.
+  await expect(page.locator(".score-line--current")).toHaveCount(0, { timeout: 10_000 });
+  await expect(page.locator(".score-line--block-active")).toHaveCount(0);
+});
+
+test("the current-line cue holds on pause and does not animate under reduced motion", async ({ page }) => {
+  test.setTimeout(60_000);
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await mockStudio(page);
+  const clip = readFileSync(path.join(process.cwd(), "tests/fixtures/lines-4.mp3"));
+  await page.route("**/api/tts", (route) => route.fulfill({ status: 200, contentType: "audio/mpeg", body: clip }));
+  await page.goto("/studio");
+  await page.fill("#script", DEMO_SCRIPT);
+  await page.getByRole("button", { name: /Score this script/i }).click();
+  await page.waitForFunction(() => document.querySelectorAll(".score-line").length > 3);
+
+  const paragraph = page.getByRole("button", { name: /Read this paragraph/i }).nth(1);
+  await paragraph.click();
+  const current = page.locator('.score-line[aria-current="true"]');
+  await expect(current).toContainText("The hard part is the delivery.", { timeout: 10_000 });
+  // The global reduced-motion rule in globals.css sets every transition to 0.001 ms.
+  const duration = await current.evaluate((element) => getComputedStyle(element).transitionDuration);
+  expect(parseFloat(duration)).toBeLessThan(0.001);
+
+  await page.getByRole("button", { name: /^Pause: Paragraph 2/ }).click();
+  await page.waitForTimeout(1500);
+  await expect(current).toContainText("The hard part is the delivery.");
+  await expect(current).toHaveCount(1);
 });

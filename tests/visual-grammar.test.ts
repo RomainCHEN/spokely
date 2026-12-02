@@ -316,6 +316,40 @@ describe("low confidence is shown", () => {
   });
 });
 
+describe("current line while the voice speaks", () => {
+  const gutterRule = ".score--gutter .score-line::before";
+  const currentRule = ".score--gutter .score-line--current::before";
+  const px = (value: string) => Number(/^(\d+(?:\.\d+)?)px$/.exec(value.trim())?.[1]);
+  const stylesheet = fs.readFileSync(path.resolve(import.meta.dirname, "../src/app/globals.css"), "utf8");
+
+  it("differs from the other lines in rule weight, not hue alone", () => {
+    expect(px(resolved(currentRule, "width", "light"))).toBeGreaterThanOrEqual(px(resolved(gutterRule, "width", "light")) * 3);
+  });
+
+  it("draws its rule at least 3:1 against both papers", () => {
+    for (const [name, paper] of Object.entries(papers("light"))) {
+      expect(contrast(color(currentRule, "background", "light"), paper), name).toBeGreaterThanOrEqual(NON_TEXT_MIN);
+    }
+  });
+
+  it("is not printed", () => {
+    expect(styleOf(".score-line--current", "print").get("background")).toBe("transparent");
+    expect(styleOf(".score-line--current", "print").get("box-shadow")).toBe("none");
+    expect(styleOf(gutterRule, "print").get("display")).toBe("none");
+  });
+
+  it("uses no opacity", () => {
+    expect(styleOf(".score-line--current", "light").has("opacity")).toBe(false);
+    expect(styleOf(currentRule, "light").has("opacity")).toBe(false);
+  });
+
+  it("moves without animation when the reader prefers reduced motion", () => {
+    expect(styleOf(".score-line--current", "light").get("transition")).toBeDefined();
+    // The global rule shortens every transition to 0.001 ms.
+    expect(stylesheet).toMatch(/prefers-reduced-motion: reduce\)\s*\{[^}]*\*,[^}]*transition-duration: 0\.001ms !important/s);
+  });
+});
+
 describe("legend and onboarding describe what is drawn", () => {
   const legendSource = fs.readFileSync(path.resolve(import.meta.dirname, "../src/components/score/legend.tsx"), "utf8");
   // dimension on the page -> legend entry

@@ -440,13 +440,13 @@ async function runSynth(flags: Map<string, string[]>): Promise<void> {
 
 // ---------------------------------------------------------------- stage 3: words (Groq)
 
-interface GroqWord {
+export interface GroqWord {
   word: string;
   start: number;
   end: number;
 }
 
-interface GroqResult {
+export interface GroqResult {
   text?: string;
   words?: GroqWord[];
 }
@@ -606,7 +606,7 @@ function alignUnits(a: Unit[], b: Unit[]): [number, number][] {
   return pairs.reverse();
 }
 
-interface WordToken {
+export interface WordToken {
   /** Position in the clip's word-token sequence. */
   pos: number;
   group: number;
@@ -619,13 +619,13 @@ interface WordToken {
   end?: number;
 }
 
-interface ClipAlignment {
+export interface ClipAlignment {
   words: WordToken[];
   groqWords: number;
   groqAligned: number;
 }
 
-function alignClip(groups: ScoreGroup[], groupFrom: number, groq: GroqWord[]): ClipAlignment {
+export function alignClip(groups: ScoreGroup[], groupFrom: number, groq: GroqWord[]): ClipAlignment {
   const words: WordToken[] = [];
   for (let g = groupFrom; g < groupFrom + groups.length; g += 1) {
     groups[g - groupFrom].tokens.forEach((token, index) => {
@@ -1636,7 +1636,10 @@ async function main(): Promise<void> {
   else throw new Error("usage: eval-concordance.ts scores|synth|words|analyze|check-silence (see the header)");
 }
 
-main().catch((error: unknown) => {
-  console.error(error instanceof Error ? error.message : String(error));
-  process.exit(1);
-});
+// Other scripts import the alignment from this file; only a direct run starts the CLI.
+if (/eval-concordance\.[cm]?[jt]s$/.test(process.argv[1] ?? "")) {
+  main().catch((error: unknown) => {
+    console.error(error instanceof Error ? error.message : String(error));
+    process.exit(1);
+  });
+}

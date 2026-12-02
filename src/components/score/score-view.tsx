@@ -25,6 +25,8 @@ interface ScoreViewProps {
   loadingGroup?: string | null;
   paused?: boolean;
   activeParagraph?: number | null;
+  /** Id (`${paragraph}-${group}`) of the line the voice is speaking now, inside the playing block. */
+  currentLine?: string | null;
   /** Line ids whose audio was withheld by verification during playback. */
   unavailableLines?: ReadonlySet<string>;
   onPlayGroup?: (
@@ -123,6 +125,7 @@ function Line({
   loading,
   paused,
   blockActive,
+  current,
   unavailable,
   previousText,
 }: {
@@ -144,6 +147,8 @@ function Line({
   loading: boolean;
   paused: boolean;
   blockActive: boolean;
+  /** The voice is speaking this line (inside a block that is playing). */
+  current: boolean;
 }) {
   const { t, lang } = useLang();
   const text = group.tokens.map((token) => token.text).join(" ");
@@ -156,10 +161,15 @@ function Line({
         "score-line",
         playing && "score-line--playing",
         blockActive && "score-line--block-active",
+        current && "score-line--current",
         chars >= 52 && "score-line--xlong",
         chars >= 43 && chars < 52 && "score-line--long",
         chars >= 34 && chars < 43 && "score-line--dense",
       )}
+      // Set on this line only. aria-current is not a live region, so moving it
+      // from line to line announces nothing; it is read when a screen-reader
+      // user walks the list.
+      aria-current={current ? "true" : undefined}
       data-pause={layers.pauses ? group.pause : "none"}
       data-tokens={group.tokens.length}
       data-chars={chars}
@@ -292,6 +302,7 @@ export function ScoreView({
   loadingGroup,
   paused = false,
   activeParagraph = null,
+  currentLine = null,
   unavailableLines,
   onPlayGroup,
   className,
@@ -395,6 +406,7 @@ export function ScoreView({
                   loading={loadingGroup === id}
                   paused={paused}
                   blockActive={blockActive}
+                  current={blockActive && currentLine === id}
                   unavailable={unavailableLines?.has(id) ?? false}
                   previousText={
                     groupIndex > 0 ? paragraph.groups[groupIndex - 1].tokens.at(-1)?.text : undefined

@@ -346,6 +346,14 @@ body::after {
   box-shadow: 0 0 0 0.25rem color-mix(in srgb, var(--score-accent) 7%, transparent);
 }
 
+/* The line the voice is speaking, inside the block that plays. Two channels
+   besides hue: a deeper tint, and the gutter rule at three times its width. */
+.score-line--current {
+  background: color-mix(in srgb, var(--score-accent) 16%, transparent);
+  box-shadow: 0 0 0 0.25rem color-mix(in srgb, var(--score-accent) 16%, transparent);
+  transition: background-color 140ms ease, box-shadow 140ms ease;
+}
+
 .score-line + .score-line {
   margin-top: 0.32em;
 }
@@ -630,6 +638,14 @@ body::after {
   bottom: 0.18em;
   width: 1px;
   background: color-mix(in srgb, var(--score-rule) 70%, transparent);
+}
+
+/* Current line: a 3 px rule in ink, centred on the 1 px gutter rule. */
+.score--gutter .score-line--current::before {
+  width: 3px;
+  margin-left: -1px;
+  border-radius: 2px;
+  background: var(--score-ink);
 }
 
 .score-uncertain {
@@ -938,7 +954,8 @@ html[lang="zh-CN"] .hero-title {
     box-shadow: none;
   }
 
-  .score-line--block-active {
+  .score-line--block-active,
+  .score-line--current {
     background: transparent;
     box-shadow: none;
   }

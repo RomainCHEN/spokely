@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { findSpeechBounds } from "@/lib/audio-trim";
+import { analyzeSpeech, findSpeechBounds } from "@/lib/audio-trim";
 
 const RATE = 24_000;
 
@@ -84,5 +84,46 @@ describe("speech silence trimming", () => {
     const bounds = findSpeechBounds([clip(0, 0.8, 0)], RATE)!;
     expect(bounds.start).toBe(0);
     expect(bounds.end).toBe(Math.round(0.8 * RATE));
+  });
+});
+
+describe("silences inside the speech", () => {
+  it("reports an interior pause in seconds from the start of the trimmed clip", () => {
+    // Speech 0.4 to 1.4 s, a 0.6 s pause, speech 2.0 to 3.0 s, 0.5 s of trailing silence.
+    const data = segments(3.5, [[0.4, 1, 0.3], [2, 1, 0.3]]);
+    const result = analyzeSpeech([data], RATE)!;
+    const lead = result.bounds.start / RATE;
+    expect(result.silences).toHaveLength(1);
+    expect(result.silences[0].start).toBeCloseTo(1.4 - lead, 1);
+    expect(result.silences[0].end).toBeCloseTo(2.0 - lead, 1);
+  });
+
+  it("does not report the lead-in or the trailing silence", () => {
+    expect(analyzeSpeech([clip(0.5, 1, 0.8)], RATE)!.silences).toEqual([]);
+  });
+
+  it("leaves out gaps shorter than a pause", () => {
+    // 60 ms between two tones is the space between words, not a pause.
+    const data = segments(2.5, [[0.2, 0.8, 0.3], [1.06, 0.8, 0.3]]);
+    expect(analyzeSpeech([data], RATE)!.silences).toEqual([]);
+  });
+
+  it("joins two silences split by a click inside one pause", () => {
+    // A pause from 1.2 to 2.0 s with a 20 ms blip at 1.6 s.
+    const data = segments(3.2, [[0.2, 1, 0.3], [1.6, 0.02, 0.1], [2, 1, 0.3]]);
+    const { silences, bounds } = analyzeSpeech([data], RATE)!;
+    expect(silences).toHaveLength(1);
+    const lead = bounds.start / RATE;
+    expect(silences[0].end - silences[0].start).toBeCloseTo(0.8, 1);
+    expect(silences[0].start).toBeCloseTo(1.2 - lead, 1);
+  });
+
+  it("agrees with findSpeechBounds on where the speech is", () => {
+    const data = segments(3.5, [[0.4, 1, 0.3], [2, 1, 0.3]]);
+    expect(analyzeSpeech([data], RATE)!.bounds).toEqual(findSpeechBounds([data], RATE));
+  });
+
+  it("returns null for a silent clip", () => {
+    expect(analyzeSpeech([new Float32Array(RATE)], RATE)).toBeNull();
   });
 });

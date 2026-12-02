@@ -26,7 +26,8 @@ import { SiteHeader } from "@/components/site-header";
 import { ScoreView } from "@/components/score/score-view";
 import { ttsLinkHints } from "@/lib/score/tts";
 import { SILENT_AUDIO, splitSpeechText, TTS_REQUEST_MAX } from "@/lib/speech";
-import { trimSpeechSilence } from "@/lib/audio-trim";
+import { trimSpeechSilence, type SilenceRun } from "@/lib/audio-trim";
+import { estimateLineStarts, groupsForLines, lineIndexAt } from "@/lib/score/line-timing";
 import { DEFAULT_LAYERS, layersForPreset, type ScoreLayers } from "@/lib/score/layers";
 import { printKey } from "@/lib/score/cues";
 import { Legend } from "@/components/score/legend";
@@ -149,6 +150,9 @@ export function StudioClient() {
   const [paused, setPaused] = useState(false);
   const [playbackProgress, setPlaybackProgress] = useState<{ index: number; total: number } | null>(null);
   const [activeParagraph, setActiveParagraph] = useState<number | null>(null);
+  // Id of the score line the voice is speaking right now, inside the block
+  // that is playing. Null when nothing plays or the clip has no line timing.
+  const [currentLine, setCurrentLine] = useState<string | null>(null);
   const [ttsError, setTtsError] = useState<string | null>(null);
   const [audioError, setAudioError] = useState(false);
   const [copied, setCopied] = useState<"score" | "original" | null>(null);
@@ -170,6 +174,10 @@ export function StudioClient() {
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const unlockRef = useRef<HTMLAudioElement | null>(null);
   const ttsCache = useRef<Map<string, string>>(new Map());
+  // Length and silences of each cached clip, keyed by its object URL, for
+  // following the voice line by line. Dropped with the URL.
+  const clipTimings = useRef<Map<string, { seconds: number; silences: SilenceRun[] }>>(new Map());
+  const stopFollowRef = useRef<(() => void) | null>(null);
   const ttsAbortRef = useRef<AbortController | null>(null);
   const lastPlayRef = useRef<{
     id: string;
@@ -267,9 +275,11 @@ export function StudioClient() {
         gapTimerRef.current = null;
       }
       ttsAbortRef.current?.abort();
+      stopFollowRef.current?.();
       audioRef.current?.pause();
       unlockRef.current?.pause();
       for (const url of ttsCache.current.values()) URL.revokeObjectURL(url);
+      clipTimings.current.clear();
     };
   }, []);
 
@@ -324,6 +334,9 @@ export function StudioClient() {
     setCheckingAudio(false);
     ttsAbortRef.current?.abort();
     ttsAbortRef.current = null;
+    stopFollowRef.current?.();
+    stopFollowRef.current = null;
+    setCurrentLine(null);
     audioRef.current?.pause();
     audioRef.current = null;
     unlockRef.current?.pause();
@@ -623,6 +636,9 @@ export function StudioClient() {
         if (token !== playToken.current) return;
         if (lastPlayRef.current?.id === id) lastPlayRef.current.failedAt = failedAt;
         controller.abort();
+        stopFollowRef.current?.();
+        stopFollowRef.current = null;
+        setCurrentLine(null);
         setPlayingGroup(null);
         setLoadingGroup(null);
         setPaused(false);
@@ -637,6 +653,7 @@ export function StudioClient() {
         const cached = ttsCache.current.get(cacheKey);
         if (!cached) return;
         URL.revokeObjectURL(cached);
+        clipTimings.current.delete(cached);
         ttsCache.current.delete(cacheKey);
       };
 
@@ -673,16 +690,20 @@ export function StudioClient() {
           const trimmed = await trimSpeechSilence(blob).catch(() => {
             throw new Error(c.audioError);
           });
-          const url = URL.createObjectURL(trimmed);
+          const url = URL.createObjectURL(trimmed.blob);
           if (ttsCache.current.size >= 128) {
             const oldest = ttsCache.current.keys().next().value;
             if (oldest) {
               const oldUrl = ttsCache.current.get(oldest);
-              if (oldUrl) URL.revokeObjectURL(oldUrl);
+              if (oldUrl) {
+                URL.revokeObjectURL(oldUrl);
+                clipTimings.current.delete(oldUrl);
+              }
               ttsCache.current.delete(oldest);
             }
           }
           ttsCache.current.set(cacheKey, url);
+          clipTimings.current.set(url, { seconds: trimmed.seconds, silences: trimmed.silences });
           return url;
         })();
         tasks[index] = task;
@@ -705,9 +726,54 @@ export function StudioClient() {
         }
       };
 
+      // Names the line being spoken from the clip's media time (`currentTime`),
+      // which playback speed does not scale, so speed changes, pauses and
+      // seeks need no special case. Runs on animation frames while the clip
+      // plays and once more on pause and seek. Returns the function that
+      // detaches it.
+      const followLines = (audio: HTMLAudioElement, lineIds: string[], starts: number[]) => {
+        let frame = 0;
+        const show = () => {
+          if (token !== playToken.current) return;
+          setCurrentLine(lineIds[lineIndexAt(starts, audio.currentTime)]);
+        };
+        const tick = () => {
+          frame = 0;
+          show();
+          if (!audio.paused && !audio.ended) frame = requestAnimationFrame(tick);
+        };
+        const run = () => {
+          if (!frame) frame = requestAnimationFrame(tick);
+        };
+        const settle = () => {
+          cancelAnimationFrame(frame);
+          frame = 0;
+          show();
+        };
+        audio.addEventListener("playing", run);
+        audio.addEventListener("pause", settle);
+        audio.addEventListener("ended", settle);
+        audio.addEventListener("seeked", show);
+        return () => {
+          cancelAnimationFrame(frame);
+          frame = 0;
+          audio.removeEventListener("playing", run);
+          audio.removeEventListener("pause", settle);
+          audio.removeEventListener("ended", settle);
+          audio.removeEventListener("seeked", show);
+        };
+      };
+
+      const stopFollowing = () => {
+        stopFollowRef.current?.();
+        stopFollowRef.current = null;
+        setCurrentLine(null);
+      };
+
       const playFrom = (index: number) => {
         if (token !== playToken.current || controller.signal.aborted) return;
         if (index >= chunks.length) {
+          stopFollowing();
           setPlayingGroup(null);
           setLoadingGroup(null);
           setPaused(false);
@@ -756,6 +822,22 @@ export function StudioClient() {
             audio.defaultPlaybackRate = speedRef.current;
             audio.playbackRate = speedRef.current;
             audioRef.current = audio;
+            stopFollowing();
+            // One line is the whole clip; several lines need the clip's
+            // silences. A clip without score lines (a single line's own
+            // button) shows no current line: the line itself is playing.
+            const lineIds = chunks[index]?.lineIds ?? [];
+            const timing = clipTimings.current.get(url);
+            const lineGroups = playScore && lineIds.length > 1 && timing ? groupsForLines(playScore, lineIds) : null;
+            if (lineIds.length === 1) setCurrentLine(lineIds[0]);
+            else if (lineGroups && timing && timing.seconds > 0) {
+              setCurrentLine(lineIds[0]);
+              stopFollowRef.current = followLines(
+                audio,
+                lineIds,
+                estimateLineStarts(lineGroups, timing.silences, timing.seconds),
+              );
+            }
             audio.onplaying = prefetch;
             audio.onended = () => {
               const nextIndex = index + 1;
@@ -845,6 +927,8 @@ export function StudioClient() {
             // has none, so it keeps the single-line behavior.
             const lineIds = chunks[index]?.lineIds ?? [];
             if (caught instanceof UnverifiedClipError && chunks.length > 1 && lineIds.length > 0) {
+              // The previous clip's current line must not linger on a skipped one.
+              stopFollowing();
               markLines(lineIds, true);
               // Count score lines, not clips, to match the "!" marks a user sees.
               skipped += lineIds.length;
@@ -1506,6 +1590,7 @@ export function StudioClient() {
                       loadingGroup={loadingGroup}
                       paused={paused}
                       activeParagraph={activeParagraph}
+                      currentLine={currentLine}
                       unavailableLines={unavailableLines}
                       onPlayGroup={handlePlayGroup}
                     />

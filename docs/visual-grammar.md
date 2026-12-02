@@ -48,6 +48,7 @@ A word carries a dimension when the page draws that dimension on it. Tone contou
 | Stressed syllable | `.score-peak`: background `linear-gradient(180deg, transparent 56%, accent 24% over transparent)`; `print-color-adjust: exact` in print. | luminance step, position | `focus` | D (`research/01` 4.3 row 3: syllable-level stress is error-prone) |
 | Low confidence | `.score-uncertain` after the last word: `1.35em` circle (min `20px`), `1.5px` border and glyph in `--score-warn`, mono `0.72em`, weight 600, glyph `?`. `role="img"` with `aria-label` (`score.uncertain`) and `title`. Shown when `confidence < 0.55`. Printed. | glyph | none (always) | Design principle (`research/01` 5.1 and design hint 8: show the engine's doubt). |
 | Withheld clip | Same circle with `!` (`score-unavailable`). `role="img"` with `aria-label` (`score.unavailableLine`). Marks a line whose reference audio failed verification during playback. `no-print`: it describes playback, not the reading. | glyph | none (playback state) | Product state, not a research claim. |
+| Current line | `.score-line--current`: the line the voice is speaking inside the block that plays (`.score-line--block-active`, which keeps its `7%` accent tint). Tint `16%` accent with a `0.25rem` ring of the same tint; with play buttons (`.score--gutter`) the line's rule is `3px` in `--score-ink` instead of `1px`. `aria-current="true"` on that line's list item only. Eases in over `140ms`; the global reduced-motion rule shortens every transition to `0.001ms`. Not printed. The line is estimated from the clip (`src/lib/score/line-timing.ts`), so it is an estimate: against Groq word times on 31 real clips the right line is shown for 92% of the audio time, and 90% of line starts are within 0.6 s. | rule weight, luminance step | none (playback state) | Product state, not a research claim. |
 
 ## Rules
 
@@ -65,6 +66,7 @@ Each rule has a check. `unit` is `tests/visual-grammar.test.ts`, `e2e` is `tests
 | R8 | With every layer off, no cue is drawn except the low-confidence mark. Defaults stay: focus, links, tones, pauses on; weak, chunks off in Clear. | unit |
 | R9 | Low confidence is shown, not hidden: drawn in every layer setting, named for assistive technology, listed in the legend, printed. | unit, e2e (print emulation) |
 | R10 | The legend has one entry for every dimension. Swatches use the page's own classes; the pause entry draws the three spacing steps. The onboarding text and the printed key name only marks that exist. The printed key lists exactly the marks the active layers draw. Both languages. The zh UI calls the output 标注稿 and the marks 标注. | unit, e2e (legend entry) |
+| R11 | The current-line cue is a playback state, not a mark of the reading. Rule at least three times the ordinary gutter rule, at least 3:1 against both papers, no opacity, no animation under reduced motion, nothing in print. At most one line carries it, and only inside a block that plays. | unit, e2e (cue moves through a paragraph and holds on pause; reduced motion) |
 
 ## Dimension counting
 
