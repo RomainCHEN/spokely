@@ -28,6 +28,7 @@ import { ttsLinkHints } from "@/lib/score/tts";
 import { SILENT_AUDIO, splitSpeechText, TTS_REQUEST_MAX } from "@/lib/speech";
 import { trimSpeechSilence } from "@/lib/audio-trim";
 import { DEFAULT_LAYERS, layersForPreset, type ScoreLayers } from "@/lib/score/layers";
+import { printKey } from "@/lib/score/cues";
 import { Legend } from "@/components/score/legend";
 import Link from "next/link";
 import { PresetPicker } from "@/components/studio/preset-picker";
@@ -1354,9 +1355,7 @@ export function StudioClient() {
                 </p>
                 <p className="mt-1 font-serif text-2xl">{c.printHeader}</p>
                 <p className="mt-2 font-mono text-[8px] uppercase tracking-[0.08em] text-muted">
-                  {lang === "zh"
-                    ? "粗体 + 轮廓 = 调核 · 空心点 = 次峰 · ? = 另一种读法"
-                    : "Bold + contour = nucleus · hollow dot = anchor · ? = another reading"}
+                  {printKey(c.printKey, layers)}
                 </p>
               </div>
 

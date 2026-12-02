@@ -269,6 +269,7 @@ body::after {
   --score-rule: var(--color-rule);
   --score-paper: var(--color-paper-raise);
   --score-link: var(--color-moss);
+  --score-warn: var(--color-ochre);
   font-family: var(--font-sans);
   font-size: var(--score-size);
   line-height: var(--score-line-height);
@@ -562,7 +563,7 @@ body::after {
 
 .score-link[data-kind="coalescence"],
 .score-link[data-kind="gemination"] {
-  color: var(--color-ochre);
+  color: var(--score-warn);
 }
 
 .score-tone {
@@ -640,9 +641,9 @@ body::after {
   align-items: center;
   justify-content: center;
   margin-left: 0.22em;
-  border: 1.5px solid color-mix(in srgb, var(--color-ochre) 90%, transparent);
+  border: 1.5px solid var(--score-warn);
   border-radius: 999px;
-  color: var(--color-ochre);
+  color: var(--score-warn);
   font-family: var(--font-mono);
   font-size: 0.72em;
   font-weight: 600;
@@ -700,6 +701,7 @@ body::after {
   --score-rule: #332e26;
   --score-paper: #17140f;
   --score-link: #7fbfa3;
+  --score-warn: #f2c879;
   background: #0f0d0a;
   color: var(--score-ink-soft);
 }
@@ -715,6 +717,7 @@ body::after {
   --score-rule: #332e26;
   --score-paper: #17140f;
   --score-link: #7fbfa3;
+  --score-warn: #f2c879;
 }
 
 .teleprompter .score-line {
@@ -794,6 +797,13 @@ body::after {
 
   .score-eyebrow {
     display: none !important;
+  }
+
+  /* The stressed-syllable tint is a background; browsers drop backgrounds
+     when printing unless asked to keep them. */
+  .score-peak {
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
   }
 
   .score--gutter .score-line {

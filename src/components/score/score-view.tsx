@@ -4,7 +4,8 @@ import { Fragment } from "react";
 import { Loader2, Pause, Play } from "lucide-react";
 import { clsx } from "clsx";
 import type { Score, ScoreGroup, ScoreToken } from "@/lib/score/types";
-import { isPunctuationToken, isWeakable } from "@/lib/score/lexicon";
+import { isPunctuationToken } from "@/lib/score/lexicon";
+import { isUncertain, tokenCues } from "@/lib/score/cues";
 import { speechUnits } from "@/lib/score/speech-units";
 import { ttsLinkHints } from "@/lib/score/tts";
 import { prosodyFromGroup, type TtsProsody } from "@/lib/score/tts-prosody";
@@ -123,12 +124,15 @@ function Line({
   paused,
   blockActive,
   unavailable,
+  previousText,
 }: {
   group: ScoreGroup;
   groupId: string;
   layers: ScoreLayers;
   showPlay: boolean;
   unavailable: boolean;
+  /** Last token of the group before this one, to tell a name from a sentence start. */
+  previousText?: string;
   onPlayGroup?: (
     id: string,
     text: string,
@@ -143,6 +147,7 @@ function Line({
 }) {
   const { t, lang } = useLang();
   const text = group.tokens.map((token) => token.text).join(" ");
+  const cues = tokenCues(group, layers, previousText);
   const chars = group.tokens.reduce((sum, token) => sum + token.text.length, 0) + Math.max(0, group.tokens.length - 1);
   return (
     <div
@@ -182,16 +187,14 @@ function Line({
       <span className="score-line-text">
       {(() => {
         const tokens = group.tokens;
-        const chunkActive = layers.chunks;
-        const noSpaceBefore = (index: number) =>
-          chunkActive && index < tokens.length && tokens[index].join === true;
+        const noSpaceBefore = (index: number) => index < tokens.length && cues[index].join;
         const runs: number[][] = [];
         let cursor = 0;
         while (cursor < tokens.length) {
           const run = [cursor];
           while (
             layers.links &&
-            tokens[run[run.length - 1]].link &&
+            cues[run[run.length - 1]].link &&
             run[run.length - 1] < tokens.length - 1
           ) {
             run.push(run[run.length - 1] + 1);
@@ -209,18 +212,12 @@ function Line({
               <span className={clsx("score-run", linked && "score-run--linked", isLastRun && "score-tail")}>
                 {run.map((tokenIndex, position) => {
                   const token = tokens[tokenIndex];
-                  const isNucleus = tokenIndex === group.nucleus;
-                  const isAnchor = layers.focus && tokenIndex === group.anchor;
-                  const stress =
-                    layers.focus && token.stress === 2
-                      ? 2
-                      : layers.weak && token.stress === 0 && isWeakable(token.text)
-                        ? 0
-                        : 1;
-                  const linkVisible = layers.links && Boolean(token.link);
+                  const cue = cues[tokenIndex];
+                  const stress = cue.emphasis || cue.anchor ? 2 : cue.weak ? 0 : 1;
+                  const linkVisible = cue.link !== null;
                   return (
                     <Fragment key={token.i}>
-                      {chunkActive && token.join ? (
+                      {cue.join ? (
                         <>
                           <span className="sr-only"> </span>
                           <span className="score-join-mark" aria-hidden="true">
@@ -234,26 +231,26 @@ function Line({
                         className={clsx(
                           "score-token",
                           isPunctuationToken(token.text) && "score-token--punct",
-                          chunkActive && token.join && "score-token--joined",
-                          isAnchor && "score-token--anchor",
+                          cue.join && "score-token--joined",
+                          cue.anchor && "score-token--anchor",
                         )}
                         data-stress={stress}
-                        data-nucleus={layers.focus && isNucleus ? "true" : undefined}
+                        data-nucleus={cue.nucleus ? "true" : undefined}
                         data-link={linkVisible ? "true" : undefined}
-                        data-joined={chunkActive && token.join ? "true" : undefined}
-                        data-contour={layers.tones && isNucleus ? "true" : undefined}
-                        data-anchor={isAnchor ? "true" : undefined}
-                        title={tokenTitle(token, chunkActive, t.score.joined)}
+                        data-joined={cue.join ? "true" : undefined}
+                        data-contour={cue.contour ? "true" : undefined}
+                        data-anchor={cue.anchor ? "true" : undefined}
+                        title={tokenTitle(token, cue.join, t.score.joined)}
                       >
-                        {renderPeak(token)}
-                        {layers.tones && isNucleus ? <ToneContour tone={group.tone} /> : null}
+                        {cue.peak ? renderPeak(token) : token.text}
+                        {cue.contour ? <ToneContour tone={group.tone} /> : null}
                       </span>
-                      {linkVisible && token.link ? <LinkArc type={token.link} hint={token.linkHint} /> : null}
+                      {cue.link ? <LinkArc type={cue.link} hint={token.linkHint} /> : null}
                       {position < run.length - 1 && !noSpaceBefore(tokenIndex + 1) ? " " : null}
                     </Fragment>
                   );
                 })}
-                {isLastRun && group.confidence !== undefined && group.confidence < 0.55 ? (
+                {isLastRun && isUncertain(group) ? (
                   <span
                     className="score-uncertain"
                     title={t.score.uncertain}
@@ -399,6 +396,9 @@ export function ScoreView({
                   paused={paused}
                   blockActive={blockActive}
                   unavailable={unavailableLines?.has(id) ?? false}
+                  previousText={
+                    groupIndex > 0 ? paragraph.groups[groupIndex - 1].tokens.at(-1)?.text : undefined
+                  }
                 />
               );
             })}

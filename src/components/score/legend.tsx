@@ -4,11 +4,14 @@ import { LinkArc } from "./link-arc";
 import { ToneContour } from "./tone-contour";
 import { useLang } from "@/lib/i18n";
 
+/** Each swatch uses the score's own classes, so the key cannot drift from the page. */
 function Cell({ children, label }: { children: React.ReactNode; label: string }) {
   return (
     <div className="flex min-w-0 flex-col gap-1.5">
       <span className="font-mono text-[10px] uppercase tracking-[0.12em] text-muted">{label}</span>
-      <div className="flex h-6 items-center">{children}</div>
+      <div className="score score--sm flex h-6 items-center" aria-hidden="true">
+        {children}
+      </div>
     </div>
   );
 }
@@ -19,56 +22,72 @@ export function Legend({ compact = false }: { compact?: boolean }) {
     <div
       className={
         compact
-          ? "grid grid-cols-3 gap-x-5 gap-y-4 text-[12px] text-muted sm:grid-cols-6"
-          : "grid grid-cols-3 gap-x-8 gap-y-5 text-[13px] text-muted sm:grid-cols-6"
+          ? "grid grid-cols-2 gap-x-5 gap-y-4 text-[12px] text-muted sm:grid-cols-5"
+          : "grid grid-cols-2 gap-x-8 gap-y-5 text-[13px] text-muted sm:grid-cols-5"
       }
     >
       <Cell label={t.legend.focus}>
-        <span className="text-[18px] font-semibold text-ink underline decoration-accent decoration-2 underline-offset-4">
+        <span className="score-token" data-stress="2" data-nucleus="true">
           word
         </span>
       </Cell>
       <Cell label={t.legend.weak}>
-        <span className="text-[14px] font-normal text-muted">the</span>
+        <span className="score-token" data-stress="0">
+          the
+        </span>
       </Cell>
       <Cell label={t.legend.anchor}>
-        <span className="relative inline-block text-[16px] font-semibold text-ink">
+        <span className="score-token" data-stress="2" data-anchor="true">
           word
-          <span className="absolute -bottom-1 left-1/2 h-1.5 w-1.5 -translate-x-1/2 rounded-full border border-ink-soft" />
         </span>
       </Cell>
       <Cell label={t.legend.chunk}>
-        <span className="flex items-baseline text-[16px] text-ink">
-          I&apos;m
-          <span className="score-join-mark" aria-hidden="true">
+        <span className="flex items-baseline">
+          <span className="score-token" data-stress="1">
+            I&apos;m
+          </span>
+          <span className="score-join-mark">
             <svg viewBox="0 0 16 10" fill="none">
               <path d="M1 2 C 5 9, 11 9, 15 2" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" />
             </svg>
           </span>
-          <span className="text-[13px] text-muted">a</span>
+          <span className="score-token" data-stress="0">
+            a
+          </span>
         </span>
       </Cell>
-      {!compact ? (
-        <Cell label={t.legend.peak}>
-          <span className="text-[16px] font-medium text-ink">
-            fi<span className="score-peak">nan</span>ce
-          </span>
-        </Cell>
-      ) : null}
+      <Cell label={t.legend.peak}>
+        <span className="score-token" data-stress="1">
+          fi<span className="score-peak">nan</span>ce
+        </span>
+      </Cell>
       <Cell label={t.legend.linking}>
-        <span className="flex items-baseline text-[16px] text-ink-soft">
-          name
-          <LinkArc type="liaison" />
-          is
+        <span>
+          <span className="score-token" data-stress="1">
+            name
+          </span>
+          <LinkArc type="liaison" />{" "}
+          <span className="score-token" data-stress="1">
+            is
+          </span>
         </span>
       </Cell>
       <Cell label={t.legend.tone}>
-        <span className="score score--sm">
-          <span className="score-token" data-nucleus="true" data-contour="true">
-            word
-            <ToneContour tone="fall" />
-          </span>
+        <span className="score-token" data-stress="2" data-nucleus="true" data-contour="true">
+          word
+          <ToneContour tone="fall" />
         </span>
+      </Cell>
+      <Cell label={t.legend.pause}>
+        <svg width="30" height="24" viewBox="0 0 30 24" fill="none" className="text-ink-soft">
+          <path d="M2 2 H24 M2 6 H28 M2 13 H20 M2 22 H26" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
+        </svg>
+      </Cell>
+      <Cell label={t.legend.uncertain}>
+        <span className="score-uncertain">?</span>
+      </Cell>
+      <Cell label={t.legend.withheld}>
+        <span className="score-uncertain">!</span>
       </Cell>
     </div>
   );
