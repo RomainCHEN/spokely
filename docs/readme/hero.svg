@@ -19,15 +19,17 @@
   <text x="142" y="96" fill="#191510" font-family="Georgia, 'Times New Roman', serif" font-size="34" letter-spacing="-0.5">spokely</text>
 
   <!-- headline -->
-  <text x="80" y="206" fill="#191510" font-family="Georgia, 'Times New Roman', serif" font-size="60" letter-spacing="-1.8">Your words.</text>
-  <text x="80" y="270" fill="#191510" font-family="Georgia, 'Times New Roman', serif" font-size="60" letter-spacing="-1.8">The shape between the words.</text>
-  <path d="M80 288 C 190 298, 300 278, 420 286 S 610 292, 690 282" fill="none" stroke="#c2412b" stroke-width="3" stroke-linecap="round" opacity="0.75"/>
+  <!-- Three lines: at 56 px "The shape between the words." would run under the card at x=742. -->
+  <text x="80" y="184" fill="#191510" font-family="Georgia, 'Times New Roman', serif" font-size="56" letter-spacing="-1.6">Your words.</text>
+  <text x="80" y="244" fill="#191510" font-family="Georgia, 'Times New Roman', serif" font-size="56" letter-spacing="-1.6">The shape between</text>
+  <text x="80" y="304" fill="#191510" font-family="Georgia, 'Times New Roman', serif" font-size="56" letter-spacing="-1.6">the words.</text>
+  <path d="M80 322 C 140 330, 200 314, 270 320 S 330 324, 360 316" fill="none" stroke="#c2412b" stroke-width="3" stroke-linecap="round" opacity="0.75"/>
 
-  <text x="80" y="352" fill="#554c3f" font-family="Georgia, 'Times New Roman', serif" font-size="20">An English script marked for breath, focus, and flow.</text>
-  <text x="80" y="382" fill="#554c3f" font-family="Georgia, 'Times New Roman', serif" font-size="20">Not a word rewritten.</text>
+  <text x="80" y="370" fill="#554c3f" font-family="Georgia, 'Times New Roman', serif" font-size="20">An English script marked for breath, focus, and flow.</text>
+  <text x="80" y="398" fill="#554c3f" font-family="Georgia, 'Times New Roman', serif" font-size="20">Not a word rewritten.</text>
 
-  <text x="80" y="458" fill="#8a7c68" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12" letter-spacing="2.2">OPEN SOURCE · NEXT.JS · DEEPSEEK + MIMO</text>
-  <text x="80" y="482" fill="#c2412b" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12" letter-spacing="1.4">spokely.z-chen.dev</text>
+  <text x="80" y="462" fill="#8a7c68" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12" letter-spacing="2.2">OPEN SOURCE · NEXT.JS · DEEPSEEK + MIMO</text>
+  <text x="80" y="486" fill="#c2412b" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12" letter-spacing="1.4">spokely.z-chen.dev</text>
 
   <!-- sample score card -->
   <g filter="url(#shadow)">
@@ -47,7 +49,7 @@
   <path d="M 1070 249 C 1088 258, 1112 240, 1132 248" fill="none" stroke="#c2412b" stroke-width="2" stroke-linecap="round"/>
 
   <!-- line 3 -->
-  <text id="l3" x="776" y="284" fill="#191510" font-family="Georgia, 'Times New Roman', serif" font-size="19">Most <tspan fill="#b3a793">of us can</tspan> <tspan font-weight="700">write</tspan> <tspan fill="#b3a793">the</tspan> <tspan font-weight="700">words.</tspan></text>
+  <text id="l3" x="776" y="284" fill="#191510" font-family="Georgia, 'Times New Roman', serif" font-size="19">Most <tspan fill="#b3a793">of us</tspan> can <tspan font-weight="700">write</tspan> <tspan fill="#b3a793">the</tspan> <tspan font-weight="700">words.</tspan></text>
   <circle cx="926" cy="300" r="3.2" fill="none" stroke="#8a7c68" stroke-width="1.3"/>
   <path d="M 986 301 C 1004 310, 1036 292, 1062 300" fill="none" stroke="#c2412b" stroke-width="2" stroke-linecap="round"/>
 
@@ -56,6 +58,6 @@
   <path d="M 1013 353 C 1031 362, 1060 344, 1091 352" fill="none" stroke="#c2412b" stroke-width="2" stroke-linecap="round"/>
 
   <path d="M776 366H1286" stroke="#d9cdb9" stroke-width="1"/>
-  <text x="776" y="394" fill="#8a7c68" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10" letter-spacing="1">● FOCUS   ○ ANCHOR   GRAY = WEAK   ⌒ = LINK</text>
+  <text x="776" y="394" fill="#8a7c68" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10" letter-spacing="1">● FOCUS   ○ ANCHOR   LIGHT = WEAK   ⌒ = LINK</text>
   <text x="1286" y="394" text-anchor="end" fill="#8a7c68" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10" letter-spacing="1">AI DRAFT</text>
 </svg>

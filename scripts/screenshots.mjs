@@ -30,7 +30,8 @@ async function pageFor(viewport, lang = 'en') {
 }
 
 for (const lang of ['en', 'zh']) {
-  const { context, page } = await pageFor({ width: 1440, height: 1200 }, lang);
+  // The English layer toggles wrap to a second row, so the legend needs ~1290 px.
+  const { context, page } = await pageFor({ width: 1440, height: 1300 }, lang);
   await page.goto('/studio', { waitUntil: 'networkidle' });
   await page.fill('#script', DEMO_SCRIPT_TEXT);
   await page.getByRole('radio', { name: lang === 'zh' ? /自然语流|自然流/i : /Natural flow/i }).click();
