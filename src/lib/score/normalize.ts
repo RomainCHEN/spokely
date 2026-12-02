@@ -25,6 +25,12 @@ interface Range {
   start: number;
   end: number;
   raw?: RawGroup;
+  /**
+   * The raw group whose end is this range's end. Pause and tone describe the
+   * boundary after a group, so only that group may supply them. Unset when the
+   * model never drew the edge (a forced split).
+   */
+  boundary?: RawGroup;
   tone?: Tone;
   pause?: Pause;
   noSplit?: boolean;
@@ -39,14 +45,20 @@ function defaultStress(text: string): Stress {
   return isWeakable(text) ? 0 : 1;
 }
 
+/** "Dr." and "etc." end in a period without ending the sentence. */
+function endsInAbbreviation(text: string): boolean {
+  return /\.["'”’)\]]*$/.test(text) && isAbbreviation(text);
+}
+
 function defaultTone(lastText: string): Tone {
   if (/\?["'”’)\]]*$/.test(lastText)) return "rise";
   if (/[,;]["'”’)\]]*$/.test(lastText)) return "fall-rise";
-  if (/:["'”’)\]]*$/.test(lastText)) return "level";
+  if (/:["'”’)\]]*$/.test(lastText) || endsInAbbreviation(lastText)) return "level";
   return "fall";
 }
 
 function defaultPause(lastText: string): Pause {
+  if (endsInAbbreviation(lastText)) return "none";
   if (/[.!?…]["'”’)\]]*$/.test(lastText)) return "breath";
   if (/[,;:—]["'”’)\]]*$/.test(lastText)) return "micro";
   return "none";
@@ -71,14 +83,16 @@ function buildRanges(rawGroups: RawGroup[], n: number, warnings: string[]): Rang
     start = Math.max(start, cursor);
     if (start > cursor) {
       if (ranges.length) {
+        // The extended end was never drawn by the model.
         ranges[ranges.length - 1].end = start - 1;
+        ranges[ranges.length - 1].boundary = undefined;
         warnings.push(`filled ${start - cursor} uncovered token(s)`);
       } else {
         start = 0;
       }
     }
     if (end < start) end = start;
-    ranges.push({ start, end, raw: item.raw });
+    ranges.push({ start, end, raw: item.raw, boundary: item.raw });
     cursor = end + 1;
   }
 
@@ -89,7 +103,9 @@ function buildRanges(rawGroups: RawGroup[], n: number, warnings: string[]): Rang
   }
 
   if (cursor < n) {
+    // The extended end was never drawn by the model.
     ranges[ranges.length - 1].end = n - 1;
+    ranges[ranges.length - 1].boundary = undefined;
     warnings.push(`extended the final group over ${n - cursor} token(s)`);
   }
   return ranges;
@@ -165,8 +181,12 @@ function chooseSplit(start: number, end: number, tokens: ScoreToken[]): number {
       OBJECT_PRONOUNS.has(bareWord(current)) &&
       isBare(previous) &&
       COMPLEMENT_VERBS.has(bareWord(previous));
-    if (STRONG_END.test(current)) score += 12;
-    else if (/[,;:—]$/.test(current)) score += 8;
+    if (STRONG_END.test(current)) {
+      // "Dr." and "etc." close no sentence, so they earn no sentence-end bonus.
+      if (!endsInAbbreviation(current)) score += 12;
+    } else if (/[,;:—]$/.test(current)) score += 8;
+    // A title stays with the name after it ("Dr. | Smith" splits one name).
+    if (TITLE_ABBREVIATIONS.has(bareWord(current)) && /^\p{Lu}/u.test(next)) score -= 9;
     if (isBoundaryWord(current) && !closesVerbObject) score -= 9;
     // Keep a verb with its object pronoun, as shouldMerge does for two groups.
     if (isBare(current) && COMPLEMENT_VERBS.has(bareWord(current)) && OBJECT_PRONOUNS.has(bareWord(next))) score -= 9;
@@ -200,6 +220,9 @@ function repairShortGroups(ranges: Range[], tokens: ScoreToken[]): Range[] {
       if (!STRONG_END_ALL.test(prevText) && !SOFT_END_ALL.test(prevText) && prevLength + length <= 9) {
         prev.end = range.end;
         prev.raw = range.raw;
+        prev.boundary = range.boundary;
+        prev.tone = range.tone;
+        prev.pause = range.pause;
         continue;
       }
     }
@@ -218,8 +241,7 @@ function pullNextHead(ranges: Range[], tokens: ScoreToken[]): number {
     const next = ranges[i + 1];
     const currentLength = current.end - current.start + 1;
     if (currentLength >= MAX_GROUP_TOKENS || next.end - next.start + 1 <= 2) continue;
-    if (STRONG_END.test(tokens[current.end].text)) continue;
-    if (STRONG_END.test(tokens[next.start].text)) continue;
+    if (hasClauseEnd(tokens[current.end].text) || hasClauseEnd(tokens[next.start].text)) continue;
     const tail = bareWord(tokens[current.end].text);
     if (!AUXILIARIES.has(tail) && !PREPOSITIONS.has(tail) && !CONJUNCTIONS.has(tail)) continue;
     const head = bareWord(tokens[next.start].text);
@@ -245,7 +267,15 @@ function mergeShortWithNext(ranges: Range[], tokens: ScoreToken[]): Range[] {
       !SOFT_END_ALL.test(tokens[range.end].text) &&
       range.end - range.start + 1 + (next.end - next.start + 1) <= 9
     ) {
-      out.push({ ...range, end: next.end, raw: next.raw, noSplit: range.noSplit || next.noSplit });
+      out.push({
+        ...range,
+        end: next.end,
+        raw: next.raw,
+        boundary: next.boundary,
+        tone: next.tone,
+        pause: next.pause,
+        noSplit: range.noSplit || next.noSplit,
+      });
       i += 1;
       continue;
     }
@@ -254,7 +284,12 @@ function mergeShortWithNext(ranges: Range[], tokens: ScoreToken[]): Range[] {
   return out;
 }
 
-function splitOversized(ranges: Range[], tokens: ScoreToken[], warnings: string[]): Range[] {
+function splitOversized(
+  ranges: Range[],
+  tokens: ScoreToken[],
+  warnings: string[],
+  drawnEnds: Map<number, RawGroup>,
+): Range[] {
   const out: Range[] = [];
   for (const range of ranges) {
     if (range.noSplit) {
@@ -272,13 +307,16 @@ function splitOversized(ranges: Range[], tokens: ScoreToken[], warnings: string[
       if (limit < start + 2) break;
       let split = -1;
       for (let i = limit; i > start + 3; i -= 1) {
-        if (STRONG_END.test(tokens[i].text)) {
+        if (STRONG_END.test(tokens[i].text) && !endsInAbbreviation(tokens[i].text)) {
           split = i;
           break;
         }
       }
       if (split === -1) split = chooseSplit(start, range.end, tokens);
-      out.push({ ...range, start, end: split });
+      // A cut is the splitter's unless it lands on an end the model drew
+      // (a merged group cut again at the same edge). Otherwise the piece takes
+      // its pause and tone from its own last token.
+      out.push({ ...range, start, end: split, boundary: drawnEnds.get(split), tone: undefined, pause: undefined });
       start = split + 1;
     }
     out.push({ ...range, start, end: range.end });
@@ -294,6 +332,7 @@ function repairTiny(ranges: Range[]): Range[] {
     const length = range.end - range.start + 1;
     if (length <= 1 && out.length) {
       out[out.length - 1].end = range.end;
+      out[out.length - 1].boundary = range.boundary;
     } else {
       out.push({ ...range });
     }
@@ -304,6 +343,10 @@ function repairTiny(ranges: Range[]): Range[] {
 /** Move trailing function words into the next group so no group dies on "a", "that", etc. */
 const STRONG_END_ALL = /[.!?…;:]["'”’)\]]*$/;
 const SOFT_END_ALL = /[,—]["'”’)\]]*$/;
+/** True when a token closes a sentence or clause, dashes included. */
+function hasClauseEnd(text: string): boolean {
+  return STRONG_END_ALL.test(text) || SOFT_END_ALL.test(text);
+}
 const PREPOSITIONS = new Set([
   "about", "above", "across", "after", "against", "along", "among", "around", "as", "at",
   "before", "behind", "below", "beneath", "beside", "between", "beyond", "by", "despite",
@@ -316,6 +359,7 @@ const DETERMINERS = new Set([
   "our", "their", "another", "each", "every", "some", "any", "no",
 ]);
 const RELATIVE = new Set(["that", "which", "who", "whom", "whose"]);
+const TITLE_ABBREVIATIONS = new Set(["dr", "mr", "mrs", "ms", "prof"]);
 const PARTICLES = new Set([
   "out", "up", "down", "off", "on", "in", "over", "through", "around", "back", "away",
   "forward", "along", "apart",
@@ -393,6 +437,7 @@ function mergeBadBoundaries(ranges: Range[], tokens: ScoreToken[]): { ranges: Ra
     if (prev && shouldMerge(prev, range, tokens, 11)) {
       prev.end = range.end;
       prev.raw = range.raw;
+      prev.boundary = range.boundary;
       prev.noSplit = prev.noSplit || range.noSplit;
       merges += 1;
     } else {
@@ -513,6 +558,10 @@ export function normalizePlan(
 
   const moves = moveEdges(ranges, baseTokens);
   if (moves) warnings.push(`shifted ${moves} function word(s) across group edges`);
+  const drawnEnds = new Map<number, RawGroup>();
+  for (const range of ranges) {
+    if (range.boundary) drawnEnds.set(range.end, range.boundary);
+  }
   const merged = mergeBadBoundaries(ranges, baseTokens);
   ranges = merged.ranges;
   if (merged.merges) warnings.push(`repaired ${merged.merges} mid-phrase group break(s)`);
@@ -520,7 +569,7 @@ export function normalizePlan(
   const punctuated = splitAtPunctuation(ranges, baseTokens);
   ranges = punctuated.ranges;
   if (punctuated.splits) warnings.push(`split ${punctuated.splits} group(s) at punctuation`);
-  ranges = splitOversized(ranges, baseTokens, warnings);
+  ranges = splitOversized(ranges, baseTokens, warnings, drawnEnds);
   const repunctuated = splitAtPunctuation(ranges, baseTokens);
   ranges = repunctuated.ranges;
   if (repunctuated.splits) warnings.push(`split ${repunctuated.splits} more group(s) at punctuation`);
@@ -545,11 +594,15 @@ export function normalizePlan(
       warnings.push("nucleus fell outside its group");
     }
 
+    // Pause and tone belong to the boundary after the group. A boundary the
+    // model drew (even one moved by a function word) keeps the model's call;
+    // any other boundary is judged by its own last token.
+    const drawn = range.boundary;
     let tone: Tone = range.tone ?? defaultTone(baseTokens[range.end].text);
-    if (!range.tone && raw?.tone && (TONES as readonly string[]).includes(raw.tone)) tone = raw.tone;
+    if (!range.tone && drawn?.tone && (TONES as readonly string[]).includes(drawn.tone)) tone = drawn.tone;
 
     let pause: Pause = range.pause ?? defaultPause(baseTokens[range.end].text);
-    if (!range.pause && raw?.pause && (PAUSES as readonly string[]).includes(raw.pause)) pause = raw.pause;
+    if (!range.pause && drawn?.pause && (PAUSES as readonly string[]).includes(drawn.pause)) pause = drawn.pause;
 
     if (tone === "fall" && /[,;]["'”’)\]]*$/.test(baseTokens[range.end].text)) {
       tone = "fall-rise";
