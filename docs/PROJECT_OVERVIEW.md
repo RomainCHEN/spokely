@@ -223,3 +223,19 @@ Supporting modules: `score/lexicon.ts` (function words, nucleus repair),
   whether short prefixes like "it" need a looser or stricter rule in
   `speech-verify.ts`. Also a small UI flaw: the "checking" note can flash for
   about 0.1 s when a clip arrives just after the 1.2 s threshold.
+
+## Recent changes (2026-12-02)
+
+- **Custom domain.** The site moved from `spokely-studio.vercel.app` to
+  `https://spokely.z-chen.dev` (`src/lib/site.ts`'s `SITE_URL`, which every
+  canonical, `og:url`, sitemap and robots entry reads from). The old Vercel
+  domain still resolves (no redirect configured) but is no longer canonical
+  anywhere in the served pages. `promo-src/` and `docs/handoff-2026-12-01.md`
+  deliberately still reference the old domain — the former describes an
+  already-rendered video, the latter a historical snapshot.
+- **SEO fix.** `/studio`, `/research` and `/privacy` each define their own
+  `openGraph` object, which in Next.js replaces rather than merges with the
+  root layout's `openGraph` — so they were silently missing `og:image`. Fixed
+  by giving each page its own explicit `images` entry (`src/lib/site.ts`'s
+  `OG_IMAGE` constant). Worth remembering if you add a new page with its own
+  `openGraph` export: it needs its own `images` too, the layout's won't apply.
