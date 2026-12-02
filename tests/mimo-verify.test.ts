@@ -8,7 +8,8 @@ import {
   SpeechVerificationError,
   synthesizeSpeech,
 } from "@/lib/ai/mimo";
-import { stubMimoFetch, ttsAudioResponse } from "./helpers/mimo-fetch";
+import { comparableWords, maxClipSeconds } from "@/lib/speech-verify";
+import { longClip, stubMimoFetch, toneClip, ttsAudioResponse } from "./helpers/mimo-fetch";
 
 afterEach(() => {
   vi.useRealTimers();
@@ -34,7 +35,7 @@ describe("attempt time budget", () => {
     const mimo = stubMimoFetch({
       tts: (n) => {
         vi.setSystemTime(Date.now() + (n === 0 ? 15_000 : 6_000));
-        return ttsAudioResponse(`clip-${n}`);
+        return ttsAudioResponse(toneClip(n));
       },
       heard: (n, said) => {
         vi.setSystemTime(Date.now() + 1_500);
@@ -129,10 +130,68 @@ describe("synthesizeSpeech verification", () => {
 
     expect(mimo.ttsCalls).toBe(2);
     expect(mimo.asrCalls).toBe(2);
-    expect(result.audio.toString()).toBe("clip-1");
+    expect(result.audio.equals(toneClip(1))).toBe(true);
     expect(result.attempts.map((attempt) => attempt.outcome)).toEqual(["mismatch", "verified"]);
     expect(result.attempts[0].errors).toBeGreaterThan(0);
     expect(result.providerCalls).toBe(4);
+  });
+
+  it("rejects a clip that runs far longer than its text, without asking recognition, and returns the next one", async () => {
+    vi.stubEnv("MIMO_API_KEY", "test-key");
+    // A double read: recognition would report the text once, and verify it.
+    const mimo = stubMimoFetch({
+      tts: (n) => ttsAudioResponse(n === 0 ? longClip() : toneClip(n)),
+    });
+    const calls: number[] = [];
+
+    const text = "I want to start with a question.";
+    const result = await synthesizeSpeech({ text, onProviderCalls: (n) => calls.push(n) });
+
+    expect(result.attempts.map((attempt) => attempt.outcome)).toEqual(["too-long", "verified"]);
+    expect(result.attempts[0].seconds).toBeCloseTo(12.02, 1);
+    expect(result.attempts[0].maxSeconds).toBe(maxClipSeconds(comparableWords(text).length));
+    expect(result.audio.equals(toneClip(1))).toBe(true);
+    expect(mimo.ttsCalls).toBe(2);
+    // Only the second clip went to recognition.
+    expect(mimo.asrCalls).toBe(1);
+    expect(result.providerCalls).toBe(3);
+    await vi.waitFor(() => expect(calls).toEqual([3]));
+    expect(hasCachedSpeech(text)).toBe(true);
+  });
+
+  it("withholds the text after every attempt is too long, never caches a clip and asks recognition nothing", async () => {
+    vi.stubEnv("MIMO_API_KEY", "test-key");
+    const mimo = stubMimoFetch({ tts: () => ttsAudioResponse(longClip()) });
+    const calls: number[] = [];
+
+    const text = "The short version of my story is this:";
+    const failure = await synthesizeSpeech({ text, onProviderCalls: (n) => calls.push(n) }).catch((error) => error);
+
+    expect(failure).toBeInstanceOf(SpeechVerificationError);
+    expect((failure as SpeechVerificationError).attempts.map((attempt) => attempt.outcome)).toEqual([
+      "too-long",
+      "too-long",
+      "too-long",
+    ]);
+    expect((failure as SpeechVerificationError).providerCalls).toBe(MAX_SYNTHESIS_ATTEMPTS);
+    expect(mimo.ttsCalls).toBe(MAX_SYNTHESIS_ATTEMPTS);
+    expect(mimo.asrCalls).toBe(0);
+    await vi.waitFor(() => expect(calls).toEqual([MAX_SYNTHESIS_ATTEMPTS]));
+    expect(hasCachedSpeech(text)).toBe(false);
+  });
+
+  it("treats bytes that are not an MP3 as a failed synthesis attempt", async () => {
+    vi.stubEnv("MIMO_API_KEY", "test-key");
+    const mimo = stubMimoFetch({
+      tts: (n) => ttsAudioResponse(n === 0 ? Buffer.from("not an mp3 at all") : toneClip(n)),
+    });
+
+    const result = await synthesizeSpeech({ text: "Verify probe unreadable audio." });
+
+    expect(result.attempts.map((attempt) => attempt.outcome)).toEqual(["tts-failed", "verified"]);
+    expect(result.attempts[0].error).toContain("not a readable MP3");
+    expect(mimo.asrCalls).toBe(1);
+    expect(result.providerCalls).toBe(3);
   });
 
   it("stops after the attempt limit, never caches the clip and reports every call", async () => {
@@ -182,7 +241,7 @@ describe("synthesizeSpeech verification", () => {
   it("verifies a clip after a synthesis failure without exceeding the attempt limit", async () => {
     vi.stubEnv("MIMO_API_KEY", "test-key");
     const mimo = stubMimoFetch({
-      tts: (n) => (n === 0 ? Response.json({ error: "busy" }, { status: 500 }) : ttsAudioResponse(`clip-${n}`)),
+      tts: (n) => (n === 0 ? Response.json({ error: "busy" }, { status: 500 }) : ttsAudioResponse(toneClip(n))),
       heard: (n, said) => (n === 0 ? asrDown() : said),
     });
 
@@ -190,7 +249,7 @@ describe("synthesizeSpeech verification", () => {
     const result = await synthesizeSpeech({ text });
 
     expect(result.attempts.map((attempt) => attempt.outcome)).toEqual(["tts-failed", "asr-failed", "verified"]);
-    expect(result.audio.toString()).toBe("clip-2");
+    expect(result.audio.equals(toneClip(2))).toBe(true);
     expect(mimo.ttsCalls).toBe(3);
     expect(mimo.asrCalls).toBe(2);
     expect(result.providerCalls).toBe(5);

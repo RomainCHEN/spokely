@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { vi } from "vitest";
 
 /**
@@ -26,7 +27,23 @@ export function ttsTextOf(init: Init): string {
   return typeof content === "string" ? content : "";
 }
 
-export function ttsAudioResponse(bytes = "fake-mp3-bytes"): Response {
+const FIXTURES = new URL("../fixtures/", import.meta.url);
+
+/**
+ * Real 1 s MP3s (24 kHz mono, as MiMo returns) with different content, so a
+ * test can tell which synthesis attempt's audio it got back. Clip n uses
+ * tone n mod 3.
+ */
+export function toneClip(n: number): Buffer {
+  return readFileSync(new URL(`tone-${["a", "b", "c"][n % 3]}.mp3`, FIXTURES));
+}
+
+/** A real 12 s MP3, longer than any text of a few words can need. */
+export function longClip(): Buffer {
+  return readFileSync(new URL("tone-12s.mp3", FIXTURES));
+}
+
+export function ttsAudioResponse(bytes: Uint8Array = toneClip(0)): Response {
   return Response.json({ choices: [{ message: { audio: { data: Buffer.from(bytes).toString("base64") } } }] });
 }
 
@@ -35,7 +52,7 @@ export function asrResponse(transcript: string): Response {
 }
 
 export interface MimoFetchOptions {
-  /** Answers synthesis request n (0-based). Default: audio "clip-n". */
+  /** Answers synthesis request n (0-based). Default: audio toneClip(n). */
   tts?: (n: number, init: Init) => Response | Promise<Response>;
   /**
    * Answers recognition request n with what was "heard". Return a Response
@@ -58,7 +75,7 @@ export function stubMimoFetch(options: MimoFetchOptions = {}) {
     const n = ttsCalls;
     ttsCalls += 1;
     lastText = ttsTextOf(init);
-    return options.tts ? options.tts(n, init) : ttsAudioResponse(`clip-${n}`);
+    return options.tts ? options.tts(n, init) : ttsAudioResponse(toneClip(n));
   });
   vi.stubGlobal("fetch", fetchMock);
   return {

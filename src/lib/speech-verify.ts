@@ -9,7 +9,9 @@
  * added "'s" ("It's" for "it"), so ordinary words get those allowances. A
  * garbled initialism is often just one wrong word ("N1U", "N Y Y U" for
  * N.Y.U.), so initialisms get no allowance at all. Inserted, dropped or
- * repeated words always count.
+ * repeated words always count. A clip that says its whole text twice reaches
+ * the recognizer as one reading, so its transcript matches; maxClipSeconds
+ * catches it by length instead.
  */
 
 export interface ComparableWord {
@@ -105,6 +107,29 @@ export interface TranscriptMatch {
   heardWords: number;
   /** A clip is accepted only with zero word errors. */
   ok: boolean;
+}
+
+const CLIP_SECONDS_BASE = 3.9;
+const CLIP_SECONDS_PER_WORD = 0.48;
+
+/**
+ * The longest clip, in seconds, that a text of this many comparable words may
+ * produce: 3.90 + 0.48 × words. A longer clip is a double read, and
+ * recognition would still report the text once, so the transcript check alone
+ * passes it.
+ *
+ * Fitted on 2026-12-02 to 131 distinct real MiMo clips (24 kHz MP3, durations
+ * from music-metadata). The 93 clips that read the text once and passed the
+ * transcript check all fall under the limit, and the 6 clips that say the
+ * text two or three times (4, 4, 7, 8, 9 and 18 words) all fall over it; the
+ * closest of each is 0.32 s from the limit. A linear form with a constant
+ * suits short texts, whose 0.3–0.6 s of edge silence and slow readings
+ * (5 words in 5.98 s) make seconds per word unstable. Slow readings are the
+ * tightest side for short texts: 4 words allow 5.82 s, a double read of
+ * 4 words ran 6.14 s. A wrongly rejected clip costs one more attempt.
+ */
+export function maxClipSeconds(words: number): number {
+  return CLIP_SECONDS_BASE + CLIP_SECONDS_PER_WORD * words;
 }
 
 export function compareTranscript(expectedText: string, heardText: string): TranscriptMatch {

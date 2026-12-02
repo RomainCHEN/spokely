@@ -94,7 +94,13 @@ export async function POST(request: NextRequest) {
       // Log outcomes and scores only: transcripts contain the user's script.
       console.error(
         "[tts] verification failed",
-        error.attempts.map(({ outcome, errors, similarity }) => ({ outcome, errors, similarity })),
+        error.attempts.map(({ outcome, errors, similarity, seconds, maxSeconds }) => ({
+          outcome,
+          errors,
+          similarity,
+          seconds,
+          maxSeconds,
+        })),
       );
       return Response.json(
         {

@@ -1,7 +1,8 @@
 import { createHash } from "node:crypto";
 import { transcribeSpeech } from "@/lib/ai/mimo-asr";
+import { mp3Seconds } from "@/lib/audio-duration";
 import { normalizeTtsText } from "@/lib/speech";
-import { comparableWords, compareTranscript } from "@/lib/speech-verify";
+import { comparableWords, compareTranscript, maxClipSeconds } from "@/lib/speech-verify";
 import { isPresetId, type PresetId } from "@/lib/score/presets";
 import { buildProsodyClause, type TtsProsody } from "@/lib/score/tts-prosody";
 
@@ -22,10 +23,14 @@ export interface TtsOptions {
 }
 
 export interface VerificationAttempt {
-  outcome: "verified" | "mismatch" | "asr-failed" | "tts-failed";
+  outcome: "verified" | "mismatch" | "too-long" | "asr-failed" | "tts-failed";
   /** Word errors between the sent text and the transcript (verified/mismatch). */
   errors?: number;
   similarity?: number;
+  /** Length of the returned clip in seconds (too-long). */
+  seconds?: number;
+  /** The longest clip the text allows, in seconds (too-long). */
+  maxSeconds?: number;
   /** What speech recognition heard (verified/mismatch). Contains script text. */
   heard?: string;
   error?: string;
@@ -45,6 +50,10 @@ export interface TtsResult {
 interface SpeechAudio {
   audio: Buffer;
   contentType: string;
+}
+
+interface SynthesizedClip extends SpeechAudio {
+  seconds: number;
 }
 
 interface VerifiedSpeech extends SpeechAudio {
@@ -271,8 +280,11 @@ interface UpstreamOptions {
   text: string;
 }
 
-/** One synthesis request. Throws on a network, HTTP or empty-audio failure. */
-async function requestAudio(options: UpstreamOptions, timeoutMs: number): Promise<SpeechAudio> {
+/**
+ * One synthesis request. Throws on a network, HTTP, empty-audio or unreadable
+ * MP3 failure.
+ */
+async function requestAudio(options: UpstreamOptions, timeoutMs: number): Promise<SynthesizedClip> {
   const body = {
     model: options.model,
     messages: [
@@ -298,18 +310,26 @@ async function requestAudio(options: UpstreamOptions, timeoutMs: number): Promis
   if (!dataUrl) throw new Error("MiMo returned no audio");
   const audio = Buffer.from(dataUrl, "base64");
   if (!audio.byteLength) throw new Error("MiMo returned empty audio");
-  return { audio, contentType: "audio/mpeg" };
+  const seconds = await mp3Seconds(audio).catch((error: unknown) => {
+    throw new Error(`MiMo returned audio that is not a readable MP3: ${messageOf(error)}`);
+  });
+  return { audio, contentType: "audio/mpeg", seconds };
 }
 
 /**
- * Synthesizes, then checks the clip with speech recognition before anyone
- * hears it: the voice sometimes repeats, drops or invents words. Up to
- * MAX_SYNTHESIS_ATTEMPTS synthesis requests, each followed by one recognition
- * request. A failed synthesis request, a recognition failure and a transcript
- * mismatch each use up one attempt. Attempts share SYNTHESIS_BUDGET_MS: a
- * new one starts only if canStartAttempt says it fits, and every provider
- * request's timeout is capped at the time left, so a hung request cannot
- * overrun the budget. Only a verified clip is cached or returned.
+ * Synthesizes, then checks the clip before anyone hears it: the voice
+ * sometimes repeats, drops or invents words. Up to MAX_SYNTHESIS_ATTEMPTS
+ * synthesis requests. Each clip is first checked for length, because the
+ * voice sometimes says the whole text twice and recognition then reports it
+ * once, so the transcript check passes; a clip longer than
+ * maxClipSeconds(words) is rejected without a recognition request. Every
+ * other clip is checked by one recognition request. A failed synthesis
+ * request, an unreadable MP3, an over-long clip, a recognition failure and a
+ * transcript mismatch each use up one attempt. Attempts share
+ * SYNTHESIS_BUDGET_MS: a new one starts only if canStartAttempt says it fits,
+ * and every provider request's timeout is capped at the time left, so a hung
+ * request cannot overrun the budget. Only a verified clip is cached or
+ * returned.
  */
 async function synthesizeUpstream(options: UpstreamOptions): Promise<VerifiedSpeech> {
   const started = Date.now();
@@ -319,6 +339,7 @@ async function synthesizeUpstream(options: UpstreamOptions): Promise<VerifiedSpe
   let providerCalls = 0;
   let lastSynthesisError: unknown;
   let slowestAttemptMs = 0;
+  const maxSeconds = maxClipSeconds(comparableWords(options.text).length);
 
   for (let attempt = 0; attempt < MAX_SYNTHESIS_ATTEMPTS; attempt += 1) {
     if (attempt > 0 && !canStartAttempt(Date.now() - started, slowestAttemptMs)) break;
@@ -327,7 +348,7 @@ async function synthesizeUpstream(options: UpstreamOptions): Promise<VerifiedSpe
       slowestAttemptMs = Math.max(slowestAttemptMs, Date.now() - attemptStarted);
     };
 
-    let speech: SpeechAudio;
+    let speech: SynthesizedClip;
     providerCalls += 1;
     try {
       speech = await requestAudio(options, timeLeft());
@@ -336,6 +357,12 @@ async function synthesizeUpstream(options: UpstreamOptions): Promise<VerifiedSpe
       attempts.push({ outcome: "tts-failed", error: messageOf(error) });
       finishAttempt();
       if (attempt < MAX_SYNTHESIS_ATTEMPTS - 1) await new Promise((resolve) => setTimeout(resolve, 600));
+      continue;
+    }
+
+    if (speech.seconds > maxSeconds) {
+      attempts.push({ outcome: "too-long", seconds: speech.seconds, maxSeconds });
+      finishAttempt();
       continue;
     }
 
@@ -360,7 +387,7 @@ async function synthesizeUpstream(options: UpstreamOptions): Promise<VerifiedSpe
     if (match.ok) {
       attempts.push({ outcome: "verified", errors: match.errors, similarity: match.similarity, heard });
       remember(options.keyHash, speech.audio, speech.contentType);
-      return { ...speech, providerCalls, attempts };
+      return { audio: speech.audio, contentType: speech.contentType, providerCalls, attempts };
     }
     attempts.push({ outcome: "mismatch", errors: match.errors, similarity: match.similarity, heard });
   }

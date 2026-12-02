@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { compareTranscript, comparableWords } from "@/lib/speech-verify";
+import { compareTranscript, comparableWords, maxClipSeconds } from "@/lib/speech-verify";
 
 /**
  * Real MiMo ASR transcripts recorded on 2026-12-01: [id, text sent to TTS,
@@ -128,5 +128,73 @@ describe("compareTranscript", () => {
 
   it("never accepts an empty expected text", () => {
     expect(compareTranscript("", "").ok).toBe(false);
+  });
+});
+
+/**
+ * Real MiMo clips from 2026-12-01/02: [id, text sent, clip seconds as
+ * music-metadata reads the MP3]. Each repeat was confirmed with local Whisper
+ * word timestamps: the voice said the whole text twice (talk-C-pergroup-15
+ * three times) while MiMo speech recognition heard it once.
+ */
+const READ_ONCE: [string, string, number][] = [
+  // The same texts as the repeats below, spoken once.
+  ["talk-S-0", "I want to start with a question.", 6.288],
+  ["interview-S-2", "The short version of my story is this:", 3.888],
+  ["interview-S-1", "I'm Wei, and I lead product operations at a logistics startup in Shenzhen.", 5.328],
+  // The slowest correct reads for their length: the closest to the limit.
+  ["chunk9-run6-draw2", "it in about ten minutes.", 5.976],
+  ["interview-C-pergroup-11", "time by thirty percent.", 5.016],
+  // Short and long texts.
+  ["talk-S-7", "So today,", 1.968],
+  ["talk-S-1", "Why do some non-native speakers sound completely convincing in a meeting, while others, with better grammar, get interrupted?", 10.296],
+  [
+    "talk-P-1",
+    "A team I worked with spent three years listening. They recorded four hundred presentations, and we asked listeners one question: how much effort did that take? Prosody was part of the answer — not the whole answer.",
+    15.744,
+  ],
+  [
+    "interview-P-2",
+    "Last year, our team cut delivery time by thirty percent. Not by working harder, but by listening to the drivers. They told us where the real bottlenecks were, and we rebuilt the route plan around them.",
+    15.888,
+  ],
+];
+
+const DOUBLE_READS: [string, string, number][] = [
+  ["interview-C-pergroup-5", "I started in finance,", 6.144],
+  ["talk-C-pergroup-2", "convincing in a meeting,", 6.288],
+  ["talk-D-merged-0", "I want to start with a question.", 7.584],
+  ["interview-D-merged-3", "The short version of my story is this:", 8.544],
+  ["talk-C-pergroup-15", "the delivery was one thing that did the convincing.", 12.864],
+  [
+    "interview-P-0",
+    "Thanks for making the time. I'm Wei, and I lead product operations at a logistics startup in Shenzhen.",
+    17.328,
+  ],
+];
+
+describe("maxClipSeconds on real MiMo clips", () => {
+  const words = (text: string) => comparableWords(text).length;
+
+  it.each(READ_ONCE)("accepts %s, read once", (_id, text, seconds) => {
+    expect(seconds).toBeLessThanOrEqual(maxClipSeconds(words(text)));
+  });
+
+  it.each(DOUBLE_READS)("rejects %s, the text said more than once", (_id, text, seconds) => {
+    expect(seconds).toBeGreaterThan(maxClipSeconds(words(text)));
+  });
+
+  it("keeps at least 0.3 s between the limit and every real clip", () => {
+    const gaps = [
+      ...READ_ONCE.map(([, text, seconds]) => maxClipSeconds(words(text)) - seconds),
+      ...DOUBLE_READS.map(([, text, seconds]) => seconds - maxClipSeconds(words(text))),
+    ];
+    expect(Math.min(...gaps)).toBeGreaterThanOrEqual(0.3);
+  });
+
+  it("is 3.90 s plus 0.48 s per word", () => {
+    expect(maxClipSeconds(0)).toBeCloseTo(3.9);
+    expect(maxClipSeconds(10)).toBeCloseTo(8.7);
+    expect(maxClipSeconds(36)).toBeCloseTo(21.18);
   });
 });
