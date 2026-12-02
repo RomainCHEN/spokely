@@ -17,7 +17,7 @@
   <a href="https://spokely-studio.vercel.app"><img alt="在线试用" src="https://img.shields.io/badge/live-spokely--studio.vercel.app-C2412B?style=flat-square"></a>
   <a href="https://github.com/RomainCHEN/spokely/releases"><img alt="最新版本" src="https://img.shields.io/github/v/release/RomainCHEN/spokely?style=flat-square&amp;color=191510"></a>
   <a href="./LICENSE"><img alt="MIT 许可" src="https://img.shields.io/badge/license-MIT-5F7355?style=flat-square"></a>
-  <img alt="测试" src="https://img.shields.io/badge/tests-58%20unit%20%C2%B7%2015%20e2e-5F7355?style=flat-square">
+  <img alt="测试" src="https://img.shields.io/badge/tests-136%20unit%20%C2%B7%2029%20e2e-5F7355?style=flat-square">
   <img alt="Next.js 16" src="https://img.shields.io/badge/Next.js-16-191510?style=flat-square">
 </p>
 
@@ -47,7 +47,7 @@
 
 Spokely 是**开口前的排版层**，不是口音评分。它不给口音打分，不承诺“像母语者”，也不把自己叫口音矫正。
 
-示范音可以按**全文、段落、句群或意群**播放。全文会边生成边播放，不用一行行点播放键。
+示范音可以按**全文、段落、句群或意群**播放。全文会边生成边播放，不用一行行点播放键。语速可以在 0.85×–1.5× 之间调，声音和停顿一起变。
 
 > **不能破的规则：** 模型只能返回词的下标。页面上的每个词和标点都来自你的原稿；客户端确认完整还原之后，才会显示谱面。
 
@@ -62,6 +62,7 @@ Spokely 是**开口前的排版层**，不是口音评分。它不给口音打�
 | 小弧线 + 小号 `a` | 合读（`I'm a`） | 读成一个单位，别重读 `a` |
 | 行与行之间多出的空白 | 停顿 | 换气 |
 | 小小的 `?` | 不止一种合理读法 | 换一种读法 |
+| 小小的 `!` | 这一行的示范音没能确认读对，朗读时跳过了 | 点这一行播放，再试一次 |
 
 一组就是一口气，目标 **3–8 个词**。只有在怎么切都会切断短语时，才允许放到 9 个词。窄屏上长意群可能续到第二行，左侧竖线表示它还是同一组。
 
@@ -88,10 +89,16 @@ pnpm dev
 | `MIMO_API_KEY` | 需要示范音时 | 参考音 |
 | `MIMO_BASE_URL` | 否 | 默认 `https://api.xiaomimimo.com/v1` |
 | `TTS_MODEL` / `TTS_VOICE` | 否 | 默认 `mimo-v2.5-tts` / `mimo_default` |
+| `ASR_MODEL` | 否 | 核对每段示范音的语音识别模型，默认 `mimo-v2.5-asr` |
 | `DAILY_WORD_BUDGET` | 否 | 单实例演示额度，默认 60,000 |
-| `DAILY_TTS_BUDGET` | 否 | 单实例语音预览额度，默认 2,000（缓存命中与并入进行中请求的调用不计） |
+| `RATE_LIMIT_REQUESTS_PER_HOUR` | 否 | 每个 IP 每小时的标注请求数，默认 40 |
+| `RATE_LIMIT_WORDS_PER_DAY` | 否 | 每个 IP 每天的标注字数，默认 20,000 |
+| `TTS_REQUESTS_PER_HOUR` | 否 | 每个 IP 每小时的语音服务调用数，默认 240（缓存命中不计） |
+| `DAILY_TTS_BUDGET` | 否 | 单实例每天的语音服务调用额度，默认 2,000（缓存命中与并入进行中请求的调用不计）。一段示范音通常算 2 次（合成 + 核对），重试时最多 6 次 |
 
 Key 只放在服务端，不要加 `NEXT_PUBLIC_`。
+
+> **在自己的反向代理后面自建时：** `clientIp()` 只在 Vercel 自己的边缘网络上信任 `x-vercel-forwarded-for`（客户端在那里无法设置它）。离开 Vercel 后，它会退回到 `x-real-ip` / `x-forwarded-for`，而直连的客户端**可以**伪造这两个头，除非你的反向代理先删掉入站请求里的这两个头，再写入自己的值。按 IP 限流的可信度取决于这层代理配置；即使客户端伪造 IP，共享的 `DAILY_WORD_BUDGET` 仍然有效。
 
 > **字数额度不等于 provider 调用次数。** 一次 1,000 词的标注会切成约 10–12 个 chunk；每个 chunk 最多包含一次主调用、两轮 review 和一次 JSON 重试，另加一次整篇 context 调用，因此一次请求最多可能触发约 40–50 次 DeepSeek 调用（实际通常更少，review 与重试只在需要时发生）。评估自建成本时按这个倍数估算；`DAILY_WORD_BUDGET` 限制的是文本量，不是 provider 调用次数。
 
@@ -102,8 +109,8 @@ Key 只放在服务端，不要加 `NEXT_PUBLIC_`。
 | `pnpm dev` | 开发服务器 |
 | `pnpm build` | 生产构建 |
 | `pnpm lint` | TypeScript 检查 |
-| `pnpm test` | 58 个 Vitest 单元测试（谱面引擎、朗读单元、标注编排与 TTS 并发） |
-| `pnpm e2e` | 15 个 Playwright 界面测试 |
+| `pnpm test` | 136 个 Vitest 单元测试（谱面引擎、朗读单元、标注编排、播放分段，以及 TTS 核对与并发） |
+| `pnpm e2e` | 29 个 Playwright 界面测试（标注与语音 API 均为模拟） |
 | `pnpm eval` | 真实模型评估，写入 `docs/evaluation/annotation-eval.md` |
 
 ## 怎么工作
@@ -120,6 +127,48 @@ flowchart LR
 服务端先把稿子分词。模型只标词的下标，不返回文字。客户端用 NDJSON 流式接收（`start → paragraph* → done`），所以前面的行会先出现，不用等整篇完成。
 
 修复层做的是“无聊”的事：补覆盖、修边界、验连读、限制组长度、选调核、平滑语调；模型失败时退回确定性的离线规则。这样某一段出错，只会退化成离线谱面，不会凭空改字。
+
+示范音跟着谱面走。连续播放时，每个意群单独合成一段（只隔短停顿的意群合成一段），段与段之间插入谱面自己的停顿时长，所以静音正好落在页面标出的位置。每段音频在播放或缓存之前，服务端会先用语音识别转写，再和原稿逐词比对。对不上就重新合成；仍然对不上的那一行会被跳过并标上 `!`，不会播出来。
+
+<details>
+<summary><strong>项目结构</strong></summary>
+
+```text
+src/app
+  ├─ page.tsx                 落地页
+  ├─ studio/page.tsx          粘贴 → 预设 → 谱面 → 图层 → 提词器 → 导出
+  ├─ research/page.tsx        证据、反证、参考文献
+  ├─ privacy/page.tsx         存了什么、什么会离开浏览器
+  └─ api
+      ├─ annotate/route.ts    流式 DeepSeek 标注
+      └─ tts/route.ts         经过核对的 MiMo 示范音，带内存缓存
+
+src/lib/score
+  ├─ tokenize.ts              保留原词，切段落和 chunk
+  ├─ annotate.ts              逐 chunk 编排、review、兜底
+  ├─ prompt.ts                系统与用户提示词、预设、变体
+  ├─ normalize.ts             修覆盖和边界，校验连读与合读
+  ├─ fallback.ts              确定性的节奏规则
+  ├─ assemble.ts              统计、最终谱面、停顿时长
+  ├─ playback.ts              按意群切示范音、停顿间隔
+  └─ tts-prosody.ts           给语音的逐组重音与语调说明
+
+src/lib
+  ├─ ai/mimo.ts               合成、核对重试、缓存
+  ├─ ai/mimo-asr.ts           语音识别客户端
+  ├─ speech-verify.ts         转写与原稿比对
+  ├─ speech.ts                只作用于音频的文本规范化、请求切分
+  ├─ audio-trim.ts            在浏览器里裁掉每段首尾静音
+  ├─ playback-speed.ts        语速档位；停顿随语速缩放
+  ├─ rate-limit.ts            按 IP 限流与每日额度
+  └─ origin-guard.ts          拒绝跨站浏览器请求
+
+src/components/studio
+  ├─ studio-client.tsx        工作台状态、谱面流、播放
+  └─ teleprompter.tsx         按目标时长控制滚动的提词器
+```
+
+</details>
 
 ## 证据与边界
 
@@ -143,6 +192,7 @@ flowchart LR
 - **韵律只是一层。** 音段准确度也影响理解（Quamer et al., 2025）。
 - **说清楚消不掉偏见。** 2025 年元分析发现，可理解度高时口音偏见仍在（Maindidze & Randall, 2025）。
 - **示范音只有一种合成通用美音。** 是一种读法，不是要模仿的标准口音。
+- **示范音可能读错词。** 它偶尔会把首字母缩写读乱（NYU），或把不常见的词换掉（prosody）。每段音频播放前都会用语音识别和原稿核对，对不上就重新生成；反复核对不过的那一行会被跳过，而不是被修好。
 - **限流按服务器实例计算**；托管版每次最多 1,000 词。
 
 研究页和 [`research/`](research/) 里有反证、效应量和我们拿不到全文的论文。引用放在那里，是让人查的。

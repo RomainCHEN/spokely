@@ -17,7 +17,7 @@
   <a href="https://spokely-studio.vercel.app"><img alt="Live demo" src="https://img.shields.io/badge/live-spokely--studio.vercel.app-C2412B?style=flat-square"></a>
   <a href="https://github.com/RomainCHEN/spokely/releases"><img alt="Latest release" src="https://img.shields.io/github/v/release/RomainCHEN/spokely?style=flat-square&amp;color=191510"></a>
   <a href="./LICENSE"><img alt="MIT license" src="https://img.shields.io/badge/license-MIT-5F7355?style=flat-square"></a>
-  <img alt="Tests" src="https://img.shields.io/badge/tests-58%20unit%20%C2%B7%2015%20e2e-5F7355?style=flat-square">
+  <img alt="Tests" src="https://img.shields.io/badge/tests-136%20unit%20%C2%B7%2029%20e2e-5F7355?style=flat-square">
   <img alt="Next.js 16" src="https://img.shields.io/badge/Next.js-16-191510?style=flat-square">
 </p>
 
@@ -47,7 +47,7 @@ A dictionary gives every word a stable shape. Real speech compresses, links, and
 
 Spokely is a **pre-speech layout layer**, not an accent score. It does not grade your accent, promise a native identity, or call itself accent reduction.
 
-Reference audio can play the **whole script**, a **paragraph**, a **sentence group**, or a **thought group**. Full playback prepares small chunks as it goes, so you press play once instead of pressing play on every line.
+Reference audio can play the **whole script**, a **paragraph**, a **sentence group**, or a **thought group**. Full playback prepares small chunks as it goes, so you press play once instead of pressing play on every line. A speed control (0.85×–1.5×) changes the voice and the pauses together.
 
 > **The invariant:** the model can only return token indices. Every word and punctuation mark on the page comes from your script, and the client verifies the reconstruction before showing a score.
 
@@ -62,6 +62,7 @@ Reference audio can play the **whole script**, a **paragraph**, a **sentence gro
 | Small arc + small `a` | a joined weak word (`I'm a`) | read it as one unit, don't stress `a` |
 | Extra space between lines | a pause | breathe |
 | Small `?` | more than one plausible reading | try another reading |
+| Small `!` | the reference audio for this line couldn't be confirmed, so playback skipped it | play the line to try again |
 
 One group is one breath: **3–8 words**. A 9-word group is allowed only when every possible break would cut a phrase. On a narrow screen a long group may continue with a hanging indent; the left rule marks it as one group.
 
@@ -88,11 +89,12 @@ Open <http://localhost:3000>. The landing page is static; the studio calls the A
 | `MIMO_API_KEY` | for audio | reference voice |
 | `MIMO_BASE_URL` | no | defaults to `https://api.xiaomimimo.com/v1` |
 | `TTS_MODEL` / `TTS_VOICE` | no | defaults to `mimo-v2.5-tts` / `mimo_default` |
+| `ASR_MODEL` | no | speech recognition that checks each clip; defaults to `mimo-v2.5-asr` |
 | `DAILY_WORD_BUDGET` | no | per-instance demo budget (default 60,000) |
 | `RATE_LIMIT_REQUESTS_PER_HOUR` | no | per-IP annotation requests per hour (default 40) |
 | `RATE_LIMIT_WORDS_PER_DAY` | no | per-IP annotation words per day (default 20,000) |
-| `TTS_REQUESTS_PER_HOUR` | no | per-IP voice-preview requests per hour (default 240; cache hits are free) |
-| `DAILY_TTS_BUDGET` | no | per-instance voice-preview budget (default 2,000; cache hits and in-flight joins are free) |
+| `TTS_REQUESTS_PER_HOUR` | no | per-IP voice provider calls per hour (default 240; cache hits are free) |
+| `DAILY_TTS_BUDGET` | no | per-instance voice provider calls per day (default 2,000; cache hits and in-flight joins are free). A clip usually costs 2 calls (synthesis + check), up to 6 with retries |
 
 Keys stay **server-side**. Never prefix them with `NEXT_PUBLIC_`.
 
@@ -107,8 +109,8 @@ Keys stay **server-side**. Never prefix them with `NEXT_PUBLIC_`.
 | `pnpm dev` | Next.js dev server |
 | `pnpm build` | production build |
 | `pnpm lint` | TypeScript check (`tsc --noEmit`) |
-| `pnpm test` | 58 Vitest tests for the score engine, speech units, annotation orchestration, and TTS concurrency |
-| `pnpm e2e` | 15 Playwright UI tests (mocked annotation API) |
+| `pnpm test` | 136 Vitest tests for the score engine, speech units, annotation orchestration, playback chunking, and TTS verification and concurrency |
+| `pnpm e2e` | 29 Playwright UI tests (mocked annotation and voice APIs) |
 | `pnpm eval` | real-model annotation report → `docs/evaluation/annotation-eval.md` |
 
 The eval needs the API keys in the environment or `.env.local` sourced.
@@ -128,6 +130,8 @@ The server tokenizes the script first. The model labels token indices; it never 
 
 The normalizer is deliberately boring: it repairs coverage and boundaries, validates links, caps groups, picks a nucleus, smooths tones, and falls back to deterministic rules if a chunk fails. That is why a provider error degrades one section instead of inventing text.
 
+Reference audio follows the score. Continuous playback synthesizes one clip per breath group (groups joined by a short pause share a clip) and inserts the score's own pause lengths between clips, so the silences fall where the page marks them. Before a clip is played or cached, the server transcribes it with speech recognition and compares the words with the script. A mismatch is synthesized again; a line that still fails is skipped and marked `!` instead of played.
+
 <details>
 <summary><strong>Project layout</strong></summary>
 
@@ -139,14 +143,31 @@ src/app
   ├─ privacy/page.tsx         what is stored and what leaves the browser
   └─ api
       ├─ annotate/route.ts    streaming DeepSeek annotation
-      └─ tts/route.ts         MiMo reference audio with in-memory cache
+      └─ tts/route.ts         verified MiMo reference audio with in-memory cache
 
 src/lib/score
   ├─ tokenize.ts              preserve tokens, split paragraphs/chunks
+  ├─ annotate.ts              per-chunk orchestration, review pass, fallback
   ├─ prompt.ts                system + user prompt, presets, variation
   ├─ normalize.ts             coverage/boundary repair, link and join validation
   ├─ fallback.ts              deterministic rhythm rules
-  └─ assemble.ts              stats + final score
+  ├─ assemble.ts              stats + final score, pause lengths
+  ├─ playback.ts              breath-group audio chunks + pause gaps
+  └─ tts-prosody.ts           per-group stress and tone instructions for the voice
+
+src/lib
+  ├─ ai/mimo.ts               synthesis, verification retries, cache
+  ├─ ai/mimo-asr.ts           speech recognition client
+  ├─ speech-verify.ts         compare a transcript with the script
+  ├─ speech.ts                audio-only text normalization, request splitting
+  ├─ audio-trim.ts            trim each clip's edge silence in the browser
+  ├─ playback-speed.ts        speed steps; pauses scale with speed
+  ├─ rate-limit.ts            per-IP limits and daily budgets
+  └─ origin-guard.ts          reject cross-site browser requests
+
+src/components/studio
+  ├─ studio-client.tsx        studio state, score stream, playback
+  └─ teleprompter.tsx         rehearsal view paced by target duration
 ```
 
 </details>
@@ -173,6 +194,7 @@ The full run is in [`docs/evaluation/annotation-eval.md`](docs/evaluation/annota
 - **Prosody is one channel.** Segmental accuracy matters too (Quamer et al., 2025).
 - **Clarity does not erase bias.** A 2025 meta-analysis finds accent bias persists even when comprehensibility is high (Maindidze & Randall, 2025).
 - **The reference voice is one synthetic General American voice.** It is a reading, not a target accent.
+- **The reference voice can say the wrong word.** It sometimes garbles initialisms (NYU) or swaps an uncommon word (prosody). Each clip is checked against the script by speech recognition before it plays and regenerated if the words don't match; a line that keeps failing is skipped, not fixed.
 - **Rate limits are per server instance**; the hosted beta caps a score at 1,000 words.
 
 The research page and [`research/`](research/) notes include the counter-evidence, effect sizes, and the papers we could not access. The full argument is there to be checked, not just cited.
