@@ -17,7 +17,7 @@
   <a href="https://spokely.z-chen.dev"><img alt="Live demo" src="https://img.shields.io/badge/live-spokely.z--chen.dev-C2412B?style=flat-square"></a>
   <a href="https://github.com/RomainCHEN/spokely/releases"><img alt="Latest release" src="https://img.shields.io/github/v/release/RomainCHEN/spokely?style=flat-square&amp;color=191510"></a>
   <a href="./LICENSE"><img alt="MIT license" src="https://img.shields.io/badge/license-MIT-5F7355?style=flat-square"></a>
-  <img alt="Tests" src="https://img.shields.io/badge/tests-136%20unit%20%C2%B7%2029%20e2e-5F7355?style=flat-square">
+  <img alt="Tests" src="https://img.shields.io/badge/tests-191%20unit%20%C2%B7%2031%20e2e-5F7355?style=flat-square">
   <img alt="Next.js 16" src="https://img.shields.io/badge/Next.js-16-191510?style=flat-square">
 </p>
 
@@ -109,7 +109,7 @@ Keys stay **server-side**. Never prefix them with `NEXT_PUBLIC_`.
 | `pnpm dev` | Next.js dev server |
 | `pnpm build` | production build |
 | `pnpm lint` | TypeScript check (`tsc --noEmit`) |
-| `pnpm test` | 136 Vitest tests for the score engine, speech units, annotation orchestration, playback chunking, and TTS verification and concurrency |
+| `pnpm test` | 191 Vitest tests for the score engine, speech units, annotation orchestration, playback chunking, and TTS verification and concurrency |
 | `pnpm e2e` | 29 Playwright UI tests (mocked annotation and voice APIs) |
 | `pnpm eval` | real-model annotation report → `docs/evaluation/annotation-eval.md` |
 
@@ -130,7 +130,7 @@ The server tokenizes the script first. The model labels token indices; it never 
 
 The normalizer is deliberately boring: it repairs coverage and boundaries, validates links, caps groups, picks a nucleus, smooths tones, and falls back to deterministic rules if a chunk fails. That is why a provider error degrades one section instead of inventing text.
 
-Reference audio follows the score. Continuous playback synthesizes one clip per breath group (groups joined by a short pause share a clip) and inserts the score's own pause lengths between clips, so the silences fall where the page marks them. Before a clip is played or cached, the server transcribes it with speech recognition and compares the words with the script. A mismatch is synthesized again; a line that still fails is skipped and marked `!` instead of played.
+Reference audio follows the score. Continuous playback synthesizes one clip per paragraph, so the voice reads it as continuous speech and puts its own pauses at the punctuation. The score's own pause length is inserted between clips, and a `beat` (the deliberate 1.5 s pause) after clause punctuation also starts a new clip. A paragraph over the request cap splits at sentence ends. Before a clip is played or cached, the server transcribes it with speech recognition and compares the words with the script. A mismatch is synthesized again; a clip that still fails is skipped and its lines are marked `!` instead of played.
 
 <details>
 <summary><strong>Project layout</strong></summary>

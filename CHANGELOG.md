@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased — 2026-12-02 playback naturalness
+
+Full-script playback reads like one speaker instead of spliced lines.
+
+- Playback: the full script, each paragraph button and each sentence button send one TTS request per paragraph (`passageChunks`). The voice places its own pauses at punctuation; the score's pause is inserted only after each clip. A punctuated `beat` still ends a clip, and a paragraph over the request cap is split only at sentence ends. In a real A/B on two sample scripts this ran 44.7 s instead of 58.9 s and 39.9 s instead of 44.5 s, with 8 instead of 18–22 provider calls. Trade-offs: a withheld clip skips its whole paragraph (every line is marked), and the first audio waits for a whole paragraph clip (6.4–10.9 s measured, against 3.7–5.1 s for sentence clips).
+- Annotation: a group's pause and tone now come only from the model group whose end is at that boundary. A forced split of an over-long group used to inherit the original group's sentence-final breath and fall, so playback cut mid-phrase (after "stops" in "the data stops agreeing with the spreadsheet", "cut delivery time | by thirty percent"). On the captured real model output, mid-phrase clip ends went from 4 to 0. Splits no longer fall after a title abbreviation ("Dr. | Smith"), a determiner is not pulled across a dash, and gap or tail repairs no longer carry a pause to an end the model never drew.
+- TTS verification: a clip longer than 3.90 s + 0.48 s per word is rejected and synthesized again, before speech recognition. The voice sometimes says the whole text twice, and recognition then reports it once, so the transcript check passed it. Calibrated on 131 real clips: all 93 single reads pass, all 6 repeats are rejected, 0.32 s margin on each side. Clip length is read with `music-metadata` 11.16.1.
+- Trimming: a short, quiet non-speech sound after at least 1 s of silence at the end of a clip is cut with the edge silence (3 of 100 real clips, 4.6 s removed in total; recognition hears no word in the removed tails).
+- 191 unit tests and 31 Playwright tests pass.
+
 ## Unreleased — 2026-12-01 session round
 
 Annotation hardening, playback races, TTS preparation, landing and SEO.
