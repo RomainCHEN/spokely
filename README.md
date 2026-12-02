@@ -57,7 +57,7 @@ Reference audio can play the **whole script**, a **paragraph**, a **sentence gro
 |---|---|---|
 | **Bold word + contour underneath** | the nucleus, the main pitch movement | let the pitch move there |
 | Hollow dot under a word | the anchor, an earlier second peak | give it a lighter lift |
-| Small gray word | a weak form | say it faster and lighter |
+| Small, light word | a weak form | say it faster and lighter |
 | Thin arc between words | a link | connect the final sound to the next word |
 | Small arc + small `a` | a joined weak word (`I'm a`) | read it as one unit, don't stress `a` |
 | Extra space between lines | a pause | breathe |
