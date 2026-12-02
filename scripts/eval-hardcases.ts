@@ -27,10 +27,20 @@ import { tokenizeScript } from "../src/lib/score/tokenize";
 import type { ParagraphScore, ScoreGroup, Tone } from "../src/lib/score/types";
 import { CATEGORIES, HARD_CASES, SPLIT_POLICY, type Category, type HardCase, type Split } from "./hardcases";
 
-const CAP = 70;
 const OUT_DIR = ".tmp/v2";
-const JSON_PATH = `${OUT_DIR}/hardcases-baseline.json`;
-const REPORT_PATH = `${OUT_DIR}/hardcases-report.md`;
+const BASELINE_PATH = `${OUT_DIR}/hardcases-baseline.json`;
+const ARGS = process.argv.slice(2);
+
+function flagValue(name: string): string | undefined {
+  const at = ARGS.indexOf(name);
+  return at >= 0 ? ARGS[at + 1] : undefined;
+}
+
+/** --dev-only: run and score the dev split only. The holdout is never run, scored or written. */
+const DEV_ONLY = ARGS.includes("--dev-only");
+const CAP = Number(flagValue("--cap") ?? 70);
+const JSON_PATH = flagValue("--file") ?? BASELINE_PATH;
+const REPORT_PATH = flagValue("--report-file") ?? `${OUT_DIR}/hardcases-report.md`;
 const HOLDOUT_PATH = `${OUT_DIR}/hardcases-holdout-failures.md`;
 const VARIANCE_REPEATS = 3;
 
@@ -177,6 +187,7 @@ function buildBatches(): Batch[] {
   const order = ["natural-var", "natural", "clear", "executive", "story", "clear-twins"];
   const groups = new Map<string, HardCase[]>();
   for (const c of CASES) {
+    if (DEV_ONLY && (c.split !== "dev" || c.twinOf)) continue;
     const key = keyOf(c);
     groups.set(key, [...(groups.get(key) ?? []), c]);
   }
@@ -362,6 +373,7 @@ async function runBatch(batch: Batch, repeat: number): Promise<RunRecord> {
 async function runAll() {
   const problems = validateCases();
   if (problems.length) throw new Error(`invalid cases:\n${problems.join("\n")}`);
+  if (DEV_ONLY && JSON_PATH === BASELINE_PATH) throw new Error("--dev-only needs --file <new json>; the baseline file is never extended");
   const existing = loadBaseline();
   const baseline: Baseline = existing ?? {
     meta: {
@@ -378,8 +390,8 @@ async function runAll() {
   const batches = buildBatches();
   const byId = new Map(batches.map((b) => [b.id, b]));
   const plan: [string, number][] = [["natural-var", 0]];
-  for (let r = 1; r <= VARIANCE_REPEATS; r += 1) plan.push(["natural-var", r]);
-  for (const id of ["natural", "clear", "executive", "story", "clear-twins"]) plan.push([id, 0]);
+  if (!DEV_ONLY) for (let r = 1; r <= VARIANCE_REPEATS; r += 1) plan.push(["natural-var", r]);
+  for (const id of DEV_ONLY ? ["natural", "clear", "executive", "story"] : ["natural", "clear", "executive", "story", "clear-twins"]) plan.push([id, 0]);
   for (const [id, repeat] of plan) {
     const runId = `${id}#${repeat}`;
     if (baseline.runs.some((r) => r.runId === runId && !r.skipped && !r.refused && !r.error)) {
@@ -996,26 +1008,51 @@ function stageChanges(baseline: Baseline): string {
   return lines.length ? lines.join("\n") : "None.";
 }
 
-function buildReport(baseline: Baseline): { main: string; holdout: string } {
+/**
+ * The saved model plans, run through the current normalizePlan. The review pass is not replayed
+ * (it rescued and introduced nothing on dev), so the final output equals the normalizer's.
+ * Only the dev cases stay in each run; the holdout is not scored and not written.
+ */
+function replayBaseline(baseline: Baseline): Baseline {
+  const runs = mainRuns(baseline).map((run) => {
+    const infos = chunkInfos(run, flatten(run));
+    const paragraphs = [...run.paragraphs]
+      .sort((a, b) => a.index - b.index)
+      .map((paragraph, k) => (infos[k].norm ? { ...paragraph, groups: infos[k].norm! } : paragraph));
+    return { ...run, paragraphs, cases: run.cases.filter((c) => CASE_BY_ID.get(c.id)!.split === "dev") };
+  });
+  return { ...baseline, runs };
+}
+
+/** "dev": a run file that holds the dev split only. "replay": a replayed baseline (dev cases only, no call accounting). */
+function buildReport(baseline: Baseline, mode: "full" | "dev" | "replay" = "full"): { main: string; holdout: string } {
   const runs = mainRuns(baseline);
   const all = runs.flatMap((run) => scoreRun(run)).filter((r) => !r.twinOf);
   const dev = all.filter((r) => r.split === "dev");
   const holdout = all.filter((r) => r.split === "holdout");
+  if (mode !== "full" && holdout.length) throw new Error("the holdout is present in a dev-only report");
   const runById = (id: string) => baseline.runs.find((r) => r.runId === id)!;
   const sections: string[] = [];
-  sections.push("## Provider calls", "", runAccounting(baseline));
+  if (mode !== "replay") sections.push("## Provider calls", "", runAccounting(baseline));
   sections.push("", "## Baseline: dev", "", categoryTable(dev));
-  sections.push("", "## Baseline: holdout", "", categoryTable(holdout));
-  sections.push("", "## Baseline: all", "", categoryTable(all));
+  if (mode === "full") {
+    sections.push("", "## Baseline: holdout", "", categoryTable(holdout));
+    sections.push("", "## Baseline: all", "", categoryTable(all));
+  }
   const openItems = dev.filter((r) => r.openItem);
   sections.push("", "## Open review items", "", categoryTable(openItems).replace("| Category |", "| Group |"));
   sections.push("", "## Where dev failures arise (raw model plan, normalizePlan, review)", "", stageReport(baseline, "dev"));
   sections.push("", "Dev expectations whose outcome changes between stages:", "", stageChanges(baseline));
-  sections.push("", "## Where holdout failures arise (aggregate only)", "", stageReport(baseline, "holdout"));
-  sections.push("", "## Variance", "", varianceReport(baseline));
-  sections.push("", "## Presets", "", presetReport(baseline));
+  if (mode === "full") sections.push("", "## Where holdout failures arise (aggregate only)", "", stageReport(baseline, "holdout"));
+  if (mode !== "replay") {
+    sections.push("", "## Variance", "", varianceReport(baseline));
+    sections.push("", "## Presets", "", presetReport(baseline));
+  }
   sections.push("", "## Dev failures", "", failureBlocks(dev, runById, baseline) || "None.");
-  const holdoutText = ["# Holdout failures (do not read while tuning)", "", failureBlocks(holdout, runById, baseline) || "None."].join("\n");
+  const holdoutText =
+    mode === "full"
+      ? ["# Holdout failures (do not read while tuning)", "", failureBlocks(holdout, runById, baseline) || "None."].join("\n")
+      : "";
   return { main: sections.join("\n"), holdout: holdoutText };
 }
 
@@ -1062,14 +1099,24 @@ async function main() {
   } else if (args.includes("--report")) {
     const baseline = loadBaseline();
     if (!baseline) throw new Error(`no ${JSON_PATH}; run with --run first`);
-    const report = buildReport(baseline);
     mkdirSync(OUT_DIR, { recursive: true });
-    writeFileSync(REPORT_PATH, report.main);
-    writeFileSync(HOLDOUT_PATH, report.holdout);
-    console.log(`wrote ${REPORT_PATH} and ${HOLDOUT_PATH}`);
+    if (args.includes("--replay")) {
+      // Saved raw plans through the current normalizer, dev cases only, no network.
+      const reportPath = flagValue("--report-file") ?? `${OUT_DIR}/hardcases-replay-report.md`;
+      writeFileSync(reportPath, buildReport(replayBaseline(baseline), "replay").main);
+      console.log(`wrote ${reportPath} (replay of ${JSON_PATH}, dev only)`);
+    } else if (DEV_ONLY) {
+      writeFileSync(REPORT_PATH, buildReport(baseline, "dev").main);
+      console.log(`wrote ${REPORT_PATH} (dev only)`);
+    } else {
+      const report = buildReport(baseline);
+      writeFileSync(REPORT_PATH, report.main);
+      writeFileSync(HOLDOUT_PATH, report.holdout);
+      console.log(`wrote ${REPORT_PATH} and ${HOLDOUT_PATH}`);
+    }
     console.log(`split policy: ${SPLIT_POLICY}`);
   } else {
-    console.log("usage: --check | --run | --report");
+    console.log("usage: --check | --run [--dev-only --file F --cap N] | --report [--replay | --dev-only --file F]");
   }
 }
 

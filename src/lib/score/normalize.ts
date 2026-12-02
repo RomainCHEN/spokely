@@ -1,4 +1,22 @@
-import { ATTRIBUTIVE_ADJECTIVES, bareWord, findNucleus, isAbbreviation, isBoundaryWord, isContentWord, isPunctuationToken, isPlausibleLink, MOVEABLE_DETERMINERS, OBJECT_PRONOUNS, WH_WORDS, isWeakable } from "./lexicon";
+import {
+  ATTRIBUTIVE_ADJECTIVES,
+  bareWord,
+  COMPLEMENT_VERBS,
+  endsSentence,
+  findNucleus,
+  isAbbreviation,
+  isBoundaryWord,
+  isContentWord,
+  isPlausibleLink,
+  isPunctuationToken,
+  isVerbLike,
+  isWeakable,
+  MOVEABLE_DETERMINERS,
+  OBJECT_PRONOUNS,
+  SUBORDINATORS,
+  takesPreposition,
+  WH_WORDS,
+} from "./lexicon";
 import type { RawGroup } from "./schema";
 import { LINK_TYPE_SET } from "./schema";
 import type { Stress, ScoreGroup, ScoreToken, Tone, Pause } from "./types";
@@ -50,8 +68,30 @@ function endsInAbbreviation(text: string): boolean {
   return /\.["'”’)\]]*$/.test(text) && isAbbreviation(text);
 }
 
-function defaultTone(lastText: string): Tone {
-  if (/\?["'”’)\]]*$/.test(lastText)) return "rise";
+/** Index of the first token of the sentence that contains `index`. */
+function sentenceStartOf(tokens: ScoreToken[], index: number): number {
+  let start = index;
+  while (start > 0 && !endsSentence(tokens[start - 1].text)) start -= 1;
+  return start;
+}
+
+const QUESTION_OPENERS = new Set(["and", "so", "but", "or", "well", "now", "then"]);
+const QUESTION_WORDS = new Set(["who", "whom", "whose", "what", "which", "when", "where", "why", "how"]);
+
+/**
+ * Default tone of a question's last token. A wh-question falls and a yes/no
+ * question rises. Both are defaults: the tone follows the speaker's intent, so
+ * a tone the model drew is kept.
+ */
+function questionTone(tokens: ScoreToken[], sentenceStart: number): Tone {
+  let first = sentenceStart;
+  while (first < tokens.length - 1 && QUESTION_OPENERS.has(bareWord(tokens[first].text))) first += 1;
+  return QUESTION_WORDS.has(bareWord(tokens[first].text)) ? "fall" : "rise";
+}
+
+function defaultTone(tokens: ScoreToken[], index: number): Tone {
+  const lastText = tokens[index].text;
+  if (/\?["'”’)\]]*$/.test(lastText)) return questionTone(tokens, sentenceStartOf(tokens, index));
   if (/[,;]["'”’)\]]*$/.test(lastText)) return "fall-rise";
   if (/:["'”’)\]]*$/.test(lastText) || endsInAbbreviation(lastText)) return "level";
   return "fall";
@@ -125,7 +165,13 @@ function splitAtPunctuation(ranges: Range[], tokens: ScoreToken[]): { ranges: Ra
       const right = range.end - i;
       if (left < 3 || right < 2) continue;
       if (range.end - range.start + 1 < 6) continue;
-      const tone: Tone = /[,;]/.test(text) ? "fall-rise" : /:/.test(text) ? "level" : "fall";
+      const tone: Tone = /\?["'”’)\]]*$/.test(text)
+        ? defaultTone(tokens, i)
+        : /[,;]/.test(text)
+          ? "fall-rise"
+          : /:/.test(text)
+            ? "level"
+            : "fall";
       const pause: Pause = /[.!?…]/.test(text) ? "breath" : "micro";
       out.push({ ...range, start, end: i, tone, pause });
       start = i + 1;
@@ -163,40 +209,102 @@ function isNounCompound(current: string, next: string): boolean {
   );
 }
 
+/** True when a token holds a digit or a currency sign: "12", "$4.5", "3:30". */
+function isNumeric(text: string): boolean {
+  return /\d/.test(text);
+}
+
+const ORDINAL_WORDS = new Set([
+  "second", "third", "fourth", "fifth", "sixth", "seventh", "eighth", "ninth", "tenth",
+  "eleventh", "twelfth", "twentieth",
+]);
+
+function isOrdinal(word: string): boolean {
+  return ORDINAL_WORDS.has(word) || /^\d+(?:st|nd|rd|th)$/.test(word);
+}
+
+/** Units and scale words that belong to the number before them. */
+const UNIT_WORDS = new Set([
+  "million", "billion", "trillion", "thousand", "hundred", "percent", "%", "dollars", "dollar",
+  "euros", "euro", "pounds", "cents", "minutes", "minute", "hours", "hour", "seconds", "second",
+  "days", "day", "weeks", "week", "months", "month", "years", "year", "people", "times",
+  "p.m", "a.m", "pm", "am", "miles", "kilometers", "km", "kg",
+]);
+
+/** Verbs that take an infinitive "to" as one unit: "going to", "have to", "want to". */
+const SEMI_MODALS = new Set([
+  "going", "gonna", "have", "has", "had", "want", "wants", "wanted", "need", "needs", "needed",
+  "ought", "used", "able", "about",
+]);
+
+function isAdverb(word: string): boolean {
+  return DEGREE_ADVERBS.has(word) || word === "not" || /^[a-z]{3,}ly$/.test(word);
+}
+
 function chooseSplit(start: number, end: number, tokens: ScoreToken[]): number {
   const upper = Math.min(start + MAX_GROUP_TOKENS - 1, end - 3);
   let best = Math.min(start + 6, end - 3);
   let bestScore = -Infinity;
-  for (let i = start + 2; i <= upper; i += 1) {
+  for (let i = start + 1; i <= upper; i += 1) {
     const length = i - start + 1;
-    let score = 4 - Math.abs(length - 7) * 1.6;
     const current = tokens[i].text;
+    // A two-word piece is only a group when clause punctuation closes it and a
+    // new clause follows ("nobody celebrated, | because ..."). "So today, |
+    // I'm going" stays one thought.
+    if (length < 3) {
+      const nextClause = bareWord(tokens[i + 1]?.text ?? "");
+      if (!/[,;:—]["'”’)\]]*$/.test(current) || !(SUBORDINATORS.has(nextClause) || RELATIVE.has(nextClause))) continue;
+    }
+    let score = 4 - Math.abs(length - 7) * 1.6;
     const next = tokens[i + 1]?.text ?? "";
     const previous = tokens[i - 1].text;
+    const currentWord = bareWord(current);
+    const nextWord = bareWord(next);
     // An object pronoun closes its verb's phrase ("teach it | in about ten
     // minutes"), so it is not a dangling boundary word there. "her" is left
     // out because it is just as often a possessive ("teach her | students").
     const closesVerbObject =
-      bareWord(current) !== "her" &&
-      OBJECT_PRONOUNS.has(bareWord(current)) &&
+      currentWord !== "her" &&
+      OBJECT_PRONOUNS.has(currentWord) &&
       isBare(previous) &&
       COMPLEMENT_VERBS.has(bareWord(previous));
+    // A unit or scale word closes the number before it ("$4.5 million | in").
+    const closesNumber = UNIT_WORDS.has(currentWord) && isNumeric(previous);
     if (STRONG_END.test(current)) {
       // "Dr." and "etc." close no sentence, so they earn no sentence-end bonus.
       if (!endsInAbbreviation(current)) score += 12;
     } else if (/[,;:—]$/.test(current)) score += 8;
     // A title stays with the name after it ("Dr. | Smith" splits one name).
-    if (TITLE_ABBREVIATIONS.has(bareWord(current)) && /^\p{Lu}/u.test(next)) score -= 9;
+    if (TITLE_ABBREVIATIONS.has(currentWord) && /^\p{Lu}/u.test(next)) score -= 9;
     if (isBoundaryWord(current) && !closesVerbObject) score -= 9;
+    // An article or other determiner is the worst word to end a group on.
+    if (isBare(current) && DETERMINERS.has(currentWord)) score -= 6;
     // Keep a verb with its object pronoun, as shouldMerge does for two groups.
-    if (isBare(current) && COMPLEMENT_VERBS.has(bareWord(current)) && OBJECT_PRONOUNS.has(bareWord(next))) score -= 9;
-    if (ATTRIBUTIVE_ADJECTIVES.has(bareWord(current))) score -= 9;
-    if (AUXILIARIES.has(bareWord(current)) || CONJUNCTIONS.has(bareWord(current))) score -= 9;
-    if (NUMBER_WORDS.has(bareWord(current))) score -= 9;
-    if (WH_WORDS.has(bareWord(current))) score -= 9;
-    if (DEGREE_ADVERBS.has(bareWord(current))) score -= 9;
+    if (isBare(current) && COMPLEMENT_VERBS.has(currentWord) && OBJECT_PRONOUNS.has(nextWord)) score -= 9;
+    // Keep a verb with the preposition or particle it governs ("talk | about"),
+    // and "going", "have", "want" with their "to".
+    // A verb cut from its preposition costs less than a group that ends on a
+    // function word, so a whole phrase still beats a dangling "to".
+    if (isBare(current) && isVerbLike(currentWord) && (PREPOSITIONS.has(nextWord) || PARTICLES.has(nextWord)) && !isInfinitiveTo(tokens, i + 1)) {
+      score -= 7;
+    }
+    if (isBare(current) && SEMI_MODALS.has(currentWord) && nextWord === "to") score -= 6;
+    // Keep a number with its unit or scale word, and an ordinal with its noun.
+    if (isBare(current) && isNumeric(current) && UNIT_WORDS.has(nextWord)) score -= 9;
+    if (isBare(current) && isOrdinal(currentWord) && nextWord) score -= 9;
+    // Keep an auxiliary and an adverb after it with the verb ("will probably | need").
+    if (isBare(current) && isAdverb(currentWord) && AUXILIARIES.has(bareWord(previous)) && nextWord) score -= 9;
+    if (ATTRIBUTIVE_ADJECTIVES.has(currentWord)) score -= 12;
+    if (AUXILIARIES.has(currentWord) || CONJUNCTIONS.has(currentWord)) score -= 9;
+    if (NUMBER_WORDS.has(currentWord) && !closesNumber) score -= 9;
+    if (WH_WORDS.has(currentWord)) score -= 9;
+    if (DEGREE_ADVERBS.has(currentWord)) score -= 9;
     if (next && isBoundaryWord(next)) score -= 2;
-    if (RELATIVE.has(bareWord(next))) score += 8;
+    // "of" belongs to the noun before it ("kind | of work", "lot | of people").
+    if (nextWord === "of" && isBare(current)) score -= 9;
+    // A clause starts a group: cut before a relative or a subordinating
+    // conjunction rather than at the length budget.
+    if (RELATIVE.has(nextWord) || SUBORDINATORS.has(nextWord)) score += 8;
     // A compound is a weaker signal than the closed-class rules above, so it
     // costs less than they do.
     if (isNounCompound(current, next)) score -= 6;
@@ -373,20 +481,6 @@ const CONJUNCTIONS = new Set([
   "and", "but", "or", "so", "because", "if", "when", "while", "although", "though",
   "since", "until", "unless", "yet", "nor", "whereas",
 ]);
-const COMPLEMENT_VERBS = new Set([
-  "be", "am", "is", "are", "was", "were", "been", "being", "sound", "sounds", "look",
-  "looks", "feel", "feels", "seem", "seems", "become", "becomes", "get", "gets", "make",
-  "makes", "take", "takes", "read", "reads", "turn", "turns", "help", "helps", "build",
-  "builds", "have", "has", "had", "do", "does", "did", "say", "says", "go", "goes",
-  "come", "comes", "put", "puts", "keep", "keeps", "find", "finds", "think", "thinks",
-  "know", "knows", "want", "wants", "need", "needs", "try", "tries", "start", "starts",
-  "stop", "stops", "work", "works", "live", "lives", "give", "gives", "tell", "tells",
-  "ask", "asks", "call", "calls", "show", "shows", "play", "plays", "run", "runs",
-  "move", "moves", "bring", "brings", "hold", "holds", "leave", "leaves", "stay",
-  "stays", "lead", "leads", "cut", "cuts", "grow", "grows", "win", "wins", "lose",
-  "loses", "pay", "pays", "meet", "meets", "speak", "speaks", "write", "writes",
-  "learn", "learns", "teach", "teaches", "listen", "listens",
-]);
 const NUMBER_WORDS = new Set([
   "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten",
   "eleven", "twelve", "thirteen", "fourteen", "fifteen", "sixteen", "seventeen",
@@ -400,25 +494,59 @@ const DEGREE_ADVERBS = new Set([
   "nearly", "always", "often", "sometimes", "never", "already", "again",
 ]);
 
-function shouldMerge(prev: Range, next: Range, tokens: ScoreToken[], max: number): boolean {
+const SUBJECT_PRONOUNS = new Set(["i", "you", "he", "she", "it", "we", "they"]);
+
+/**
+ * True when the "to" at `index` opens an infinitive ("to talk", "to move").
+ * Before a determiner, pronoun, number, currency amount or name it is a
+ * preposition ("to the store", "to $4.5 million", "to Berlin").
+ */
+function isInfinitiveTo(tokens: ScoreToken[], index: number): boolean {
+  if (bareWord(tokens[index]?.text ?? "") !== "to") return false;
+  const following = tokens[index + 1]?.text;
+  if (!following) return false;
+  const word = bareWord(following);
+  if (!word || !/^\p{Ll}[\p{L}']*$/u.test(following.replace(/[^\p{L}\p{N}']+$/u, ""))) return false;
+  return !(
+    DETERMINERS.has(word) ||
+    OBJECT_PRONOUNS.has(word) ||
+    SUBJECT_PRONOUNS.has(word) ||
+    NUMBER_WORDS.has(word) ||
+    isOrdinal(word)
+  );
+}
+
+function shouldMerge(prev: Range, next: Range, tokens: ScoreToken[]): boolean {
   const prevLen = prev.end - prev.start + 1;
   const nextLen = next.end - next.start + 1;
   const prevText = tokens[prev.end].text;
   const tail = bareWord(prevText);
+  const first = bareWord(tokens[next.start].text);
   const forced =
     AUXILIARIES.has(tail) ||
     PREPOSITIONS.has(tail) ||
     CONJUNCTIONS.has(tail) ||
     OBJECT_PRONOUNS.has(tail);
-  if (prevLen + nextLen > (forced ? 18 : max)) return false;
+  // A verb cut from its preposition, particle, adverb or object pronoun is as
+  // broken as a group that ends on a function word.
+  const verbCut =
+    isBare(prevText) &&
+    takesPreposition(tail) &&
+    ((PREPOSITIONS.has(first) && !isInfinitiveTo(tokens, next.start)) || PARTICLES.has(first));
+  // A merge never makes a group longer than the cap. Only a broken boundary
+  // may merge past it: the pair is then cut again by splitOversized, whose
+  // cut rules keep the verb with its complement and cut at a clause edge.
+  const strandedAdjective =
+    isBare(prevText) && ATTRIBUTIVE_ADJECTIVES.has(tail) && isContentWord(tokens[next.start].text);
+  const broken = forced || verbCut || strandedAdjective;
+  if (prevLen + nextLen > (broken ? 18 : MAX_GROUP_TOKENS)) return false;
   if (STRONG_END_ALL.test(prevText)) return false;
   const soft = SOFT_END_ALL.test(prevText);
   if (soft) return false;
-  const first = bareWord(tokens[next.start].text);
   const last = bareWord(tokens[prev.end].text);
   if (!first || !last) return false;
-  if (forced) return true;
-  if (PREPOSITIONS.has(first) || DETERMINERS.has(first)) return true;
+  if (broken) return true;
+  if ((PREPOSITIONS.has(first) && !isInfinitiveTo(tokens, next.start)) || DETERMINERS.has(first)) return true;
   if (PARTICLES.has(last)) return true;
   if (COMPLEMENT_VERBS.has(last) && DEGREE_ADVERBS.has(first)) return true;
   if (COMPLEMENT_VERBS.has(last) && OBJECT_PRONOUNS.has(first)) return true;
@@ -434,7 +562,7 @@ function mergeBadBoundaries(ranges: Range[], tokens: ScoreToken[]): { ranges: Ra
   let merges = 0;
   for (const range of ranges) {
     const prev = out[out.length - 1];
-    if (prev && shouldMerge(prev, range, tokens, 11)) {
+    if (prev && shouldMerge(prev, range, tokens)) {
       prev.end = range.end;
       prev.raw = range.raw;
       prev.boundary = range.boundary;
@@ -499,10 +627,70 @@ function pickNucleus(
   return findNucleus(tokens, range.start, range.end) - range.start;
 }
 
+/** Words that mark a focus or a contrast, so a repeated word may be accented on purpose. */
+const CONTRAST_CUES = new Set(["only", "just", "not", "never", "also", "even", "instead", "rather", "but"]);
+
+/**
+ * Moves the nucleus off given material. `nucleus` and the result are token
+ * indices in the whole token list.
+ *
+ * - A wh-word takes the nucleus when every other content word of its question
+ *   repeats the previous sentence ("Somebody deleted it. WHO deleted it?").
+ * - A final adverbial that repeats a word of the previous sentence is deaccented
+ *   and the nucleus moves to the last other content word before it
+ *   ("... ends on Friday. Send the FEEDBACK before Friday.").
+ *
+ * Only an exact repeat counts as given, and only inside the same chunk, so a
+ * paraphrase ("told" for "tell") or a sentence in the previous chunk leaves the
+ * model's choice alone. A focus or contrast cue in the sentence also leaves it
+ * alone, because the repeat may be the contrast.
+ */
+function repairGivenNucleus(range: Range, nucleus: number, tokens: ScoreToken[]): number {
+  if (!endsSentence(tokens[range.end].text)) return nucleus;
+  const sentenceStart = sentenceStartOf(tokens, range.end);
+  if (sentenceStart === 0 || range.start > sentenceStart) return nucleus;
+  const previousStart = sentenceStartOf(tokens, sentenceStart - 1);
+  const given = new Set<string>();
+  for (let i = previousStart; i < sentenceStart; i += 1) {
+    if (isContentWord(tokens[i].text)) given.add(bareWord(tokens[i].text));
+  }
+  const sentence = tokens.slice(sentenceStart, range.end + 1);
+  if (sentence.some((token) => CONTRAST_CUES.has(bareWord(token.text)) || /n't$/.test(bareWord(token.text)))) {
+    return nucleus;
+  }
+
+  let first = sentenceStart;
+  while (first < range.end && QUESTION_OPENERS.has(bareWord(tokens[first].text))) first += 1;
+  if (/\?["'”’)\]]*$/.test(tokens[range.end].text) && QUESTION_WORDS.has(bareWord(tokens[first].text))) {
+    const rest = [];
+    for (let i = first + 1; i <= range.end; i += 1) {
+      if (isContentWord(tokens[i].text)) rest.push(bareWord(tokens[i].text));
+    }
+    if (rest.length > 0 && rest.every((word) => given.has(word))) return first;
+    return nucleus;
+  }
+
+  let lastContent = range.end;
+  while (lastContent > sentenceStart && !isContentWord(tokens[lastContent].text)) lastContent -= 1;
+  if (nucleus !== lastContent || nucleus <= range.start) return nucleus;
+  if (!PREPOSITIONS.has(bareWord(tokens[nucleus - 1].text)) || !given.has(bareWord(tokens[nucleus].text))) {
+    return nucleus;
+  }
+  for (let i = nucleus - 2; i >= range.start; i -= 1) {
+    if (isContentWord(tokens[i].text) && bareWord(tokens[i].text) !== bareWord(tokens[nucleus].text)) return i;
+  }
+  return nucleus;
+}
+
 export function normalizePlan(
   rawGroups: RawGroup[],
   texts: string[],
-  options: { fuse?: boolean } = {},
+  /**
+   * `fuse`: allow natural clitic fusions ("I'm a"). `paragraphContinues`: more
+   * text of the same paragraph follows these tokens (the chunk is not the last
+   * of its paragraph), so a sentence end in the last group is still followed.
+   */
+  options: { fuse?: boolean; paragraphContinues?: boolean } = {},
 ): NormalizeResult {
   const warnings: string[] = [];
   const n = texts.length;
@@ -589,16 +777,24 @@ export function normalizePlan(
       i: idx,
     }));
 
-    const nucleus = pickNucleus(range, baseTokens, raw?.nucleus);
+    let nucleus = pickNucleus(range, baseTokens, raw?.nucleus);
     if (nucleus < 0 || nucleus >= length) {
       warnings.push("nucleus fell outside its group");
+    } else {
+      const repaired = repairGivenNucleus(range, range.start + nucleus, baseTokens) - range.start;
+      if (repaired !== nucleus) {
+        // The word that lost the nucleus keeps ordinary stress, not the model's focus mark.
+        slice[nucleus].stress = 1;
+        nucleus = repaired;
+        warnings.push(`moved the nucleus to “${slice[nucleus].text}” (given material)`);
+      }
     }
 
     // Pause and tone belong to the boundary after the group. A boundary the
     // model drew (even one moved by a function word) keeps the model's call;
     // any other boundary is judged by its own last token.
     const drawn = range.boundary;
-    let tone: Tone = range.tone ?? defaultTone(baseTokens[range.end].text);
+    let tone: Tone = range.tone ?? defaultTone(baseTokens, range.end);
     if (!range.tone && drawn?.tone && (TONES as readonly string[]).includes(drawn.tone)) tone = drawn.tone;
 
     let pause: Pause = range.pause ?? defaultPause(baseTokens[range.end].text);
@@ -756,6 +952,15 @@ export function normalizePlan(
     });
     group.tokens[group.anchor].stress = 2;
   }
+
+  // A sentence end that another group follows gets at least a breath: the
+  // voice paused 0.70 s there in every measured take, whatever the model drew.
+  // The last group of a chunk is followed when the paragraph continues.
+  groups.forEach((group, index) => {
+    const followed = index < groups.length - 1 || options.paragraphContinues === true;
+    if (!followed || !endsSentence(group.tokens[group.tokens.length - 1].text)) return;
+    if (group.pause === "none" || group.pause === "micro") group.pause = "breath";
+  });
 
   // A fall with no pause is usually a continuation, not a full stop.
   for (let i = 0; i < groups.length - 1; i += 1) {

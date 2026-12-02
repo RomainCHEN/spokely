@@ -83,6 +83,7 @@ async function annotateChunk(
   signal?: AbortSignal,
 ): Promise<ParagraphScore> {
   const system = buildSystemPrompt(preset, accent);
+  const normalizeOptions = { fuse: preset !== "clear", paragraphContinues: !chunk.lastOfParagraph };
   const user = `${buildUserPrompt(chunk, variation)}\n\nWHOLE-SCRIPT CONTEXT (context only, do not annotate it):\n${context || "(none)"}`;
   // The pipeline's soft deadline only gates whether a chunk is allowed to
   // *start* (see `startNext` below). Once a chunk has started, its provider
@@ -120,7 +121,7 @@ async function annotateChunk(
       attempts: primaryAttempts,
     });
     const raw = parseRawPlan(result.content);
-    const normalized = normalizePlan(raw.groups, chunk.tokens, { fuse: preset !== "clear" });
+    const normalized = normalizePlan(raw.groups, chunk.tokens, normalizeOptions);
     let groups = normalized.groups;
     let issues = auditGroups(groups);
     const reviewedNotes: string[] = [];
@@ -138,7 +139,7 @@ async function annotateChunk(
           attempts: 1,
         });
         const reviewedRaw = parseRawPlan(reviewed.content);
-        const reviewedPlan = normalizePlan(reviewedRaw.groups, chunk.tokens, { fuse: preset !== "clear" });
+        const reviewedPlan = normalizePlan(reviewedRaw.groups, chunk.tokens, normalizeOptions);
         const remaining = auditGroups(reviewedPlan.groups);
         if (remaining.length < issues.length) {
           groups = reviewedPlan.groups;
@@ -182,7 +183,7 @@ async function annotateChunk(
           attempts: 1,
         });
         const raw = parseRawPlan(retry.content);
-        const normalized = normalizePlan(raw.groups, chunk.tokens, { fuse: preset !== "clear" });
+        const normalized = normalizePlan(raw.groups, chunk.tokens, normalizeOptions);
         return {
           index: chunk.index,
           paragraph: chunk.paragraph,

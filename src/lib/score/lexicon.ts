@@ -108,7 +108,76 @@ export function isAbbreviation(text: string): boolean {
   return ABBREVIATIONS.has(word) || /^\p{Lu}$/u.test(word);
 }
 
+/** True when a token closes a sentence. "Dr." and "etc." end in a period without closing one. */
+export function endsSentence(text: string): boolean {
+  if (!/[.!?…]["'”’)\]]*$/.test(text)) return false;
+  return !(/\.["'”’)\]]*$/.test(text) && isAbbreviation(text));
+}
+
+/** True when a token carries clause or sentence punctuation after its last letter. */
+export function endsClause(text: string): boolean {
+  return /[,;:.!?…—]["'”’)\]]*$/.test(text);
+}
+
 export const OBJECT_PRONOUNS = new Set(["me", "you", "him", "her", "us", "them", "it"]);
+
+/** Conjunctions that open a subordinate clause. "that", "which" and "who" are handled as relatives. */
+export const SUBORDINATORS = new Set([
+  "because", "when", "whenever", "while", "if", "although", "though", "unless", "whereas",
+]);
+
+export const COMPLEMENT_VERBS = new Set([
+  "be", "am", "is", "are", "was", "were", "been", "being", "sound", "sounds", "look",
+  "looks", "feel", "feels", "seem", "seems", "become", "becomes", "get", "gets", "make",
+  "makes", "take", "takes", "read", "reads", "turn", "turns", "help", "helps", "build",
+  "builds", "have", "has", "had", "do", "does", "did", "say", "says", "go", "goes",
+  "come", "comes", "put", "puts", "keep", "keeps", "find", "finds", "think", "thinks",
+  "know", "knows", "want", "wants", "need", "needs", "try", "tries", "start", "starts",
+  "stop", "stops", "work", "works", "live", "lives", "give", "gives", "tell", "tells",
+  "ask", "asks", "call", "calls", "show", "shows", "play", "plays", "run", "runs",
+  "move", "moves", "bring", "brings", "hold", "holds", "leave", "leaves", "stay",
+  "stays", "lead", "leads", "cut", "cuts", "grow", "grows", "win", "wins", "lose",
+  "loses", "pay", "pays", "meet", "meets", "speak", "speaks", "write", "writes",
+  "learn", "learns", "teach", "teaches", "listen", "listens",
+]);
+
+/** Verbs that take a preposition or particle and are not in COMPLEMENT_VERBS. */
+const PREPOSITION_VERBS = new Set([
+  "talk", "talks", "wait", "waits", "depend", "depends", "focus", "focuses", "care", "cares",
+  "worry", "worries", "agree", "agrees", "argue", "argues", "apply", "applies", "belong",
+  "belongs", "rely", "relies", "deal", "deals", "hear", "hears", "believe", "believes",
+  "point", "points", "stand", "stands", "sit", "sits", "check", "checks", "pick", "picks",
+  "break", "breaks", "shut", "sort", "sorts", "figure", "figures", "fill", "fills", "carry",
+  "carries", "clean", "cleans", "pull", "pulls", "push", "pushes", "laugh", "laughs",
+  "ask", "asks", "wonder", "wonders", "decide", "decides", "report", "reports",
+]);
+
+/** Words that end in -ing or -ed without being verbs. */
+const NOT_VERBS = new Set([
+  "thing", "things", "something", "anything", "everything", "nothing", "morning", "evening",
+  "string", "spring", "building", "ceiling", "feeling", "meeting", "wedding", "hundred",
+  "during", "bring", "sibling", "darling", "inning", "shed", "bed", "red",
+]);
+
+/**
+ * A bare word that is a verb with high confidence and takes a preposition or
+ * particle: a participle ("thinking", "arranged") or a verb like "talk". Verbs
+ * that are just as often nouns ("work", "run", "show") are left out, because a
+ * wrong call there moves a good group boundary.
+ */
+export function takesPreposition(word: string): boolean {
+  if (!word || NOT_VERBS.has(word)) return false;
+  if (PREPOSITION_VERBS.has(word)) return !COMPLEMENT_VERBS.has(word);
+  return word.length >= 5 && /(?:ing|ed)$/.test(word);
+}
+
+/** A bare word that is plausibly a verb. There is no tagger, so this is conservative. */
+export function isVerbLike(word: string): boolean {
+  if (!word) return false;
+  if (COMPLEMENT_VERBS.has(word) || PREPOSITION_VERBS.has(word)) return true;
+  if (word.length < 5 || NOT_VERBS.has(word)) return false;
+  return /(?:ing|ed)$/.test(word);
+}
 
 export const WH_WORDS = new Set(["how", "why", "when", "where", "what", "who", "whom", "whose", "whether", "which"]);
 
