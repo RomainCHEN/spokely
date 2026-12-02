@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { PrivacyClient } from "@/components/privacy/privacy-client";
+import { OG_IMAGE } from "@/lib/site";
 
 export const metadata: Metadata = {
   title: "Privacy",
@@ -11,6 +12,7 @@ export const metadata: Metadata = {
     description:
       "No account, no server-side script database. Your last session lives in this browser’s localStorage and never leaves it unless you score or play a line.",
     url: "/privacy",
+    images: [OG_IMAGE],
   },
 };
 
