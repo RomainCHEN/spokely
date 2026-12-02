@@ -62,7 +62,7 @@ export function LanguageProvider({ children }: { children: React.ReactNode }) {
               ? "研究笔记 · Spokely"
               : pathname === "/privacy"
                 ? "隐私 · Spokely"
-                : "Spokely — 把稿子读成谱"
+                : "Spokely — 把稿子标成能直接读的稿"
           : pathname === "/studio"
             ? "The studio · Spokely"
             : pathname === "/research"
@@ -76,7 +76,7 @@ export function LanguageProvider({ children }: { children: React.ReactNode }) {
         description.setAttribute(
           "content",
           lang === "zh"
-            ? "把英文口播稿标成可朗读的韵律谱：意群、重音、弱读、连读和语调，一个字不改。"
+            ? "给英文口播稿标上意群、重音、弱读、连读和语调，一个字不改。"
             : "Spokely turns any English script into a readable prosody score — thought groups, focus words, weak forms, linking and tone — without changing a single word.",
         );
       }

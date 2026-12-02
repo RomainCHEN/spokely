@@ -100,7 +100,7 @@ export const PRESETS: Record<PresetId, Preset> = {
     evidenceNote:
       "Discourse-intonation theory is strong; the claim that a score improves executive presence is a design hypothesis.",
     evidenceNoteZh:
-      "语篇语调理论很扎实，但“谱面能提升高管气场”仍是设计假设。",
+      "语篇语调理论很扎实，但“标注能提升高管气场”仍是设计假设。",
     description:
       "Contrastive stress, authoritative falls, and strategic floor-holding rises. For interviews, pitches, and on-camera introductions.",
     descriptionZh:
@@ -129,7 +129,7 @@ export const PRESETS: Record<PresetId, Preset> = {
     evidenceNote:
       "A stylistic hypothesis built on narrative intonation and rhetorical pauses; not yet tested as a visual preset.",
     evidenceNoteZh:
-      "这是基于叙事语调和修辞停顿的设计假设，还没有用实验验证过这页谱面是否有效。",
+      "这是基于叙事语调和修辞停顿的设计假设，还没有用实验验证过这样的标注是否有效。",
     description:
       "Wider pitch range, dramatic beats, and fall–rise colour. For narrative videos, keynotes, and YouTube essays.",
     descriptionZh:

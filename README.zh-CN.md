@@ -9,7 +9,7 @@
 <h1 align="center">Spokely</h1>
 
 <p align="center">
-  <strong>把英文稿子，标成一页能直接读的谱。一个字不改。</strong><br>
+  <strong>把英文稿子，标成一页能直接读的稿。一个字不改。</strong><br>
   意群、调核、弱读、连读、语调，全部标在页面上。给知道每个词、但一开口就像在念的人。
 </p>
 
@@ -17,7 +17,7 @@
   <a href="https://spokely.z-chen.dev"><img alt="在线试用" src="https://img.shields.io/badge/live-spokely.z--chen.dev-C2412B?style=flat-square"></a>
   <a href="https://github.com/RomainCHEN/spokely/releases"><img alt="最新版本" src="https://img.shields.io/github/v/release/RomainCHEN/spokely?style=flat-square&amp;color=191510"></a>
   <a href="./LICENSE"><img alt="MIT 许可" src="https://img.shields.io/badge/license-MIT-5F7355?style=flat-square"></a>
-  <img alt="测试" src="https://img.shields.io/badge/tests-136%20unit%20%C2%B7%2029%20e2e-5F7355?style=flat-square">
+  <img alt="测试" src="https://img.shields.io/badge/tests-191%20unit%20%C2%B7%2031%20e2e-5F7355?style=flat-square">
   <img alt="Next.js 16" src="https://img.shields.io/badge/Next.js-16-191510?style=flat-square">
 </p>
 
@@ -31,10 +31,10 @@
 
 <p align="center">
   <a href="https://spokely.z-chen.dev">
-    <img src="docs/screenshots/studio-zh.png" width="100%" alt="Spokely 工作台：左边是稿子，右边是六组韵律谱，上面是图层开关，下面是图例。">
+    <img src="docs/screenshots/studio-zh.png" width="100%" alt="Spokely 工作台：左边是稿子，右边是标出六个意群的标注稿，上面是图层开关，下面是图例。">
   </a>
   <br>
-  <sub>工作台里的 37 词示例。谱面是 AI 初稿，不是评分。</sub>
+  <sub>工作台里的 37 词示例。标注稿是 AI 初稿，不是评分。</sub>
 </p>
 
 ---
@@ -49,7 +49,7 @@ Spokely 是**开口前的排版层**，不是口音评分。它不给口音打�
 
 示范音可以按**全文、段落、句群或意群**播放。全文会边生成边播放，不用一行行点播放键。语速可以在 0.85×–1.5× 之间调，声音和停顿一起变。
 
-> **不能破的规则：** 模型只能返回词的下标。页面上的每个词和标点都来自你的原稿；客户端确认完整还原之后，才会显示谱面。
+> **不能破的规则：** 模型只能返回词的下标。页面上的每个词和标点都来自你的原稿；客户端确认完整还原之后，才会显示标注稿。
 
 ## 页面怎么读
 
@@ -109,8 +109,8 @@ Key 只放在服务端，不要加 `NEXT_PUBLIC_`。
 | `pnpm dev` | 开发服务器 |
 | `pnpm build` | 生产构建 |
 | `pnpm lint` | TypeScript 检查 |
-| `pnpm test` | 136 个 Vitest 单元测试（谱面引擎、朗读单元、标注编排、播放分段，以及 TTS 核对与并发） |
-| `pnpm e2e` | 29 个 Playwright 界面测试（标注与语音 API 均为模拟） |
+| `pnpm test` | 191 个 Vitest 单元测试（标注引擎、朗读单元、标注编排、播放分段，以及 TTS 核对与并发） |
+| `pnpm e2e` | 31 个 Playwright 界面测试（标注与语音 API 均为模拟） |
 | `pnpm eval` | 真实模型评估，写入 `docs/evaluation/annotation-eval.md` |
 
 ## 怎么工作
@@ -120,15 +120,15 @@ flowchart LR
   A[你的稿子] --> B[分词]
   B --> C[DeepSeek 分段标注]
   C --> D[完整性校验与修复]
-  D --> E[韵律谱]
+  D --> E[标注稿]
   E --> F[工作台 · 提词器 · 打印 · JSON]
 ```
 
 服务端先把稿子分词。模型只标词的下标，不返回文字。客户端用 NDJSON 流式接收（`start → paragraph* → done`），所以前面的行会先出现，不用等整篇完成。
 
-修复层做的是“无聊”的事：补覆盖、修边界、验连读、限制组长度、选调核、平滑语调；模型失败时退回确定性的离线规则。这样某一段出错，只会退化成离线谱面，不会凭空改字。
+修复层做的是“无聊”的事：补覆盖、修边界、验连读、限制组长度、选调核、平滑语调；模型失败时退回确定性的离线规则。这样某一段出错，只会让那一段退回离线标注，不会凭空改字。
 
-示范音跟着谱面走。连续播放时，每个意群单独合成一段（只隔短停顿的意群合成一段），段与段之间插入谱面自己的停顿时长，所以静音正好落在页面标出的位置。每段音频在播放或缓存之前，服务端会先用语音识别转写，再和原稿逐词比对。对不上就重新合成；仍然对不上的那一行会被跳过并标上 `!`，不会播出来。
+示范音跟着标注稿走。连续播放时，每段合成一段音频，语音把整段连着读，在标点处自己停顿。段与段之间插入标注稿标的停顿时长；标点后的 `beat`（刻意的 1.5 秒停顿）也会另起一段音频。超过单次请求上限的段落只在句末切开。每段音频在播放或缓存之前，服务端会先用语音识别转写，再和原稿逐词比对。对不上就重新合成；仍然对不上的那一行会被跳过并标上 `!`，不会播出来。
 
 <details>
 <summary><strong>项目结构</strong></summary>
@@ -136,7 +136,7 @@ flowchart LR
 ```text
 src/app
   ├─ page.tsx                 落地页
-  ├─ studio/page.tsx          粘贴 → 预设 → 谱面 → 图层 → 提词器 → 导出
+  ├─ studio/page.tsx          粘贴 → 预设 → 标注稿 → 图层 → 提词器 → 导出
   ├─ research/page.tsx        证据、反证、参考文献
   ├─ privacy/page.tsx         存了什么、什么会离开浏览器
   └─ api
@@ -149,7 +149,7 @@ src/lib/score
   ├─ prompt.ts                系统与用户提示词、预设、变体
   ├─ normalize.ts             修覆盖和边界，校验连读与合读
   ├─ fallback.ts              确定性的节奏规则
-  ├─ assemble.ts              统计、最终谱面、停顿时长
+  ├─ assemble.ts              统计、最终标注稿、停顿时长
   ├─ playback.ts              按意群切示范音、停顿间隔
   └─ tts-prosody.ts           给语音的逐组重音与语调说明
 
@@ -164,7 +164,7 @@ src/lib
   └─ origin-guard.ts          拒绝跨站浏览器请求
 
 src/components/studio
-  ├─ studio-client.tsx        工作台状态、谱面流、播放
+  ├─ studio-client.tsx        工作台状态、标注流、播放
   └─ teleprompter.tsx         按目标时长控制滚动的提词器
 ```
 
@@ -187,7 +187,7 @@ src/components/studio
 
 完整结果在 [`docs/evaluation/annotation-eval.md`](docs/evaluation/annotation-eval.md)。也要说清楚边界：
 
-- **还没有听者实验。** 在做过被试内实验之前，不声称谱面能提高可理解度。
+- **还没有听者实验。** 在做过被试内实验之前，不声称标注能提高可理解度。
 - **调核和对比只是建议。** 模型会看错；最后用耳朵判断。
 - **韵律只是一层。** 音段准确度也影响理解（Quamer et al., 2025）。
 - **说清楚消不掉偏见。** 2025 年元分析发现，可理解度高时口音偏见仍在（Maindidze & Randall, 2025）。
@@ -200,7 +200,7 @@ src/components/studio
 ## 隐私
 
 - 没有账号，也没有服务器端稿件数据库。上一次会话留在浏览器的 `localStorage`，点“清空这次会话”就能删。
-- 生成谱面时，稿子会发给 DeepSeek；点播放时，一行会发给小米 MiMo。服务商按各自条款处理。请不要贴机密材料。
+- 开始标注时，稿子会发给 DeepSeek；点播放时，一行会发给小米 MiMo。服务商按各自条款处理。请不要贴机密材料。
 - 托管版面向 16 岁及以上用户。需要纯本地部署，可以自建。
 
 完整说明见[线上隐私页](https://spokely.z-chen.dev/privacy)。
@@ -222,7 +222,7 @@ Next.js 16 · React 19 · TypeScript · Tailwind CSS 4 · Motion · Zod · Vites
 
 ## 参与
 
-欢迎 issue 和聚焦的 PR。先看 [`CONTRIBUTING.md`](CONTRIBUTING.md)。改谱面引擎时跑单元测试；改界面时跑 Playwright。改产品说法时，顺手改对应的研究笔记。
+欢迎 issue 和聚焦的 PR。先看 [`CONTRIBUTING.md`](CONTRIBUTING.md)。改标注引擎时跑单元测试；改界面时跑 Playwright。改产品说法时，顺手改对应的研究笔记。
 
 ## 许可
 

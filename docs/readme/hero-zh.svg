@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1400" height="520" viewBox="0 0 1400 520" role="img" aria-labelledby="title desc">
   <title id="title">Spokely — 你的稿子，本来就会说</title>
-  <desc id="desc">Spokely 的中文主视觉：暖纸色背景、产品名、中文标题，以及一张标出调核、次峰、弱读和语调的示例谱面。</desc>
+  <desc id="desc">Spokely 的中文主视觉：暖纸色背景、产品名、中文标题，以及一份标出调核、次峰、弱读和语调的示例标注稿。</desc>
   <defs>
     <filter id="shadow" x="-20%" y="-20%" width="140%" height="140%">
       <feDropShadow dx="0" dy="10" stdDeviation="14" flood-color="#3a2c20" flood-opacity="0.10"/>

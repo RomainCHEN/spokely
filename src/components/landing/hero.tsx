@@ -73,7 +73,7 @@ export function Hero() {
 
             <figcaption className="sr-only">
               {lang === "zh"
-                ? "虚构的六意群韵律谱示例，不是评分表，也不代表研究结论。"
+                ? "虚构的六意群标注稿示例，不是评分表，也不代表研究结论。"
                 : "A fictional six-group prosody score, not a grading sheet and not a research finding."}
             </figcaption>
           </figure>

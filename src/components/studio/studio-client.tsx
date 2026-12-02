@@ -960,7 +960,8 @@ export function StudioClient() {
             <h1 className="font-serif text-[2.6rem] leading-none tracking-[-0.03em] sm:text-5xl">
               {lang === "zh" ? (
                 <>
-                  把稿子<span className="whitespace-nowrap">变成</span>能读的谱
+                  <span className="whitespace-nowrap">把稿子标成</span>
+                  <span className="whitespace-nowrap">能直接读的稿</span>
                 </>
               ) : (
                 c.title

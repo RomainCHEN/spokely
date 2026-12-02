@@ -171,7 +171,7 @@ test("studio: score, toggle fusion, rehearse, and localize", async ({ page }) =>
   await expect(page.getByText("Rehearsal", { exact: true })).toBeHidden();
 
   await page.getByRole("button", { name: /Switch to Chinese/ }).click();
-  await expect(page.locator("h1")).toContainText("把稿子变成");
+  await expect(page.locator("h1")).toContainText("把稿子标成");
 });
 
 

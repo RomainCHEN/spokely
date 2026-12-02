@@ -34,7 +34,7 @@ for (const lang of ['en', 'zh']) {
   await page.goto('/studio', { waitUntil: 'networkidle' });
   await page.fill('#script', DEMO_SCRIPT_TEXT);
   await page.getByRole('radio', { name: lang === 'zh' ? /自然语流|自然流/i : /Natural flow/i }).click();
-  await page.getByRole('button', { name: lang === 'zh' ? /生成韵律谱|给这段稿子打谱/i : /Score this script/i }).click();
+  await page.getByRole('button', { name: lang === 'zh' ? /开始标注/i : /Score this script/i }).click();
   await page.waitForFunction(() => document.querySelectorAll('.score-line').length > 3);
   await page.waitForTimeout(300);
   await page.screenshot({ path: `docs/screenshots/studio${lang === 'zh' ? '-zh' : ''}.png` });
@@ -60,7 +60,7 @@ for (const lang of ['en', 'zh']) {
   await page.goto('/studio', { waitUntil: 'networkidle' });
   await page.fill('#script', DEMO_SCRIPT_TEXT);
   await page.getByRole('radio', { name: /自然语流|自然流/i }).click();
-  await page.getByRole('button', { name: /生成韵律谱|给这段稿子打谱/i }).click();
+  await page.getByRole('button', { name: /开始标注/i }).click();
   await page.waitForFunction(() => document.querySelectorAll('.score-line').length > 3);
   await page.waitForTimeout(300);
   await page.screenshot({ path: 'docs/screenshots/mobile-zh.png', fullPage: false });

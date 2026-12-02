@@ -110,7 +110,7 @@ Keys stay **server-side**. Never prefix them with `NEXT_PUBLIC_`.
 | `pnpm build` | production build |
 | `pnpm lint` | TypeScript check (`tsc --noEmit`) |
 | `pnpm test` | 191 Vitest tests for the score engine, speech units, annotation orchestration, playback chunking, and TTS verification and concurrency |
-| `pnpm e2e` | 29 Playwright UI tests (mocked annotation and voice APIs) |
+| `pnpm e2e` | 31 Playwright UI tests (mocked annotation and voice APIs) |
 | `pnpm eval` | real-model annotation report → `docs/evaluation/annotation-eval.md` |
 
 The eval needs the API keys in the environment or `.env.local` sourced.
