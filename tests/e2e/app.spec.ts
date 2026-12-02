@@ -1,7 +1,8 @@
 import { test, expect } from "@playwright/test";
 import { DEMO_SCORE, DEMO_SCRIPT } from "../../src/lib/demo";
 import { buildScore } from "../../src/lib/score/assemble";
-import { groupChunks, pauseGapMs } from "../../src/lib/score/playback";
+import { passageChunks, pauseGapMs } from "../../src/lib/score/playback";
+import type { Score } from "../../src/lib/score/types";
 
 const LONG_SCORE = buildScore(
   Array.from({ length: 8 }, (_, copy) =>
@@ -15,25 +16,53 @@ const LONG_SCORE = buildScore(
   "us",
 );
 
+/**
+ * DEMO_SCRIPT scored as four paragraphs instead of two. Playback sends one
+ * request per paragraph, so tests that need three or more clips (prefetch
+ * depth, skipping the middle or the end of a read) use this score.
+ */
+const [DEMO_INTRO, DEMO_BODY] = DEMO_SCORE.paragraphs;
+const PASSAGE_SCORE = buildScore(
+  [
+    DEMO_INTRO,
+    { index: 1, text: "Most of us can write the words.", groups: [DEMO_BODY.groups[0]], source: "ai" },
+    { index: 2, text: "The hard part is the delivery.", groups: [DEMO_BODY.groups[1]], source: "ai" },
+    {
+      index: 3,
+      text: "We're not here to erase your accent; we're here to shape the line.",
+      groups: DEMO_BODY.groups.slice(2),
+      source: "ai",
+    },
+  ],
+  "natural",
+  "us",
+);
+
 function clock(seconds: number): string {
   const rounded = Math.max(0, Math.round(seconds));
   return `${Math.floor(rounded / 60)}:${String(rounded % 60).padStart(2, "0")}`;
 }
 
-const ndjson = [
-  { type: "start", chunks: DEMO_SCORE.paragraphs.length, words: DEMO_SCORE.stats.words, paragraphs: DEMO_SCORE.paragraphs.length, preset: "natural", accent: "us" },
-  ...DEMO_SCORE.paragraphs.map((paragraph, index) => ({
-    type: "paragraph",
-    index,
-    text: paragraph.text,
-    groups: paragraph.groups,
-    source: "ai",
-    total: DEMO_SCORE.paragraphs.length,
-  })),
-  { type: "done", stats: DEMO_SCORE.stats, fallbacks: 0, elapsedMs: 10 },
-]
-  .map((event) => JSON.stringify(event))
-  .join("\n") + "\n";
+function annotationStream(score: Score): string {
+  return (
+    [
+      { type: "start", chunks: score.paragraphs.length, words: score.stats.words, paragraphs: score.paragraphs.length, preset: "natural", accent: "us" },
+      ...score.paragraphs.map((paragraph, index) => ({
+        type: "paragraph",
+        index,
+        text: paragraph.text,
+        groups: paragraph.groups,
+        source: "ai",
+        total: score.paragraphs.length,
+      })),
+      { type: "done", stats: score.stats, fallbacks: 0, elapsedMs: 10 },
+    ]
+      .map((event) => JSON.stringify(event))
+      .join("\n") + "\n"
+  );
+}
+
+const ndjson = annotationStream(DEMO_SCORE);
 
 
 function silentWav(seconds = 2): Buffer {
@@ -75,12 +104,13 @@ function paddedToneWav(leadSeconds: number, toneSeconds: number, trailSeconds: n
   return wav;
 }
 
-async function mockStudio(page: import("@playwright/test").Page) {
+async function mockStudio(page: import("@playwright/test").Page, score: Score = DEMO_SCORE) {
+  const body = score === DEMO_SCORE ? ndjson : annotationStream(score);
   await page.route("**/api/annotate", (route) =>
     route.fulfill({
       status: 200,
       contentType: "application/x-ndjson",
-      body: ndjson,
+      body,
     }),
   );
 }
@@ -350,11 +380,10 @@ test("teleprompter duration stepper stays in sync with the header estimate", asy
 
 test("offers full, paragraph, and sentence-group playback", async ({ page }) => {
   await mockStudio(page);
-  const ttsBodies: { text?: string; preset?: string; prosody?: { nucleus?: string[]; tone?: string } }[] = [];
+  type TtsBody = { text?: string; hints?: string[]; preset?: string; prosody?: { nucleus?: string[]; tone?: string } };
+  const ttsBodies: TtsBody[] = [];
   await page.route("**/api/tts", async (route) => {
-    ttsBodies.push(
-      (await route.request().postDataJSON()) as { text?: string; preset?: string; prosody?: { nucleus?: string[]; tone?: string } },
-    );
+    ttsBodies.push((await route.request().postDataJSON()) as TtsBody);
     await route.fulfill({ status: 200, contentType: "audio/wav", body: silentWav(0.5) });
   });
   await page.goto("/studio");
@@ -367,9 +396,9 @@ test("offers full, paragraph, and sentence-group playback", async ({ page }) => 
   await expect(page.getByRole("button", { name: /Read this sentence group/i }).first()).toBeVisible();
 
   await page.getByRole("button", { name: /Read the full script/i }).click();
-  // One request per chunk: groups joined by none/micro pauses share a request,
-  // and each breath/beat pause starts a new one.
-  const expectedChunks = DEMO_SCORE.paragraphs.flatMap((paragraph) => groupChunks(paragraph.groups, paragraph.index));
+  // One request per paragraph: the voice reads each paragraph as continuous
+  // speech and the score's pause is inserted after it.
+  const expectedChunks = DEMO_SCORE.paragraphs.flatMap((paragraph) => passageChunks(paragraph.groups, paragraph.index));
   await expect.poll(() => ttsBodies.length, { timeout: 15_000 }).toBe(expectedChunks.length);
   const texts = ttsBodies.map((body) => body.text ?? "");
   expect(texts).toEqual(expectedChunks.map((chunk) => chunk.text));
@@ -379,17 +408,43 @@ test("offers full, paragraph, and sentence-group playback", async ({ page }) => 
     expect(body.preset).toBe("clear");
     expect(body.prosody?.nucleus?.length).toBe(1);
   }
-  const wordsBody = ttsBodies.find((body) => body.text === "Most of us can write the words.");
-  expect(wordsBody?.prosody?.nucleus).toEqual(["words"]);
-  expect(wordsBody?.prosody?.tone).toBe("fall");
-  // A merged chunk carries its last group's prosody.
-  const mergedBody = ttsBodies.find((body) => body.text === "We're not here to erase your accent; we're here to shape the line.");
-  expect(mergedBody?.prosody?.nucleus).toEqual(["line"]);
-  expect(mergedBody?.prosody?.tone).toBe("fall");
+  // Every request carries exactly the chunk's hints and prosody.
+  ttsBodies.forEach((body, index) => {
+    expect(body.hints).toEqual(expectedChunks[index].hints);
+    expect(body.prosody).toEqual(JSON.parse(JSON.stringify(expectedChunks[index].prosody)));
+  });
+  // A multi-group chunk carries its last group's prosody.
+  const bodyParagraph = ttsBodies.find((body) => body.text?.startsWith("Most of us can write the words."));
+  expect(bodyParagraph?.text).toBe(DEMO_SCORE.paragraphs[1].groups.map((group) => group.tokens.map((token) => token.text).join(" ")).join(" "));
+  expect(bodyParagraph?.prosody?.nucleus).toEqual(["line"]);
+  expect(bodyParagraph?.prosody?.tone).toBe("fall");
+});
+
+test("a paragraph button reuses the clip the full script already fetched", async ({ page }) => {
+  await mockStudio(page);
+  const requested: string[] = [];
+  await page.route("**/api/tts", async (route) => {
+    requested.push(((await route.request().postDataJSON()) as { text: string }).text);
+    await route.fulfill({ status: 200, contentType: "audio/wav", body: silentWav(0.5) });
+  });
+  await page.goto("/studio");
+  await page.fill("#script", DEMO_SCRIPT);
+  await page.getByRole("button", { name: /Score this script/i }).click();
+  await page.waitForFunction(() => document.querySelectorAll(".score-line").length > 3);
+
+  await page.getByRole("button", { name: /Read the full script/i }).click();
+  await expect(page.getByRole("button", { name: /Read the full script/i })).toBeVisible({ timeout: 15_000 });
+  expect(requested).toHaveLength(DEMO_SCORE.paragraphs.length);
+
+  // Same text, hints, preset and prosody as the full-script clip: a cache hit.
+  await page.getByRole("button", { name: /Read this paragraph/i }).nth(1).click();
+  await expect(page.getByRole("button", { name: /Read this paragraph/i }).nth(1)).toBeVisible({ timeout: 10_000 });
+  await page.waitForTimeout(500);
+  expect(requested).toHaveLength(DEMO_SCORE.paragraphs.length);
 });
 
 test("continuous playback inserts the score's own pauses between chunk clips", async ({ page }) => {
-  await mockStudio(page);
+  await mockStudio(page, PASSAGE_SCORE);
   await page.route("**/api/tts", (route) =>
     route.fulfill({ status: 200, contentType: "audio/wav", body: silentWav(1) }),
   );
@@ -400,7 +455,8 @@ test("continuous playback inserts the score's own pauses between chunk clips", a
 
   // Each mocked clip lasts 1s; the gap after every chunk but the last is the
   // score's own pause for that chunk.
-  const chunks = DEMO_SCORE.paragraphs.flatMap((paragraph) => groupChunks(paragraph.groups, paragraph.index));
+  const chunks = PASSAGE_SCORE.paragraphs.flatMap((paragraph) => passageChunks(paragraph.groups, paragraph.index));
+  expect(chunks.length).toBe(4);
   const expectedSeconds =
     chunks.length + chunks.slice(0, -1).reduce((sum, chunk) => sum + pauseGapMs(chunk.pause) / 1000, 0);
 
@@ -536,7 +592,7 @@ test("changing speed applies to the clip already playing, with pitch preserved",
 });
 
 test("1.5× speed shortens both the clips and the inserted pauses", async ({ page }) => {
-  await mockStudio(page);
+  await mockStudio(page, PASSAGE_SCORE);
   await page.route("**/api/tts", (route) =>
     route.fulfill({ status: 200, contentType: "audio/wav", body: silentWav(1) }),
   );
@@ -552,7 +608,8 @@ test("1.5× speed shortens both the clips and the inserted pauses", async ({ pag
     "Playback speed: 1.5×",
   );
 
-  const chunks = DEMO_SCORE.paragraphs.flatMap((paragraph) => groupChunks(paragraph.groups, paragraph.index));
+  const chunks = PASSAGE_SCORE.paragraphs.flatMap((paragraph) => passageChunks(paragraph.groups, paragraph.index));
+  expect(chunks.length).toBe(4);
   const atOneX =
     chunks.length + chunks.slice(0, -1).reduce((sum, chunk) => sum + pauseGapMs(chunk.pause) / 1000, 0);
   const expectedSeconds = atOneX / 1.5;
@@ -652,7 +709,7 @@ test("pausing between chunks stays resumable and continues from the next chunk",
 });
 
 test("prefetches two chunks ahead and requests nothing more while paused", async ({ page }) => {
-  await mockStudio(page);
+  await mockStudio(page, PASSAGE_SCORE);
   const requestTimes: number[] = [];
   await page.route("**/api/tts", (route) => {
     requestTimes.push(Date.now());
@@ -662,7 +719,7 @@ test("prefetches two chunks ahead and requests nothing more while paused", async
   await page.fill("#script", DEMO_SCRIPT);
   await page.getByRole("button", { name: /Score this script/i }).click();
   await page.waitForFunction(() => document.querySelectorAll(".score-line").length > 3);
-  const chunks = DEMO_SCORE.paragraphs.flatMap((paragraph) => groupChunks(paragraph.groups, paragraph.index));
+  const chunks = PASSAGE_SCORE.paragraphs.flatMap((paragraph) => passageChunks(paragraph.groups, paragraph.index));
   expect(chunks.length).toBeGreaterThan(3);
 
   await page.getByRole("button", { name: /Read the full script/i }).click();
@@ -696,7 +753,7 @@ test("prefetches two chunks ahead and requests nothing more while paused", async
 });
 
 test("a clip withheld by verification says so instead of reporting an outage", async ({ page }) => {
-  await mockStudio(page);
+  await mockStudio(page, PASSAGE_SCORE);
   let ttsCalls = 0;
   await page.route("**/api/tts", (route) => {
     ttsCalls += 1;
@@ -739,9 +796,9 @@ const COUNT_PLAYED = `
 const WITHHELD = { status: 502, contentType: "application/json", body: JSON.stringify({ error: "withheld", reason: "verification" }) };
 
 test("continuous playback skips a withheld clip, marks its line, and the line retries on its own", async ({ page }) => {
-  await mockStudio(page);
+  await mockStudio(page, PASSAGE_SCORE);
   await page.addInitScript(COUNT_PLAYED);
-  const chunks = DEMO_SCORE.paragraphs.flatMap((paragraph) => groupChunks(paragraph.groups, paragraph.index));
+  const chunks = PASSAGE_SCORE.paragraphs.flatMap((paragraph) => passageChunks(paragraph.groups, paragraph.index));
   const skippedText = chunks[1].text; // "Most of us can write the words." = line 1-0
   const requested: string[] = [];
   let withhold = true;
@@ -797,9 +854,9 @@ test("a single line whose clip is withheld still stops with the message", async 
 });
 
 test("skips withheld clips at the start and the end of a continuous read", async ({ page }) => {
-  await mockStudio(page);
+  await mockStudio(page, PASSAGE_SCORE);
   await page.addInitScript(COUNT_PLAYED);
-  const chunks = DEMO_SCORE.paragraphs.flatMap((paragraph) => groupChunks(paragraph.groups, paragraph.index));
+  const chunks = PASSAGE_SCORE.paragraphs.flatMap((paragraph) => passageChunks(paragraph.groups, paragraph.index));
   const withheld = new Set([chunks[0].text, chunks[chunks.length - 1].text]);
   await page.route("**/api/tts", async (route) => {
     const text = ((await route.request().postDataJSON()) as { text: string }).text;
@@ -818,13 +875,37 @@ test("skips withheld clips at the start and the end of a continuous read", async
   const marked = await page
     .locator(".score-line")
     .evaluateAll((nodes) => nodes.map((node, index) => (node.querySelector(".score-unavailable") ? index : -1)).filter((index) => index >= 0));
-  // Lines in order: 0-0, 0-1, 1-0, 1-1, 1-2, 1-3.
+  // Lines in order: 0-0, 0-1, 1-0, 2-0, 3-0, 3-1.
   expect(marked).toEqual([0, 1, 4, 5]);
 });
 
-test("a wait past the scheduled pause says the next line is being checked", async ({ page }) => {
+test("a withheld paragraph clip marks every line of that paragraph and counts them all", async ({ page }) => {
   await mockStudio(page);
-  const chunks = DEMO_SCORE.paragraphs.flatMap((paragraph) => groupChunks(paragraph.groups, paragraph.index));
+  await page.addInitScript(COUNT_PLAYED);
+  const chunks = DEMO_SCORE.paragraphs.flatMap((paragraph) => passageChunks(paragraph.groups, paragraph.index));
+  expect(chunks.map((chunk) => chunk.lineIds)).toEqual([["0-0", "0-1"], ["1-0", "1-1", "1-2", "1-3"]]);
+  await page.route("**/api/tts", async (route) => {
+    const text = ((await route.request().postDataJSON()) as { text: string }).text;
+    if (text === chunks[1].text) return route.fulfill(WITHHELD);
+    return route.fulfill({ status: 200, contentType: "audio/wav", body: silentWav(0.5) });
+  });
+  await page.goto("/studio");
+  await page.fill("#script", DEMO_SCRIPT);
+  await page.getByRole("button", { name: /Score this script/i }).click();
+  await page.waitForFunction(() => document.querySelectorAll(".score-line").length > 3);
+  await page.getByRole("button", { name: /Read the full script/i }).click();
+
+  await expect(page.getByText("Finished. 4 lines couldn't be confirmed, so they were skipped. They're marked ! in the score.")).toBeVisible({ timeout: 15_000 });
+  expect(await page.evaluate(() => new Set((window as unknown as { __played: string[] }).__played).size)).toBe(1);
+  const marked = await page
+    .locator(".score-line")
+    .evaluateAll((nodes) => nodes.map((node, index) => (node.querySelector(".score-unavailable") ? index : -1)).filter((index) => index >= 0));
+  expect(marked).toEqual([2, 3, 4, 5]);
+});
+
+test("a wait past the scheduled pause says the next line is being checked", async ({ page }) => {
+  await mockStudio(page, PASSAGE_SCORE);
+  const chunks = PASSAGE_SCORE.paragraphs.flatMap((paragraph) => passageChunks(paragraph.groups, paragraph.index));
   await page.route("**/api/tts", async (route) => {
     const text = ((await route.request().postDataJSON()) as { text: string }).text;
     // Like a verification retry: the second clip takes 4 s to arrive.
@@ -846,7 +927,7 @@ test("a wait past the scheduled pause says the next line is being checked", asyn
 });
 
 test("a scheduled pause alone does not show the checking note", async ({ page }) => {
-  await mockStudio(page);
+  await mockStudio(page, PASSAGE_SCORE);
   await page.addInitScript(`
     window.__checking = false;
     new MutationObserver(function () {

@@ -22,7 +22,8 @@ function groupText(group: ScoreGroup): string {
   return group.tokens.map((token) => token.text).join(" ");
 }
 
-function endsSentence(group: ScoreGroup): boolean {
+/** Whether the group's last token ends a sentence; abbreviations such as "Dr." do not. */
+export function endsSentence(group: ScoreGroup): boolean {
   const last = group.tokens[group.tokens.length - 1]?.text ?? "";
   const withoutClosers = last.replace(/[”"’')\]]+$/u, "");
   if (!/[.!?…。！？]$/u.test(withoutClosers)) return false;

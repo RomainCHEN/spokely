@@ -40,7 +40,7 @@ import { tokenizeScript } from "@/lib/score/tokenize";
 import type { Accent, ParagraphScore, Score } from "@/lib/score/types";
 import { ACCENTS } from "@/lib/score/types";
 import type { AnnotationEvent } from "@/lib/score/annotate";
-import { groupChunks, pauseGapMs, type PlaybackChunk } from "@/lib/score/playback";
+import { passageChunks, pauseGapMs, type PlaybackChunk } from "@/lib/score/playback";
 import {
   DEFAULT_PLAYBACK_SPEED,
   formatPlaybackSpeed,
@@ -940,7 +940,7 @@ export function StudioClient() {
 
   const fullChunks = useMemo<PlaybackChunk[]>(
     () =>
-      shownScore?.paragraphs.flatMap((paragraph) => groupChunks(paragraph.groups, paragraph.index)) ?? [],
+      shownScore?.paragraphs.flatMap((paragraph) => passageChunks(paragraph.groups, paragraph.index)) ?? [],
     [shownScore],
   );
   const fullHints = useMemo(

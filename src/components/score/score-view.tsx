@@ -8,7 +8,7 @@ import { isPunctuationToken, isWeakable } from "@/lib/score/lexicon";
 import { speechUnits } from "@/lib/score/speech-units";
 import { ttsLinkHints } from "@/lib/score/tts";
 import { prosodyFromGroup, type TtsProsody } from "@/lib/score/tts-prosody";
-import { groupChunks, type PlaybackChunk } from "@/lib/score/playback";
+import { passageChunks, type PlaybackChunk } from "@/lib/score/playback";
 import type { ScoreLayers } from "@/lib/score/layers";
 import { DEFAULT_LAYERS } from "@/lib/score/layers";
 import { useLang } from "@/lib/i18n";
@@ -338,7 +338,7 @@ export function ScoreView({
                   loading={loadingGroup === `para-${paragraph.index}`}
                   paused={paused}
                   hints={ttsLinkHints(paragraph.groups)}
-                  chunks={groupChunks(paragraph.groups, paragraph.index)}
+                  chunks={passageChunks(paragraph.groups, paragraph.index)}
                   onPlay={onPlayGroup}
                 />
                 {units.length > 1
@@ -361,7 +361,7 @@ export function ScoreView({
                         loading={loadingGroup === unit.id}
                         paused={paused}
                         hints={ttsLinkHints(paragraph.groups.slice(unit.startGroup, unit.endGroup + 1))}
-                        chunks={groupChunks(
+                        chunks={passageChunks(
                           paragraph.groups.slice(unit.startGroup, unit.endGroup + 1),
                           paragraph.index,
                           unit.startGroup,
