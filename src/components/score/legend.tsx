@@ -84,10 +84,22 @@ export function Legend({ compact = false }: { compact?: boolean }) {
         </svg>
       </Cell>
       <Cell label={t.legend.uncertain}>
-        <span className="score-uncertain">?</span>
+        {/* One inline run: vertical-align does not apply to flex items. */}
+        <span>
+          <span className="score-token" data-stress="1">
+            line
+          </span>
+          <span className="score-uncertain">?</span>
+        </span>
       </Cell>
       <Cell label={t.legend.withheld}>
-        <span className="score-uncertain">!</span>
+        {/* One inline run: vertical-align does not apply to flex items. */}
+        <span>
+          <span className="score-token" data-stress="1">
+            line
+          </span>
+          <span className="score-uncertain">!</span>
+        </span>
       </Cell>
     </div>
   );

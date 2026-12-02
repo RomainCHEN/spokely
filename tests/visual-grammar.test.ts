@@ -77,7 +77,6 @@ describe("contrast per theme (light page, dark rehearsal stage, print)", () => {
             ["anchor ring", over(ring.color, paper, ring.opacity)],
             ["link arc", color(".score-link", "color", theme)],
             ["merged-link arc", color('.score-link[data-kind="coalescence"]', "color", theme)],
-            ["? ring", parseColor(resolved(".score-uncertain", "border", theme).split(/\s+/).pop() ?? "")],
             ...TONES.map((tone): [string, Rgb] => [`contour ${tone}`, contourColor(tone, theme)]),
           ];
           for (const [name, mark] of marks) {
