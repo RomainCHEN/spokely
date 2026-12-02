@@ -1,7 +1,7 @@
 <p align="right"><a href="./README.zh-CN.md">简体中文</a> · <strong>English</strong></p>
 
 <p align="center">
-  <a href="https://spokely-studio.vercel.app">
+  <a href="https://spokely.z-chen.dev">
     <img src="docs/readme/hero.svg" width="100%" alt="Spokely turns an English script into a readable prosody score: your words, the shape between the words.">
   </a>
 </p>
@@ -14,7 +14,7 @@
 </p>
 
 <p align="center">
-  <a href="https://spokely-studio.vercel.app"><img alt="Live demo" src="https://img.shields.io/badge/live-spokely--studio.vercel.app-C2412B?style=flat-square"></a>
+  <a href="https://spokely.z-chen.dev"><img alt="Live demo" src="https://img.shields.io/badge/live-spokely.z--chen.dev-C2412B?style=flat-square"></a>
   <a href="https://github.com/RomainCHEN/spokely/releases"><img alt="Latest release" src="https://img.shields.io/github/v/release/RomainCHEN/spokely?style=flat-square&amp;color=191510"></a>
   <a href="./LICENSE"><img alt="MIT license" src="https://img.shields.io/badge/license-MIT-5F7355?style=flat-square"></a>
   <img alt="Tests" src="https://img.shields.io/badge/tests-136%20unit%20%C2%B7%2029%20e2e-5F7355?style=flat-square">
@@ -30,7 +30,7 @@
 </p>
 
 <p align="center">
-  <a href="https://spokely-studio.vercel.app">
+  <a href="https://spokely.z-chen.dev">
     <img src="docs/screenshots/studio.png" width="100%" alt="The Spokely studio: a script on the left, a six-group prosody score on the right, layer toggles above it, and a legend below.">
   </a>
   <br>
@@ -205,11 +205,11 @@ The research page and [`research/`](research/) notes include the counter-evidenc
 - The script is sent to DeepSeek for annotation; one line is sent to MiMo for audio. Provider terms apply. Do not paste confidential material.
 - The hosted studio is intended for users aged 16 and over. Self-host if you need a local-only deployment.
 
-Read the [live privacy page](https://spokely-studio.vercel.app/privacy) for the full disclosure.
+Read the [live privacy page](https://spokely.z-chen.dev/privacy) for the full disclosure.
 
 ## Deploy
 
-The hosted instance (`spokely-studio.vercel.app`) auto-deploys from `main` through Vercel's Git integration. The manual command below is for self-hosting or for a project without Git integration:
+The hosted instance (`spokely.z-chen.dev`) auto-deploys from `main` through Vercel's Git integration. The manual command below is for self-hosting or for a project without Git integration:
 
 ```bash
 pnpm build

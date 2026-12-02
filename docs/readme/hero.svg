@@ -27,7 +27,7 @@
   <text x="80" y="382" fill="#554c3f" font-family="Georgia, 'Times New Roman', serif" font-size="20">Not a word rewritten.</text>
 
   <text x="80" y="458" fill="#8a7c68" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12" letter-spacing="2.2">OPEN SOURCE · NEXT.JS · DEEPSEEK + MIMO</text>
-  <text x="80" y="482" fill="#c2412b" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12" letter-spacing="1.4">spokely-studio.vercel.app</text>
+  <text x="80" y="482" fill="#c2412b" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12" letter-spacing="1.4">spokely.z-chen.dev</text>
 
   <!-- sample score card -->
   <g filter="url(#shadow)">

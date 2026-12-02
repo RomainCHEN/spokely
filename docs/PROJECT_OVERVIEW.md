@@ -14,7 +14,7 @@ delivery to sound like speech. It is a rehearsal aid, not an accent score: it
 does not grade an accent or promise a native identity (see the claims rule in
 [`CONTRIBUTING.md`](../CONTRIBUTING.md)).
 
-Hosted at <https://spokely-studio.vercel.app>. Stack: Next.js 16, React 19,
+Hosted at <https://spokely.z-chen.dev>. Stack: Next.js 16, React 19,
 TypeScript, Tailwind CSS 4, Zod, Vitest, Playwright, pnpm. Providers: DeepSeek
 for annotation, Xiaomi MiMo for synthesis and speech recognition.
 

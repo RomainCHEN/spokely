@@ -1,4 +1,4 @@
-export const SITE_URL = "https://spokely-studio.vercel.app";
+export const SITE_URL = "https://spokely.z-chen.dev";
 
 /**
  * The share image from src/app/opengraph-image.jpg. A page that defines its

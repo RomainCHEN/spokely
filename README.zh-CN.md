@@ -1,7 +1,7 @@
 <p align="right"><strong>简体中文</strong> · <a href="./README.md">English</a></p>
 
 <p align="center">
-  <a href="https://spokely-studio.vercel.app">
+  <a href="https://spokely.z-chen.dev">
     <img src="docs/readme/hero-zh.svg" width="100%" alt="Spokely：你的稿子，本来就会说。给英文稿子标出意群、重音、弱读、连读和语调，一个字不改。">
   </a>
 </p>
@@ -14,7 +14,7 @@
 </p>
 
 <p align="center">
-  <a href="https://spokely-studio.vercel.app"><img alt="在线试用" src="https://img.shields.io/badge/live-spokely--studio.vercel.app-C2412B?style=flat-square"></a>
+  <a href="https://spokely.z-chen.dev"><img alt="在线试用" src="https://img.shields.io/badge/live-spokely.z--chen.dev-C2412B?style=flat-square"></a>
   <a href="https://github.com/RomainCHEN/spokely/releases"><img alt="最新版本" src="https://img.shields.io/github/v/release/RomainCHEN/spokely?style=flat-square&amp;color=191510"></a>
   <a href="./LICENSE"><img alt="MIT 许可" src="https://img.shields.io/badge/license-MIT-5F7355?style=flat-square"></a>
   <img alt="测试" src="https://img.shields.io/badge/tests-136%20unit%20%C2%B7%2029%20e2e-5F7355?style=flat-square">
@@ -30,7 +30,7 @@
 </p>
 
 <p align="center">
-  <a href="https://spokely-studio.vercel.app">
+  <a href="https://spokely.z-chen.dev">
     <img src="docs/screenshots/studio-zh.png" width="100%" alt="Spokely 工作台：左边是稿子，右边是六组韵律谱，上面是图层开关，下面是图例。">
   </a>
   <br>
@@ -203,11 +203,11 @@ src/components/studio
 - 生成谱面时，稿子会发给 DeepSeek；点播放时，一行会发给小米 MiMo。服务商按各自条款处理。请不要贴机密材料。
 - 托管版面向 16 岁及以上用户。需要纯本地部署，可以自建。
 
-完整说明见[线上隐私页](https://spokely-studio.vercel.app/privacy)。
+完整说明见[线上隐私页](https://spokely.z-chen.dev/privacy)。
 
 ## 部署
 
-托管版（`spokely-studio.vercel.app`）通过 Vercel 的 Git 集成从 `main` 自动部署。下面的手动命令用于自建项目，或没有启用 Git 集成的部署：
+托管版（`spokely.z-chen.dev`）通过 Vercel 的 Git 集成从 `main` 自动部署。下面的手动命令用于自建项目，或没有启用 Git 集成的部署：
 
 ```bash
 pnpm build
