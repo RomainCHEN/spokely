@@ -13,6 +13,44 @@ function clip(leadSeconds: number, toneSeconds: number, trailSeconds: number, am
   return data;
 }
 
+/** A faint noise floor with a tone at each `[startSeconds, durationSeconds, amplitude]` segment. */
+function segments(totalSeconds: number, parts: [number, number, number][]): Float32Array {
+  const data = new Float32Array(Math.round(totalSeconds * RATE));
+  for (let i = 0; i < data.length; i += 1) data[i] = (i % 2 ? 1 : -1) * 0.0001;
+  for (const [start, duration, amplitude] of parts) {
+    const from = Math.round(start * RATE);
+    for (let i = 0; i < Math.round(duration * RATE); i += 1) {
+      data[from + i] = amplitude * Math.sin((2 * Math.PI * 220 * i) / RATE);
+    }
+  }
+  return data;
+}
+
+describe("trailing non-speech after a long silence", () => {
+  it("ends the clip at the speech when a short, quiet sound follows 1.3 s of silence", () => {
+    // Speech 0.2 to 1.2 s, then a 0.3 s sound at 2.5 s that is 14 dB under the speech.
+    const data = segments(3.2, [[0.2, 1, 0.3], [2.5, 0.3, 0.06]]);
+    const bounds = findSpeechBounds([data], RATE)!;
+    expect(bounds.end / RATE).toBeGreaterThanOrEqual(1.2);
+    expect(bounds.end / RATE).toBeLessThanOrEqual(1.2 + 0.08 + 0.04);
+  });
+
+  it("keeps a short, quiet final word after an ordinary pause", () => {
+    const data = segments(2.6, [[0.2, 1, 0.3], [1.65, 0.4, 0.06]]);
+    expect(findSpeechBounds([data], RATE)!.end / RATE).toBeGreaterThanOrEqual(2.05);
+  });
+
+  it("keeps a short final word that is nearly as loud as the speech, even after a long silence", () => {
+    const data = segments(3.2, [[0.2, 1, 0.3], [2.5, 0.3, 0.2]]);
+    expect(findSpeechBounds([data], RATE)!.end / RATE).toBeGreaterThanOrEqual(2.8);
+  });
+
+  it("keeps a quiet tail that is long enough to be speech", () => {
+    const data = segments(3.8, [[0.2, 1, 0.3], [2.5, 1, 0.06]]);
+    expect(findSpeechBounds([data], RATE)!.end / RATE).toBeGreaterThanOrEqual(3.5);
+  });
+});
+
 describe("speech silence trimming", () => {
   it("keeps the speech plus a short pad and drops the clip-edge silence", () => {
     const bounds = findSpeechBounds([clip(0.16, 1, 0.5)], RATE);
