@@ -8,7 +8,7 @@
 
 ## Product sound
 
-- Reference voice: Spokely's own `/api/tts` output for `Hi, I’m Maya. Most of us can write the words.`
+- Reference voice: Spokely's own `/api/tts` output for paragraph 1 of the demo score, `Hi, I'm Maya, and I'm a senior finance major at NYU.`, requested with the studio's own body. The clip is 5.44 s and the app verified its words before returning it.
 - The voice starts at 17.55 s, after the visual play click at 17.25 s.
 - BGM ducks 10 dB under the voice with a 50 ms attack and 300 ms release.
 - The voice is the product's synthetic General American reference, not a human testimonial.

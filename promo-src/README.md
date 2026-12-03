@@ -24,11 +24,14 @@ node capture-more.mjs    # clean mobile page shot (kept as reference)
 node capture-mobile-clean.mjs
 node capture-mobile-inner.mjs
 
-# 2. Generate the reference voice, then the score/foley/master
+# 2. Generate the reference voice (paragraph 1 of the demo score, with the request body the
+#    studio sends for it), the line-following score stills, the waveform, then the score/foley/master
 curl -sS -o assets/audio/demo-short.mp3 -X POST http://localhost:3000/api/tts \
   -H 'Content-Type: application/json' \
-  --data '{"text":"Hi, I’m Maya. Most of us can write the words."}'
+  --data '{"text":"Hi, I'"'"'m Maya, and I'"'"'m a senior finance major at NYU.","hints":["and i'"'"'m","major at"],"preset":"clear","prosody":{"nucleus":["nyu"],"anchor":["finance"],"weak":["and","i'"'"'m","a","at"],"tone":"fall","pause":"breath"}}'
 ffmpeg -y -i assets/audio/demo-short.mp3 -ac 1 -ar 48000 build/demo.wav
+node capture-listen.mjs  # assets/ui/score-line1.png, score-line2.png
+.venv/bin/python make_waveform.py
 .venv/bin/python make_audio.py
 ffmpeg -y -i build/mix.wav -af "loudnorm=I=-12:TP=-1.5:LRA=11,alimiter=limit=0.75:level=false" -ar 48000 -ac 2 build/master-soft-piano.wav
 
@@ -54,4 +57,6 @@ python3 .claude/skills/code-video/scripts/sync_check.py out/final.mp4 build/even
 - `assets/ui/` — unaltered screenshots from the local studio.
 - `assets/fonts/` — Geist, Geist Mono and Instrument Serif from the built site.
 - `make_audio.py` — original D-major score, foley, voice placement and ducking.
+- `make_waveform.py` — `build/waveform.json`, the bars of the reference-voice widget, from `build/demo.wav`.
+- `capture-listen.mjs` — the two score stills for the listen scene (current line 1, current line 2), recorded from the studio playing paragraph 1.
 - `SPEC.md`, `SOUND.md`, `STRUCTURE.md`, `MOTION.md`, `VERIFY.md` — the production record.

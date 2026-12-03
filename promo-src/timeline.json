@@ -8,8 +8,9 @@
   "voice": {
     "file": "assets/audio/demo-short.mp3",
     "at": 17.55,
-    "sourceOnset": 0.1148333333,
-    "duration": 6.4
+    "sourceOnset": 0.0909167,
+    "sourceLineTwo": 1.583375,
+    "duration": 5.44
   },
   "sections": [
     {
@@ -87,6 +88,11 @@
     {
       "t": 17.55,
       "name": "voice_start",
+      "sound": "silent"
+    },
+    {
+      "t": 19.042,
+      "name": "voice_line_two",
       "sound": "silent"
     },
     {

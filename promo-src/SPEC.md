@@ -43,11 +43,11 @@ No other claim, number, price, customer story or efficacy statement is invented.
 
 - `assets/ui/script-card.png` — captured from the local Spokely studio, fictional script, unaltered.
 - `assets/ui/score-card.png` — captured scored state, unaltered.
-- `assets/ui/score-active.png` — captured playback state with paragraph highlight and progress; unaltered.
+- `assets/ui/score-line1.png`, `assets/ui/score-line2.png` — captured playback state of paragraph 1 with the current line set to line 1 and to line 2 (`capture-listen.mjs`); unaltered. The film crossfades from the first to the second when the voice says "and".
 - `assets/ui/mobile-score-inner.png` — captured 390 px studio score card, unaltered.
 - `assets/ui/teleprompter.png` — captured rehearsal view, unaltered.
 - `assets/fonts/*.woff2` — Geist, Geist Mono, Instrument Serif, copied from the built site.
-- `assets/audio/demo-short.mp3` — Spokely `/api/tts` output for the product demo line; used as the reference voice.
+- `assets/audio/demo-short.mp3` — Spokely `/api/tts` output for paragraph 1 of the demo score, `Hi, I'm Maya, and I'm a senior finance major at NYU.`, requested with the studio's own body (preset `clear`, link hints, prosody); used as the reference voice.
 - Logo: drawn from the site's exact path and circle (`M4 22c4 0 5-12 10-12s6 10 10 10`, circle at 14,10, r 2.2); no alteration.
 - Grain: generated deterministic paper grain; no stock imagery.
 

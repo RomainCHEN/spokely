@@ -137,6 +137,9 @@
     $("wavePlayhead").style.opacity = voiceVisible ? "0.9" : "0";
     $("waveProgress").style.width = `${progress * 100}%`;
     $("waveTime").textContent = vt > 0 ? `${Math.min(vt, T.voice.duration).toFixed(1)}s` : "0.0s";
+    // The highlight moves to line 2 when the voice says "and" (120 ms crossfade centred on it).
+    const lineTwoAt = voiceAt + (T.voice.sourceLineTwo - T.voice.sourceOnset);
+    $("listenLine2").style.opacity = smooth(lineTwoAt - 0.06, lineTwoAt + 0.06, t).toFixed(3);
     $("waveWrap").style.opacity = smooth(16.95, 17.5, t).toFixed(3);
     const pulse = smooth(17.2, 17.48, t) * (1 - smooth(17.48, 17.95, t));
     $("playPulse").style.opacity = pulse.toFixed(3);
