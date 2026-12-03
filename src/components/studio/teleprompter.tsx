@@ -361,9 +361,10 @@ export function Teleprompter({ score, open, onClose }: TeleprompterProps) {
           >
             <div className="mb-10 flex items-center gap-3 font-mono text-[10px] uppercase tracking-[0.18em] text-white/55">
               <span className="h-px w-8 bg-accent" />
+              {/* The reading time lives in the clock control only: a second,
+                  rounded copy here disagreed with it ("about 1 min" next to 0:18). */}
               {tp.about(
                 score.stats.words,
-                Math.max(1, Math.round(targetSeconds / 60)),
                 isPresetId(score.preset)
                   ? lang === "zh"
                     ? PRESETS[score.preset].nameZh

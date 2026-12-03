@@ -413,7 +413,7 @@ const en = {
     exit: "Exit rehearsal",
     footerLeft: "Scroll to read · cues optional",
     footerRight: "Rehearsal sends no requests; reference audio is in the score",
-    about: (words: number, minutes: number, preset: string) => `${words} words · about ${minutes} min · ${preset}`,
+    about: (words: number, preset: string) => `${words} words · ${preset}`,
   },
   score: {
     playFull: "Read the full script",
@@ -874,7 +874,7 @@ COPY.zh = {
     exit: "退出排练",
     footerLeft: "滚动读稿 · 提示可选",
     footerRight: "排练时不会发起请求；示范音在标注稿里播放。",
-    about: (words: number, minutes: number, preset: string) => `${words} 词 · 约 ${minutes} 分钟 · ${preset}`,
+    about: (words: number, preset: string) => `${words} 词 · ${preset}`,
   },
   score: {
     playFull: "朗读全文",

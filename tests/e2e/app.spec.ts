@@ -322,7 +322,9 @@ test("teleprompter scroll pace follows the chosen reading duration", async ({ pa
   await shorten.click();
   await expect(page.locator(".teleprompter").getByText("0:10", { exact: true })).toBeVisible();
   await expect(shorten).toBeDisabled();
-  await expect(page.locator(".teleprompter")).toContainText(/about 1 min/);
+  // One reading time on screen: the header names words and preset, not a rounded duration.
+  await expect(page.locator(".teleprompter")).toContainText(/\d+ words · /);
+  await expect(page.locator(".teleprompter")).not.toContainText(/about \d+ min/);
 
   await page.getByRole("button", { name: "Start", exact: true }).click();
   await page.waitForFunction(
@@ -341,7 +343,7 @@ test("teleprompter scroll pace follows the chosen reading duration", async ({ pa
   expect(elapsed).toBeLessThanOrEqual(12500);
 });
 
-test("teleprompter duration stepper stays in sync with the header estimate", async ({ page }) => {
+test("teleprompter shows one reading time, in the stepper", async ({ page }) => {
   await page.addInitScript(
     ({ score, script }) => {
       window.localStorage.setItem(
@@ -366,18 +368,24 @@ test("teleprompter duration stepper stays in sync with the header estimate", asy
   const longer = page.getByRole("button", { name: "Lengthen reading time" });
 
   const initial = Math.max(15, Math.round(LONG_SCORE.stats.estimatedSeconds));
+  // The header used to repeat the time rounded to whole minutes, which read
+  // "about 1 min" next to a 0:18 clock. The clock is now the only duration.
+  const noSecondDuration = async () => {
+    await expect(pane).toContainText(`${LONG_SCORE.stats.words} words · `);
+    await expect(pane).not.toContainText(/about \d+ min/);
+  };
   await expect(pane.getByText(clock(initial), { exact: true })).toBeVisible();
-  await expect(pane).toContainText(`about ${Math.max(1, Math.round(initial / 60))} min`);
+  await noSecondDuration();
 
   for (let i = 0; i < 4; i += 1) await longer.click();
   const firstStep = initial + 60;
   await expect(pane.getByText(clock(firstStep), { exact: true })).toBeVisible();
-  await expect(pane).toContainText(`about ${Math.max(1, Math.round(firstStep / 60))} min`);
+  await noSecondDuration();
 
   for (let i = 0; i < 4; i += 1) await longer.click();
   const secondStep = firstStep + 60;
   await expect(pane.getByText(clock(secondStep), { exact: true })).toBeVisible();
-  await expect(pane).toContainText(`about ${Math.max(1, Math.round(secondStep / 60))} min`);
+  await noSecondDuration();
 });
 
 test("offers full, paragraph, and sentence-group playback", async ({ page }) => {
