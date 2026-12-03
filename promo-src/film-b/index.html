@@ -1,0 +1,880 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>Spokely · 小红书</title>
+<link rel="stylesheet" href="site/chunks/site.css">
+<style>
+html, body { margin: 0; background: #f4ede0; overflow: hidden; }
+#stage { position: absolute; left: 0; top: 0; width: 1080px; height: 1920px;
+  transform-origin: 0 0; overflow: hidden; background: #f4ede0; color: #191510; }
+.layer { position: absolute; inset: 0; }
+.mono { font-family: var(--font-geist-mono), monospace; letter-spacing: .16em; }
+.songti { font-family: "Songti SC", "Noto Serif CJK SC", serif; }
+#grain { position: absolute; inset: 0; background: url(grain.png); background-size: 512px;
+  opacity: .30; mix-blend-mode: multiply; pointer-events: none; z-index: 50; }
+
+/* the big score */
+#sc { position: absolute; left: 70px; top: 390px; width: 940px; }
+#sc .tok { position: absolute; white-space: pre; line-height: normal; letter-spacing: -0.012em;
+  font-family: var(--font-geist), "PingFang SC", sans-serif; }
+#sc .ul, #sc .dot, #sc .gut { position: absolute; pointer-events: none; }
+#sc .ul { background: #a63a22; transform-origin: 0 50%; }
+#sc .dot { border: 3px solid #554c3f; border-radius: 999px; box-sizing: border-box; }
+#sc .gut { width: 6px; background: #c2412b; border-radius: 3px; }
+#sc svg.over { position: absolute; left: 0; top: 0; width: 940px; height: 1400px; overflow: visible; }
+#marklabel { position: absolute; left: 70px; top: 300px; font-size: 34px; color: #c2412b;
+  display: flex; align-items: center; gap: 18px; }
+#marklabel i { width: 14px; height: 14px; border-radius: 99px; background: #c2412b; display: block; }
+
+/* hook headline */
+#headline { position: absolute; left: 70px; top: 560px; font-size: 118px; line-height: 1.18; font-weight: 600; }
+#headline span { display: inline-block; }
+#hooklabel { position: absolute; left: 70px; top: 470px; font-size: 30px; color: #554c3f; }
+
+/* phone */
+.phone { position: absolute; left: 72px; top: 210px; width: 936px; height: 1220px; border-radius: 44px;
+  overflow: hidden; box-shadow: 0 30px 80px rgba(25,21,16,.18), 0 0 0 2px rgba(25,21,16,.10);
+  background: #faf6ee; }
+.phone .in { width: 390px; height: 508px; transform: scale(2.4); transform-origin: 0 0; }
+.phone iframe { width: 390px; height: 844px; border: 0; display: block; }
+
+/* hook english line + flatline */
+#hook-en { position: absolute; left: 70px; top: 760px; font-family: var(--font-geist), sans-serif;
+  font-size: 56px; font-weight: 440; color: #554c3f; letter-spacing: -0.012em; }
+#hook-mon { position: absolute; left: 0; top: 825px; width: 1080px; height: 180px; overflow: visible; }
+#sc .tone { position: absolute; pointer-events: none; transform-origin: 50% 50%; }
+#sc .tone .score-contour { position: static; width: 100%; height: 100%; display: block; }
+
+/* dark stage */
+#dark { background: #0f0d0a; }
+
+/* print sheet */
+#print .sheet { position: absolute; left: 100px; top: 250px; width: 880px; background: #fff;
+  border-radius: 6px; box-shadow: 0 40px 90px rgba(25,21,16,.25); padding: 70px 64px;
+  box-sizing: border-box; transform-origin: 50% 0; }
+#print .sheet .score { font-size: 34px !important; }
+#print .no-print { display: none !important; }
+
+/* cards */
+#cards .stack { position: absolute; left: 70px; top: 210px; width: 940px;
+  display: flex; flex-direction: column; gap: 22px; }
+.card { background: #faf6ee; border-radius: 26px; padding: 28px 38px 32px;
+  box-shadow: 0 18px 50px rgba(25,21,16,.12), 0 0 0 2px rgba(25,21,16,.07); }
+.card .lab { font-size: 26px; color: #c2412b; margin-bottom: 14px; }
+.card .score { font-size: 32px !important; line-height: 1.5; }
+.card .score .score-line { font-size: 32px !important; line-height: 1.5 !important; margin-bottom: 0.3em !important; }
+
+/* honest */
+#honest h2 { position: absolute; left: 70px; top: 420px; margin: 0; font-size: 96px; font-weight: 600; line-height: 1.2; }
+#honest .score { position: absolute; left: 70px; top: 720px; width: 940px; font-size: 52px !important; --m: 1; }
+#honest .no-print { display: none !important; }
+#honest .score-token[data-nucleus="true"] { text-decoration-color: color-mix(in srgb, #a63a22 calc(var(--m) * 100%), transparent) !important; }
+#honest .score-peak { background: linear-gradient(180deg, transparent 56%, color-mix(in srgb, #c2412b calc(var(--m) * 24%), transparent) 56%) !important; }
+#honest .score-link, #honest .score-contour { opacity: var(--m); }
+#honest .score-token[data-anchor="true"]::after { opacity: calc(var(--m) * .72); }
+#cards .no-print { display: none !important; }
+
+/* end card */
+#end .logo { position: absolute; left: 50%; top: 430px; width: 170px; height: 170px; margin-left: -85px;
+  background: #191510; border-radius: 48px; display: flex; align-items: center; justify-content: center; }
+#end .logo svg { width: 100px; height: 100px; color: #f4ede0; }
+#end .word { position: absolute; left: 0; width: 1080px; top: 640px; text-align: center;
+  font-family: var(--font-instrument), serif; font-size: 150px; line-height: 1; }
+#end .tag { position: absolute; left: 0; width: 1080px; top: 860px; text-align: center; font-size: 64px; font-weight: 600; }
+#end .url { position: absolute; left: 0; width: 1080px; top: 1040px; text-align: center;
+  font-family: var(--font-geist-mono), monospace; font-size: 42px; }
+#end .url span { position: relative; display: inline-block; }
+#end .url b { position: absolute; left: 0; bottom: -14px; height: 6px; width: 100%; background: #c2412b; transform-origin: 0 50%; }
+#end .beta { position: absolute; left: 0; width: 1080px; top: 1160px; text-align: center; font-size: 34px; color: #c2412b; }
+
+/* touch ripple */
+#touch { position: absolute; width: 120px; height: 120px; margin: -60px 0 0 -60px; border-radius: 999px;
+  border: 6px solid rgba(25,21,16,.55); background: rgba(25,21,16,.12); box-sizing: border-box; z-index: 45; opacity: 0; }
+
+/* subtitles: top edge at 1478 = 77% of 1920, inside the safe area */
+#subs { position: absolute; left: 0; width: 1080px; top: 1478px; height: 96px;
+  display: flex; justify-content: center; align-items: center; z-index: 40; }
+#subs span { font-family: "PingFang SC", sans-serif; font-size: 48px; font-weight: 600; color: #191510;
+  background: rgba(250,246,238,.94); padding: 10px 30px; border-radius: 18px;
+  box-shadow: 0 6px 24px rgba(25,21,16,.10); white-space: nowrap; }
+
+/* opening cover card (0.00 - 1.12 s) */
+#cover { background: #f4ede0; z-index: 32; }
+#cover .cov-brand { position: absolute; left: 72px; top: 220px; display: flex; align-items: center; gap: 20px; }
+#cover .cov-logo { width: 82px; height: 82px; border-radius: 22px; background: #191510;
+  display: flex; align-items: center; justify-content: center; }
+#cover .cov-logo svg { width: 48px; height: 48px; color: #f4ede0; }
+#cover .cov-word { font-family: var(--font-instrument), serif; font-size: 68px; line-height: 1; color: #191510; }
+#cover .cov-l1 { position: absolute; left: 72px; top: 348px; font-size: 66px; font-weight: 600; color: #554c3f; line-height: 1.15; }
+#cover .cov-l2 { position: absolute; left: 72px; top: 438px; font-family: "PingFang SC", sans-serif;
+  font-size: 132px; font-weight: 700; color: #191510; line-height: 1.1; letter-spacing: -0.02em; }
+#cover .cov-l2 .red { color: #c2412b; }
+#cover #cov-line { position: absolute; left: 72px; top: 598px; width: 936px; height: 24px; overflow: visible; }
+#cover .cov-sub { position: absolute; left: 72px; top: 642px; font-family: "PingFang SC", sans-serif;
+  font-size: 38px; font-weight: 500; color: #554c3f; }
+#cover .cov-card { position: absolute; left: 72px; top: 730px; width: 936px; background: #faf6ee;
+  border-radius: 30px; padding: 40px 44px; box-sizing: border-box;
+  box-shadow: 0 24px 64px rgba(25,21,16,.13), 0 0 0 2px rgba(25,21,16,.07); transform-origin: 50% 50%; }
+#cover .cov-card .score { font-size: 38px !important; line-height: 1.62 !important; }
+#cover .cov-card .score-line { font-size: 38px !important; line-height: 1.62 !important; }
+#cover .no-print { display: none !important; }
+#cover .cov-pills { position: absolute; left: 72px; top: 1412px; width: 936px;
+  display: flex; justify-content: space-between; align-items: center; }
+#cover .cov-url { background: #191510; color: #f4ede0; font-size: 28px; padding: 14px 32px; border-radius: 999px; letter-spacing: .06em; }
+#cover .cov-tags { display: flex; gap: 16px; }
+#cover .cov-tag { font-family: "PingFang SC", sans-serif; font-size: 28px; color: #191510;
+  border: 2px solid rgba(25,21,16,.28); background: rgba(250,246,238,.72); padding: 12px 26px; border-radius: 999px; }
+</style>
+</head>
+<body>
+<div id="stage">
+  <div id="scorebeat" class="layer">
+    <div id="marklabel" class="mono"><i></i><span></span></div>
+    <div id="sc"></div>
+  </div>
+  <div id="hook" class="layer">
+    <div id="hooklabel" class="mono">你的稿子</div>
+    <div id="headline" class="songti"></div>
+    <div id="hook-en">Thanks for having me.</div>
+    <svg id="hook-mon" viewBox="0 0 1080 180"><path id="mon" fill="none" stroke="#c2412b" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/><circle id="head" r="9" fill="#c2412b"/></svg>
+  </div>
+  <div id="pA" class="phone"><div class="in" id="fA-wrap"></div></div>
+  <div id="dark" class="layer"><div id="pC" class="phone"><div class="in" id="fC-wrap"></div></div></div>
+  <div id="pB" class="phone"><div class="in" id="fB-wrap"></div></div>
+  <div id="print" class="layer"><div class="sheet"></div></div>
+  <div id="cards" class="layer">
+    <div class="stack"></div>
+    <div id="foot" style="position:absolute;left:70px;top:1380px;width:940px;font-size:24px;color:#554c3f">虚构示例，不代表真实客户案例或研究结论。</div>
+  </div>
+  <div id="honest" class="layer"><h2 class="songti">AI 初稿，不是评分</h2></div>
+  <div id="end" class="layer">
+    <div class="logo">
+      <svg viewBox="0 0 32 32" fill="none"><path d="M4 22c4 0 5-12 10-12s6 10 10 10" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"/><circle cx="14" cy="10" r="2.2" fill="#c2412b"/></svg>
+    </div>
+    <div class="word">spokely</div>
+    <div class="tag songti">你的稿子，本来就会说。</div>
+    <div class="url"><span>spokely.z-chen.dev<b></b></span></div>
+    <div class="beta mono">公测免费 · 开源</div>
+  </div>
+  <div id="cover" class="layer">
+    <div class="cov-brand">
+      <div class="cov-logo"><svg viewBox="0 0 32 32" fill="none"><path d="M4 22c4 0 5-12 10-12s6 10 10 10" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"/><circle cx="14" cy="10" r="2.2" fill="#c2412b"/></svg></div>
+      <div class="cov-word">spokely</div>
+    </div>
+    <div class="cov-l1 songti">英文稿子写好了，</div>
+    <div class="cov-l2">一开口就<span class="red">平</span>？</div>
+    <svg id="cov-line" viewBox="0 0 936 24">
+      <line x1="0" y1="12" x2="936" y2="12" stroke="#c2412b" stroke-width="4" stroke-linecap="round" opacity="0.85"/>
+      <circle id="cov-dot" cx="80" cy="12" r="8" fill="#c2412b"/>
+    </svg>
+    <div class="cov-sub">标出重音、连读、语调，一个字不改</div>
+    <div class="cov-card"><div id="cov-score" class="score"></div></div>
+    <div class="cov-pills">
+      <div class="cov-url mono">spokely.z-chen.dev</div>
+      <div class="cov-tags"><span class="cov-tag">公测免费</span><span class="cov-tag">开源</span></div>
+    </div>
+  </div>
+  <div id="touch"></div>
+  <div id="subs"><span></span></div>
+  <div id="grain"></div>
+</div>
+<script>
+"use strict";
+const $ = (s, r = document) => r.querySelector(s);
+const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
+const prog = (t, a, d) => clamp((t - a) / d);
+const ease = (x) => (x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2);
+const expo = (x) => (x >= 1 ? 1 : 1 - Math.pow(2, -10 * x));
+const lerp = (a, b, p) => a + (b - a) * p;
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const hex = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
+const mixc = (a, b, p) => { const A = hex(a), B = hex(b); return `rgb(${A.map((v, i) => (v + (B[i] - v) * p).toFixed(1)).join(",")})`; };
+const INK = "#191510", SOFT = "#554c3f", MUTED = "#5e5446", ACCENT = "#c2412b";
+function show(el, op) { el.style.visibility = op > 0.001 ? "visible" : "hidden"; el.style.opacity = op; }
+
+const START = { l01: 1.00, l02: 5.00, l03: 13.07, l04: 16.69, l05: 24.34, l06: 29.62, l07: 35.65, l08: 40.15, l09: 46.33, l10: 51.82 };
+const DUR = 55.9;
+const IDS = Object.keys(START);
+let LINES = {}, U = {}, CHUNKS = [], T = {};
+
+function textUnits(s) { const o = []; const re = /[A-Za-z]+|[\u4e00-\u9fff]/g; let m; while ((m = re.exec(s))) o.push({ i: m.index, j: m.index + m[0].length }); return o; }
+function wordUnits(ws) {
+  // Groq hears homophones (重音 -> 众应, Spokely -> "Sp ork ly"). The word count
+  // matches the script's units, so align by position and keep Groq's timing.
+  const o = []; let prevLatin = false;
+  for (const w of ws) {
+    const parts = w.w.match(/[A-Za-z]+|[\u4e00-\u9fff]/g) || [];
+    if (parts.length === 1 && /^[A-Za-z]/.test(parts[0])) {
+      if (prevLatin) o[o.length - 1].e = w.e; else o.push({ s: w.s, e: w.e });
+      prevLatin = true; continue;
+    }
+    prevLatin = false;
+    const n = Math.max(1, parts.length);
+    for (let k = 0; k < n; k++) o.push({ s: w.s + ((w.e - w.s) * k) / n, e: w.s + ((w.e - w.s) * (k + 1)) / n });
+  }
+  return o;
+}
+function at(id, needle, edge = "s", nth = 0) {
+  // needle is plain text; its position maps onto the aligned word-time units.
+  const text = LINES[id].text; let idx = -1;
+  for (let k = 0; k <= nth; k++) idx = text.indexOf(needle, idx + 1);
+  if (idx < 0) throw new Error(`${id}: no "${needle}"`);
+  const us = U[id];
+  const re = /[A-Za-z]+|[\u4e00-\u9fff]/g;
+  let first = null, last = null, m;
+  while ((m = re.exec(text))) {
+    if (m.index + m[0].length > idx && m.index < idx + needle.length) {
+      const unit = us.find((u) => u.i === m.index);
+      if (!unit) continue;
+      if (!first) first = unit;
+      last = unit;
+    }
+  }
+  if (!first) throw new Error(`${id}: no unit for "${needle}"`);
+  return edge === "s" ? first.s : last.e;
+}
+function buildChunks(id) {
+  const text = LINES[id].text, segs = [];
+  let body = "", bi = -1;
+  for (let k = 0; k < text.length; k++) {
+    const c = text[k];
+    if ("，。；：".includes(c) || c === "…") {
+      let punct = c;
+      if (c === "…") { while (text[k + 1] === "…") k++; punct = "……"; }
+      if (body.trim()) segs.push({ text: body.trim(), punct, i: bi, j: k });
+      body = ""; bi = -1; continue;
+    }
+    if (bi < 0 && c !== " ") bi = k;
+    body += c;
+  }
+  if (body.trim()) segs.push({ text: body.trim(), punct: "", i: bi, j: text.length });
+  const out = [];
+  for (const s of segs) {
+    const cur = out[out.length - 1];
+    if (cur && cur.punct === "，" && (cur.text + "，" + s.text).length <= 14) { cur.text += "，" + s.text; cur.j = s.j; cur.punct = s.punct; }
+    else out.push({ ...s });
+  }
+  const us = U[id];
+  out.forEach((c) => {
+    c.id = id;
+    c.s = us.find((u) => u.j > c.i).s - 0.05;
+    c.e = [...us].reverse().find((u) => u.i < c.j).e;
+    c.show = c.text;
+  });
+  return out;
+}
+
+// ---------- live studio frames ----------
+const F = {};
+async function waitFor(fn, ms = 60000, what = "") {
+  const t0 = performance.now();
+  for (;;) { const v = fn(); if (v) return v; if (performance.now() - t0 > ms) throw new Error("timeout " + what); await sleep(100); }
+}
+async function loadFrame(key) {
+  const f = document.createElement("iframe");
+  f.addEventListener("load", () => { try { f.contentWindow.localStorage.setItem("spokely.lang.v1", "zh"); } catch (e) {} }, { once: true });
+  f.src = "/studio?lang=zh";
+  $(`#f${key}-wrap`).appendChild(f);
+  await new Promise((r) => f.addEventListener("load", r));
+  f.src = "/studio?lang=zh";
+  await new Promise((r) => f.addEventListener("load", r, { once: true }));
+  const doc = f.contentDocument, win = f.contentWindow;
+  await waitFor(() => doc.querySelector("#script"), 60000, key + " #script");
+  await sleep(400);
+  const st = doc.createElement("style");
+  st.textContent = "*,*::before,*::after{transition:none!important;animation:none!important}html{scroll-behavior:auto!important}";
+  doc.head.appendChild(st);
+  F[key] = { f, doc, win };
+  return F[key];
+}
+function anyVisibleButton(doc, label) {
+  const bs = [...doc.querySelectorAll("button")].filter((b) => (b.textContent || "").includes(label) && b.getClientRects().length);
+  bs.sort((a, b) => b.getBoundingClientRect().top - a.getBoundingClientRect().top);
+  return bs[0];
+}
+function visibleButton(doc, label) {
+  const bs = [...doc.querySelectorAll("button")].filter((b) => (b.textContent || "").includes(label) && b.getClientRects().length && !b.disabled);
+  bs.sort((a, b) => b.getBoundingClientRect().top - a.getBoundingClientRect().top);
+  return bs[0];
+}
+function setTA(fr, value) {
+  const ta = fr.doc.querySelector("#script");
+  if (ta.value === value) return;
+  const set = Object.getOwnPropertyDescriptor(fr.win.HTMLTextAreaElement.prototype, "value").set;
+  set.call(ta, value);
+  ta.dispatchEvent(new fr.win.Event("input", { bubbles: true }));
+}
+const PH = { x: 72, y: 300, s: 2.4 };
+const toStage = (r) => ({ x: PH.x + (r.left + r.width / 2) * PH.s, y: PH.y + (r.top + r.height / 2) * PH.s });
+
+// ---------- score drawing ----------
+const PAUSE = { micro: 0.42, breath: 0.95, beat: 1.55 };
+let K = 1, FS = 58, P1 = null, P2 = null, TONES = {}, LINKS = {}, SCRIPT = "", PARAS = [];
+let REF = null, MON = null;
+function styleFor(tok, g, ti, mode) {
+  if (mode < 2) return { wt: 440, size: 1, col: SOFT };
+  if (g.nucleus === ti || tok.stress === 2) return { wt: 660, size: 1, col: INK };
+  if (g.anchor === ti) return { wt: 600, size: 1, col: INK };
+  if (tok.stress === 0) return mode >= 3 ? { wt: 390, size: 0.86, col: MUTED } : { wt: 440, size: 1, col: SOFT };
+  return { wt: 440, size: 1, col: SOFT };
+}
+function measure(groups, mode, fs) {
+  const host = $("#sc");
+  const box = document.createElement("div");
+  box.style.cssText = `position:absolute;left:0;top:0;width:940px;visibility:hidden;font-size:${fs}px;line-height:1.62;letter-spacing:-0.012em;font-family:var(--font-geist),"PingFang SC",sans-serif`;
+  const spans = [];
+  const add = (parent, tok, g, ti) => {
+    const st = styleFor(tok, g, ti, mode);
+    const s = document.createElement("span"); s.textContent = tok.text;
+    s.style.cssText = `font-weight:${st.wt};font-size:${st.size}em`;
+    parent.appendChild(s); spans.push({ s, st });
+  };
+  if (mode === 0) {
+    const p = document.createElement("div");
+    groups.forEach((g) => g.tokens.forEach((tok, ti) => { if (spans.length) p.append(" "); add(p, tok, g, ti); }));
+    box.append(p);
+  } else {
+    groups.forEach((g, gi) => {
+      const d = document.createElement("div");
+      const mb = gi === groups.length - 1 ? 0 : PAUSE[g.pause] || 0;
+      d.style.cssText = `padding-left:1.05em;text-indent:-1.05em;margin-top:${gi ? 0.32 : 0}em;margin-bottom:${mb}em`;
+      g.tokens.forEach((tok, ti) => { if (ti) d.append(" "); add(d, tok, g, ti); });
+      box.append(d);
+    });
+  }
+  host.appendChild(box);
+  const b0 = box.getBoundingClientRect();
+  const rects = spans.map(({ s, st }) => {
+    const r = s.getBoundingClientRect();
+    return { x: (r.left - b0.left) / K, y: (r.top - b0.top) / K, w: r.width / K, h: r.height / K, fs: fs * st.size, wt: st.wt, col: st.col };
+  });
+  const height = b0.height / K;
+  box.remove();
+  return { rects, height };
+}
+function mixRect(a, b, p) {
+  return { x: lerp(a.x, b.x, p), y: lerp(a.y, b.y, p), w: lerp(a.w, b.w, p), h: lerp(a.h, b.h, p), fs: lerp(a.fs, b.fs, p), wt: lerp(a.wt, b.wt, p), col: p <= 0 ? a.col : p >= 1 ? b.col : [a.col, b.col, p] };
+}
+function colOf(c) { return Array.isArray(c) ? mixc(c[0], c[1], c[2]) : c; }
+function buildPara(groups, layouts, offY) {
+  const sc = $("#sc");
+  const toks = [];
+  groups.forEach((g, gi) => g.tokens.forEach((tok, ti) => {
+    const el = document.createElement("span"); el.className = "tok";
+    if (tok.peak) {
+      const at_ = tok.text.toLowerCase().indexOf(tok.peak.toLowerCase());
+      if (at_ >= 0) {
+        el.append(tok.text.slice(0, at_));
+        const pk = document.createElement("span"); pk.textContent = tok.text.slice(at_, at_ + tok.peak.length);
+        pk.style.cssText = "background-image:linear-gradient(180deg,transparent 56%,rgba(194,65,43,.24) 56%);background-repeat:no-repeat;border-radius:2px";
+        el.append(pk); el.append(tok.text.slice(at_ + tok.peak.length)); el._peak = pk;
+      } else el.textContent = tok.text;
+    } else el.textContent = tok.text;
+    sc.appendChild(el);
+    const o = { tok, g, gi, ti, el, nuc: g.nucleus === ti, anc: g.anchor === ti, weak: tok.stress === 0 && g.nucleus !== ti && g.anchor !== ti };
+    if (o.nuc) { o.ul = document.createElement("div"); o.ul.className = "ul"; sc.appendChild(o.ul); }
+    if (o.anc) { o.dot = document.createElement("div"); o.dot.className = "dot"; sc.appendChild(o.dot); }
+    toks.push(o);
+  }));
+  const lines = groups.map((g, gi) => {
+    const tone = document.createElement("span"); tone.className = "tone";
+    tone.innerHTML = TONES[g.tone] || "";
+    sc.appendChild(tone);
+    const gut = document.createElement("div"); gut.className = "gut"; sc.appendChild(gut);
+    return { g, gi, tone, gut, toks: toks.filter((t) => t.gi === gi) };
+  });
+  const svgNS = "http://www.w3.org/2000/svg";
+  let svg = sc.querySelector("svg.over");
+  if (!svg) { svg = document.createElementNS(svgNS, "svg"); svg.setAttribute("class", "over"); sc.appendChild(svg); }
+  const links = [];
+  toks.forEach((o, k) => {
+    if (o.tok.link && toks[k + 1] && toks[k + 1].gi === o.gi) {
+      const p = document.createElementNS(svgNS, "path");
+      p.setAttribute("fill", "none"); p.setAttribute("stroke", "#2e5b4e"); p.setAttribute("stroke-width", "4"); p.setAttribute("stroke-linecap", "round");
+      svg.appendChild(p); links.push({ a: o, b: toks[k + 1], p });
+    }
+  });
+  return { groups, layouts, toks, lines, links, offY };
+}
+
+// ---------- init ----------
+async function init() {
+  const stage = $("#stage");
+  stage.style.transform = `scale(${innerWidth / 1080})`;
+  K = innerWidth / 1080;
+  const get = async (p) => { const r = await fetch(p); if (!r.ok) throw new Error(p + " " + r.status); return r.json(); };
+  const [words, narr, score, samples, ref] = await Promise.all([
+    get("data/words.json"), get("data/narration.json"), get("data/score.json"), get("data/samples.json"), get("data/ref.json"),
+  ]);
+  narr.lines.forEach((l) => (LINES[l.id] = { ...l, dur: narr.clips[l.id] }));
+  for (const id of IDS) {
+    const tu = textUnits(LINES[id].text), wu = wordUnits(words[id]);
+    if (tu.length !== wu.length) console.warn(`${id}: ${tu.length} text units vs ${wu.length} word units`);
+    U[id] = tu.map((u, n) => ({ ...u, s: START[id] + wu[n].s, e: START[id] + wu[n].e }));
+  }
+  CHUNKS = IDS.flatMap(buildChunks);
+  CHUNKS.forEach((c, n) => {
+    const nx = CHUNKS[n + 1];
+    c.until = nx && nx.id === c.id ? nx.s : Math.min(c.e + 0.5, nx ? START[nx.id] - 0.05 : DUR);
+  });
+  CHUNKS[0].hidden = true;
+
+  PARAS = score.paragraphs;
+  SCRIPT = PARAS.map((p) => p.text).join("\n\n");
+
+  window.__dbg = { counts: IDS.map((id) => id + " " + textUnits(LINES[id].text).length + "/" + wordUnits(words[id]).length).join(", ") };
+  T.ping = at("l01", "平");
+  T.jolt = at("l01", "的", "e") + 0.02;
+  T.flowIn = START.l02 + 0.2;
+  T.breath = at("l02", "换气");
+  T.stress = at("l02", "重音");
+  T.weak = at("l02", "轻轻");
+  T.tone = at("l03", "直接");
+  T.p2 = at("l03", "你的稿子");
+  T.lines = at("l04", "一行");
+  T.bold = at("l04", "加粗");
+  T.light = at("l04", "偏小");
+  T.arc = at("l04", "弧线");
+  T.tapTA = at("l05", "贴");
+  T.paste = at("l05", "稿子");
+  T.tapScore = at("l05", "点");
+  T.showB = T.tapScore + 0.3;
+  T.land = at("l05", "标注稿");
+  T.tapPlay = at("l06", "点");
+  T.ref = T.tapPlay + 0.45;
+  T.refEnd = T.ref + 5.75;
+  T.ring = at("l07", "打开") - 0.1;
+  T.print = at("l07", "打印");
+  T.cards = [at("l08", "面试"), at("l08", "英文"), at("l08", "课堂")];
+  T.honest = at("l09", "AI") - 0.15;
+  T.off = at("l09", "你稿子");
+  T.on = at("l09", "一个");
+  T.end = START.l10;
+  T.beta = at("l10", "免费");
+  T.link = at("l10", "链接");
+
+  // live studio frames
+  console.log("stage A"); const A = await loadFrame("A");
+  document.documentElement.className = A.doc.documentElement.className;
+  for (const lk of A.doc.querySelectorAll('link[rel="stylesheet"]')) {
+    const c = document.createElement("link"); c.rel = "stylesheet"; c.href = lk.href; document.head.appendChild(c);
+  }
+  setTA(A, "");
+  await sleep(600);
+  console.log("stage B"); const B = await loadFrame("B");
+  setTA(B, SCRIPT);
+  await sleep(300);
+  const bb = await waitFor(() => anyVisibleButton(B.doc, "开始标注") || anyVisibleButton(B.doc, "重新生成"), 20000, "B score button");
+  bb.click();
+  await waitFor(() => B.doc.querySelectorAll(".score-line").length >= 6 && visibleButton(B.doc, "重新生成"), 60000, "B score");
+  const gotItB = visibleButton(B.doc, "知道了"); if (gotItB) gotItB.click();
+  await sleep(400);
+  console.log("stage C"); const C = await loadFrame("C");
+  setTA(C, SCRIPT);
+  await sleep(300);
+  const cb = await waitFor(() => visibleButton(C.doc, "开始标注") || visibleButton(C.doc, "重新生成"), 20000, "C score button");
+  cb.click();
+  await waitFor(() => C.doc.querySelectorAll(".score-line").length >= 6, 60000, "C score");
+  const gotItC = visibleButton(C.doc, "知道了"); if (gotItC) gotItC.click();
+  await sleep(300);
+  (await waitFor(() => visibleButton(C.doc, "排练"), 20000, "C rehearse")).click();
+  F.C.tp = await waitFor(() => C.doc.querySelector(".teleprompter"), 20000, "teleprompter");
+  let best = null, bestD = 0;
+  for (const e of C.doc.querySelectorAll(".teleprompter, .teleprompter *")) {
+    const d = e.scrollHeight - e.clientHeight, oy = getComputedStyle(e).overflowY;
+    if (d > bestD && (oy === "auto" || oy === "scroll")) { best = e; bestD = d; }
+  }
+  F.C.scroller = best;
+
+  const bLines = [...B.doc.querySelectorAll(".score-line")];
+  F.B.lines = bLines;
+  for (const e of B.doc.querySelectorAll(".score-contour[data-tone]")) if (!TONES[e.dataset.tone]) TONES[e.dataset.tone] = e.outerHTML;
+  for (const e of B.doc.querySelectorAll(".score-link")) { const k = e.dataset.kind || "liaison"; if (!LINKS[k]) LINKS[k] = e.outerHTML; }
+  const para = bLines[0].closest(".score-para") || bLines[0].parentElement;
+  F.B.scrollY = Math.max(0, para.getBoundingClientRect().top + B.win.scrollY - 96);
+  const leg = B.doc.querySelector(".score-legend, [data-legend]");
+  if (leg) leg.style.opacity = "0";
+  B.win.scrollTo(0, F.B.scrollY);
+  A.win.scrollTo(0, 0);
+  await sleep(200);
+  F.A.taPos = toStage(A.doc.querySelector("#script").getBoundingClientRect());
+  F.A.scorePos = toStage((anyVisibleButton(A.doc, "开始标注") || anyVisibleButton(A.doc, "重新生成")).getBoundingClientRect());
+  F.B.play = B.doc.querySelector(".score-block-play");
+  F.B.playPos = F.B.play ? toStage(F.B.play.getBoundingClientRect()) : { x: 240, y: 520 };
+
+  console.log("stage harvest", bLines.length, Object.keys(TONES), Object.keys(LINKS)); const scoreRoot = bLines[0].closest(".score");
+  const sheet = $("#print .sheet");
+  sheet.appendChild(scoreRoot.cloneNode(true));
+  const covPara = B.doc.querySelector(".score-para");
+  if (covPara) {
+    const cClone = covPara.cloneNode(true);
+    cClone.querySelectorAll(".score-line").forEach((l) => l.classList.remove("score-line--current", "score-line--block-active"));
+    $("#cov-score").appendChild(cClone);
+  }
+  const hon = document.createElement("div"); hon.className = "score";
+  bLines.slice(3, 6).forEach((l) => hon.appendChild(l.cloneNode(true)));
+  hon.querySelectorAll(".score-line").forEach((l) => { l.classList.remove("score-line--current", "score-line--block-active"); });
+  $("#honest").appendChild(hon);
+
+  const byId = Object.fromEntries(samples.paragraphs.map((p) => [p.id, p]));
+  const LAB = { interview: "面试自我介绍", talk: "会议演讲", launch: "产品发布" };
+  for (const id of ["interview-0", "talk-0", "launch-0"]) {
+    const p = byId[id];
+    const card = document.createElement("div"); card.className = "card";
+    card.innerHTML = `<div class="lab mono">${LAB[p.sample]}</div>`;
+    const sc = document.createElement("div"); sc.className = "score";
+    p.groups.slice(0, 2).forEach((g) => sc.appendChild(staticLine(g)));
+    card.appendChild(sc);
+    $("#cards .stack").appendChild(card);
+  }
+
+  const g1 = PARAS[0].groups, g2 = PARAS[1].groups;
+  for (FS = 58; FS > 38; FS -= 2) {
+    const h = measure(g1, 3, FS).height + FS * 1.15 + measure(g2, 3, FS).height;
+    if (h <= 940) break;
+  }
+  console.log("stage build", FS); P1 = buildPara(g1, [0, 1, 2, 3].map((m) => measure(g1, m, FS)), 0);
+  P2 = buildPara(g2, [measure(g2, 3, FS)], P1.layouts[3].height + FS * 1.15);
+  const hookEnRect = $("#hook-en").getBoundingClientRect();
+  T.hookX = [hookEnRect.left / K, hookEnRect.right / K];
+  REF = ref;
+
+  const head = "英文稿子写好了，";
+  $("#headline").innerHTML = [...head].map((c) => `<span>${c}</span>`).join("");
+
+  window.TIMELINE = { dur: DUR, ping: T.ping, ref: T.ref, fs: FS };
+  window.EVENTS = {
+    dur: DUR,
+    start: START,
+    T,
+    refClip: { start: T.ref, end: T.refEnd, lines: [0, 1.50, 3.60, 5.75] },
+  };
+  window.__dbg = { u01: U.l01.map((u) => u.i + ":" + LINES.l01.text.slice(u.i, u.j)).join(" ") };
+  ["#scorebeat", "#pA", "#pB", "#dark", "#print", "#cards", "#honest", "#end", "#subs"].forEach((s) => show($(s), 0));
+  await document.fonts.ready;
+  await sleep(200);
+  window.seek(0);
+  window.READY = true;
+  window.DUR = DUR;
+}
+
+function staticLine(g) {
+  const line = document.createElement("div"); line.className = "score-line";
+  const txt = document.createElement("span"); txt.className = "score-line-text";
+  g.tokens.forEach((tok, ti) => {
+    if (ti) txt.append(" ");
+    const s = document.createElement("span"); s.className = "score-token";
+    s.dataset.stress = String(g.nucleus === ti || g.anchor === ti ? 2 : tok.stress ?? 1);
+    if (g.nucleus === ti) s.dataset.nucleus = "true";
+    if (g.anchor === ti) s.dataset.anchor = "true";
+    const i = tok.peak ? tok.text.toLowerCase().indexOf(tok.peak.toLowerCase()) : -1;
+    if (i >= 0) s.innerHTML = `${esc(tok.text.slice(0, i))}<span class="score-peak">${esc(tok.text.slice(i, i + tok.peak.length))}</span>${esc(tok.text.slice(i + tok.peak.length))}`;
+    else s.textContent = tok.text;
+    if (g.nucleus === ti && TONES[g.tone]) {
+      const w = document.createElement("span"); w.innerHTML = TONES[g.tone];
+      if (w.firstChild) s.appendChild(w.firstChild);
+    }
+    txt.appendChild(s);
+    if (tok.link && Object.keys(LINKS).length) { const w = document.createElement("span"); w.innerHTML = LINKS[tok.link] || Object.values(LINKS)[0]; if (w.firstChild) txt.appendChild(w.firstChild); }
+  });
+  line.dataset.pause = g.pause || "none";
+  line.appendChild(txt);
+  return line;
+}
+const esc = (s) => s.replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" })[c]);
+
+// ---------- render ----------
+function refSt(rt) {
+  const i = (rt - REF.t0) / REF.hop, a = Math.floor(i), f = i - a;
+  const v0 = REF.st[a], v1 = REF.st[a + 1];
+  if (v0 == null || v1 == null) return v0 ?? v1 ?? 0;
+  return v0 + (v1 - v0) * f;
+}
+function renderCover(t) {
+  const layer = $("#cover");
+  const exit = ease(prog(t, 0.74, 0.24));
+  const on = 1 - exit;
+  show(layer, on);
+  if (on <= 0) return;
+  layer.style.transform = `translateY(${(-48 * exit).toFixed(2)}px)`;
+  const breath = ease(prog(t, 0.0, 0.74));
+  $(".cov-card").style.transform = `scale(${(1 + 0.016 * breath).toFixed(4)})`;
+  $("#cov-dot").setAttribute("cx", lerp(40, 896, ease(prog(t, 0.0, 0.76))).toFixed(1));
+}
+function renderHook(t) {
+  const hook = $("#hook");
+  const enter = prog(t, 0.88, 0.16);
+  const exit = prog(t, START.l02 - 0.05, 0.28);
+  const on = enter * (1 - exit);
+  show(hook, on);
+  if (on <= 0) return;
+  hook.style.transform = `translateY(${(-40 * exit).toFixed(2)}px)`;
+  const spans = $("#headline").children;
+  for (let k = 0; k < spans.length; k++) {
+    const u = U.l01[Math.min(k, U.l01.length - 1)];
+    const p = expo(prog(t, u.s - 0.15, 0.3));
+    spans[k].style.opacity = p;
+    spans[k].style.transform = `translateY(${((1 - p) * 16).toFixed(2)}px)`;
+  }
+  const enP = expo(prog(t, START.l01 + 1.35, 0.35));
+  $("#hook-en").style.opacity = enP;
+  $("#hook-en").style.transform = `translateY(${((1 - enP) * 12).toFixed(2)}px)`;
+  $("#hooklabel").style.opacity = 1 - prog(t, START.l02, 0.2);
+
+  const monSvg = $("#hook-mon");
+  const [x0, x1] = T.hookX || [70, 620];
+  const base = 70;
+  const amp = t < T.jolt ? 0 : ease(prog(t, T.jolt, 0.55));
+  const pts = [];
+  for (let n = 0; n <= 260; n++) {
+    const x = (1080 * n) / 260;
+    let st = 0;
+    if (x >= x0 && x <= x1) st = refSt(0.14 + ((x - x0) / (x1 - x0)) * (1.2 - 0.14));
+    pts.push(`${x.toFixed(2)},${(base - amp * st * 7.5).toFixed(2)}`);
+  }
+  const mon = monSvg.querySelector("#mon"), headDot = monSvg.querySelector("#head");
+  mon.setAttribute("d", "M" + pts.join(" L"));
+  const flatPulse = t >= T.ping ? Math.exp(-(t - T.ping) * 3) : 0;
+  mon.setAttribute("stroke-width", (5 + 4 * flatPulse).toFixed(2));
+  mon.style.opacity = Math.min(1, enP);
+  const sweep = ((t + 0.35) / 1.7) % 1;
+  headDot.setAttribute("cx", (1080 * sweep).toFixed(2));
+  headDot.setAttribute("cy", base.toFixed(2));
+  headDot.style.opacity = (t < T.jolt ? 1 : 1 - prog(t, T.jolt, 0.2)) * enP;
+}
+function placeTok(o, r, op, dy) {
+  const s = o.el.style;
+  s.left = r.x + "px"; s.top = r.y + dy + "px"; s.fontSize = r.fs + "px"; s.fontWeight = r.wt.toFixed(0); s.color = colOf(r.col); s.opacity = op;
+}
+function renderPara(P, t, isP1) {
+  const L = P.layouts;
+  const rects = P.toks.map((o, k) => {
+    let r = L[0].rects[k];
+    if (isP1) {
+      const ts = [T.breath, T.stress, T.weak];
+      for (let m = 0; m < 3; m++) r = mixRect(r, L[m + 1].rects[k], ease(prog(t, ts[m] + o.gi * 0.06, 0.6)));
+    }
+    return r;
+  });
+  P.toks.forEach((o, k) => {
+    const r = rects[k];
+    let op = 1, dy = P.offY;
+    if (isP1) { if (o.gi > 0) op = expo(prog(t, T.flowIn + k * 0.035, 0.3)); }
+    else { const p = expo(prog(t, T.p2 + o.gi * 0.09, 0.32)); op = p; dy += (1 - p) * 14; }
+    placeTok(o, r, op, dy);
+    o._r = r; o._dy = dy; o._op = op;
+    const drawn = isP1 ? 1 : op;
+    if (o.ul) {
+      const p = isP1 ? ease(prog(t, T.stress + 0.15 + o.gi * 0.12, 0.45)) : drawn;
+      const toneP = (isP1 ? expo(prog(t, T.tone + o.gi * 0.1, 0.35)) : drawn) * (o.g.tone && o.g.tone !== "level" && TONES[o.g.tone] ? 1 : 0);
+      const st = o.ul.style;
+      st.left = r.x + "px"; st.top = r.y + dy + r.h * 0.82 + r.fs * 0.1 + "px"; st.width = r.w + "px"; st.height = Math.max(3, r.fs * 0.075) + "px";
+      st.transform = `scaleX(${p})`; st.opacity = p > 0 ? op * (1 - toneP) : 0;
+    }
+    if (o.el._peak) {
+      const p = isP1 ? ease(prog(t, T.stress + 0.35 + o.gi * 0.12, 0.4)) : drawn;
+      o.el._peak.style.backgroundSize = `${(p * 100).toFixed(1)}% 100%`;
+    }
+    if (o.dot) {
+      const p = isP1 ? expo(prog(t, T.stress + 0.45, 0.3)) : drawn;
+      const d = r.fs * 0.27, st = o.dot.style;
+      st.width = st.height = d + "px"; st.left = r.x + r.w / 2 - d / 2 + "px"; st.top = r.y + dy + r.h * 0.9 + r.fs * 0.08 + "px";
+      st.opacity = 0.72 * p * op; st.transform = `scale(${0.4 + 0.6 * p})`;
+    }
+  });
+  P.lines.forEach((ln) => {
+    const first = ln.toks[0], last = ln.toks[ln.toks.length - 1];
+    const nuc = ln.toks.find((t) => t.nuc) || last;
+    if (!first || !first._r) return;
+    const p = isP1 ? expo(prog(t, T.tone + ln.gi * 0.1, 0.35)) : (first._op || 0);
+    const st = ln.tone.style;
+    const nr = nuc._r;
+    st.left = (nr.x - 0.04 * nr.fs) + "px";
+    st.top = (nr.y + nuc._dy + nr.h * 0.72) + "px";
+    st.width = (nr.w + 0.08 * nr.fs) + "px";
+    st.height = (nr.fs * 0.44) + "px";
+    st.transform = `scale(${0.7 + 0.3 * p})`;
+    st.opacity = p * (nuc._op || 0);
+    const gs = ln.gut.style;
+    gs.left = first._r.x - 18 + "px"; gs.top = first._r.y + first._dy + "px";
+    gs.height = last._r.y + last._dy + last._r.h - (first._r.y + first._dy) + "px";
+    gs.opacity = p * 0.5;
+  });
+  P.links.forEach((lk) => {
+    const p = isP1 ? expo(prog(t, T.arc + lk.a.gi * 0.08, 0.4)) : (lk.a._op || 0);
+    const a = lk.a._r, b = lk.b._r;
+    const x1 = a.x + a.w * 0.7, y1 = a.y + lk.a._dy + a.h * 0.9;
+    const x2 = b.x + b.w * 0.3, y2 = b.y + lk.b._dy + b.h * 0.9;
+    const len = Math.hypot(x2 - x1, y2 - y1);
+    lk.p.setAttribute("d", `M${x1} ${y1} C ${x1 + len * 0.3} ${y1 + 28}, ${x2 - len * 0.3} ${y2 + 28}, ${x2} ${y2}`);
+    lk.p.style.opacity = p * (lk.a._op || 0);
+    const total = lk.p.getTotalLength ? lk.p.getTotalLength() : 100;
+    lk.p.style.strokeDasharray = total;
+    lk.p.style.strokeDashoffset = total * (1 - p);
+  });
+}
+
+function renderScore(t) {
+  const layer = $("#scorebeat");
+  const on = prog(t, T.flowIn - 0.2, 0.2) * (1 - prog(t, T.tapTA - 0.2, 0.3));
+  show(layer, on);
+  if (on <= 0) return;
+  renderPara(P1, t, true);
+  renderPara(P2, t, false);
+  const labels = [["意群", T.breath], ["调核", T.stress], ["弱读", T.weak], ["语调", T.tone], ["连读", T.arc]];
+  let label = "";
+  for (const [name, ts] of labels) if (t >= ts) label = name;
+  $("#marklabel span").textContent = label;
+  $("#marklabel").style.opacity = label ? 1 : 0;
+}
+
+function renderPhone(t) {
+  const a = $("#pA"), b = $("#pB"), dark = $("#dark");
+  const aOn = prog(t, T.tapTA - 0.15, 0.25) * (1 - prog(t, T.showB, 0.22));
+  const bOn = prog(t, T.showB, 0.22) * (1 - prog(t, T.ring, 0.30));
+  const darkOn = prog(t, T.ring, 0.35) * (1 - prog(t, T.print, 0.30));
+  show(a, aOn);
+  show(b, bOn);
+  show(dark, darkOn);
+
+  if (aOn > 0 && F.A) {
+    const typed = prog(t, T.paste, 1.15);
+    const n = Math.floor(typed * SCRIPT.length);
+    setTA(F.A, SCRIPT.slice(0, n));
+  }
+  if (bOn > 0 && F.B) {
+    F.B.win.scrollTo(0, F.B.scrollY);
+    const dt = t - T.ref;
+    const playing = t >= T.ref && t < T.refEnd;
+    let cur = -1;
+    if (playing) cur = dt < 1.50 ? 0 : dt < 3.60 ? 1 : 2;
+    F.B.lines.forEach((l, i) => {
+      l.style.opacity = expo(prog(t, T.land + i * 0.22, 0.28));
+      l.classList.toggle("score-line--block-active", playing && i < 3);
+      l.classList.toggle("score-line--current", i === cur);
+    });
+  }
+  if (darkOn > 0) {
+    const cp = ease(prog(t, T.ring, 0.55));
+    const px = F.B && F.B.playPos ? F.B.playPos.x : 240;
+    const py = F.B && F.B.playPos ? F.B.playPos.y : 520;
+    if (cp < 0.999) {
+      const r = 40 + cp * 2200;
+      dark.style.clipPath = `circle(${r.toFixed(1)}px at ${px.toFixed(1)}px ${py.toFixed(1)}px)`;
+    } else {
+      dark.style.clipPath = "none";
+    }
+  } else {
+    dark.style.clipPath = "none";
+  }
+}
+
+function renderPrint(t) {
+  const layer = $("#print");
+  const on = prog(t, T.print, 0.4) * (1 - prog(t, T.cards[0] - 0.2, 0.3));
+  show(layer, on);
+  if (on <= 0) return;
+  const sheet = $("#print .sheet");
+  const p = expo(prog(t, T.print, 0.5));
+  const drift = Math.max(0, t - T.print) * 0.004;
+  sheet.style.transform = `translateY(${((1 - p) * 60 - drift * 400).toFixed(2)}px) scale(${(0.96 + 0.04 * p + drift).toFixed(4)})`;
+  sheet.style.opacity = p;
+}
+
+function renderCards(t) {
+  const layer = $("#cards");
+  const on = prog(t, T.cards[0] - 0.1, 0.2) * (1 - prog(t, T.honest - 0.1, 0.3));
+  show(layer, on);
+  if (on <= 0) return;
+  const cards = [...$("#cards .stack").children];
+  cards.forEach((c, i) => {
+    const p = expo(prog(t, T.cards[i], 0.4));
+    c.style.opacity = p;
+    c.style.transform = `translateX(${(1 - p) * 80}px)`;
+  });
+}
+
+function renderHonest(t) {
+  const layer = $("#honest");
+  const on = prog(t, T.honest, 0.3) * (1 - prog(t, T.end - 0.1, 0.3));
+  show(layer, on);
+  if (on <= 0) return;
+  const sc = layer.querySelector(".score");
+  if (!sc) return;
+  let m = 1;
+  if (t > T.off && t < T.on) m = 1 - ease(prog(t, T.off, 0.6));
+  else if (t >= T.on) m = ease(prog(t, T.on, 0.6));
+  sc.style.setProperty("--m", m.toFixed(3));
+  const drift = Math.max(0, t - T.honest) * 0.003;
+  sc.style.transform = `scale(${(1 + drift).toFixed(4)})`;
+}
+
+function renderEnd(t) {
+  const layer = $("#end");
+  const on = prog(t, T.end, 0.4);
+  show(layer, on);
+  if (on <= 0) return;
+  const dt = Math.max(0, t - T.end);
+  const p = expo(prog(t, T.end, 0.5));
+  const pTag = expo(prog(t, T.end + 0.15, 0.5));
+  $("#end .logo").style.opacity = p;
+  $("#end .logo").style.transform = `translateY(${((1 - p) * 18).toFixed(2)}px) scale(${(0.94 + 0.06 * p + dt * 0.004).toFixed(4)})`;
+  $("#end .word").style.opacity = p;
+  $("#end .word").style.transform = `translateY(${((1 - p) * 20).toFixed(2)}px)`;
+  $("#end .tag").style.opacity = pTag;
+  $("#end .tag").style.transform = `translateY(${((1 - pTag) * 16).toFixed(2)}px)`;
+  const u = expo(prog(t, T.end + 0.35, 0.45));
+  $("#end .url").style.opacity = u;
+  $("#end .url b").style.transform = `scaleX(${ease(prog(t, T.link, 0.5))})`;
+  $("#end .beta").style.opacity = expo(prog(t, T.beta, 0.4));
+}
+
+function renderSubs(t) {
+  const sub = CHUNKS.find((c) => !c.hidden && t >= c.s && t < c.until);
+  const span = $("#subs span");
+  if (sub) { span.textContent = sub.show; show($("#subs"), 1); }
+  else show($("#subs"), 0);
+}
+
+function renderTouch(t) {
+  const taps = [T.tapTA, T.tapScore, T.tapPlay];
+  let best = null;
+  for (const ts of taps) if (t >= ts && t < ts + 0.5 && (!best || ts > best)) best = ts;
+  const el = $("#touch");
+  if (!best) { el.style.opacity = 0; return; }
+  const p = (t - best) / 0.5;
+  el.style.opacity = 1 - p;
+  el.style.transform = `scale(${0.4 + p * 1.2})`;
+  const pos = best === T.tapPlay ? F.B.playPos : best === T.tapScore ? F.A.scorePos : F.A.taPos;
+  if (pos) { el.style.left = pos.x + "px"; el.style.top = pos.y + "px"; }
+}
+
+function renderDark(t) {
+  const layer = $("#dark");
+  if (parseFloat(layer.style.opacity || 0) <= 0) return;
+  const scroller = F.C && F.C.scroller;
+  if (scroller) {
+    const p = ease(prog(t, T.ring + 0.5, 3));
+    scroller.scrollTop = p * (scroller.scrollHeight - scroller.clientHeight);
+  }
+}
+
+window.seek = function (t) {
+  renderCover(t);
+  renderHook(t);
+  renderScore(t);
+  renderPhone(t);
+  renderPrint(t);
+  renderCards(t);
+  renderHonest(t);
+  renderEnd(t);
+  renderSubs(t);
+  renderTouch(t);
+  renderDark(t);
+};
+
+init().catch((e) => { console.error(e); document.title = "ERROR " + e.message; });
+</script>
+</body>
+</html>

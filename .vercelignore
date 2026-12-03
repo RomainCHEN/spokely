@@ -16,3 +16,5 @@ blob-report
 *.tsbuildinfo
 /docs
 /research
+/promo-src
+/.agent-tools

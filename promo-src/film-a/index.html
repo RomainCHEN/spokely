@@ -1,0 +1,829 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Spokely · Film A</title>
+<style>
+html, body { margin: 0; background: #f4ede0; overflow: hidden; }
+#stage { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px;
+  transform-origin: 0 0; overflow: hidden; background: #f4ede0; color: #191510; }
+.layer { position: absolute; inset: 0; }
+.mono { font-family: var(--font-geist-mono), monospace; letter-spacing: .16em; text-transform: uppercase; }
+.serif { font-family: var(--font-instrument), serif; }
+.sans { font-family: var(--font-geist), system-ui, sans-serif; }
+#grain { position: absolute; inset: 0; background: url(grain.png); background-size: 512px;
+  opacity: .26; mix-blend-mode: multiply; pointer-events: none; z-index: 60; }
+
+/* Studio card frame: 1440x810 scaled cleanly onto 1920x1080 paper */
+#studio-layer { z-index: 15; }
+.studio-frame { position: absolute; left: 128px; top: 108px; width: 1664px; height: 936px;
+  border-radius: 22px; overflow: hidden; background: #faf6ee;
+  box-shadow: 0 28px 80px rgba(25,21,16,.16), 0 0 0 1.5px rgba(25,21,16,.09);
+  transform-origin: 50% 50%; }
+.studio-frame .in { width: 1440px; height: 810px; transform: scale(1.155556); transform-origin: 0 0; }
+.studio-frame iframe { width: 1440px; height: 810px; border: 0; display: block; }
+#reveal-caption { position: absolute; left: 0; top: 32px; width: 1920px; text-align: center;
+  font-size: 46px; line-height: 1.15; color: #191510; z-index: 18; }
+#reveal-caption em { font-style: italic; color: #c2412b; }
+
+/* Hero camera & score lines (Beats 1-4) */
+#hero-layer { z-index: 20; }
+#cam { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; transform-origin: 0 0; }
+#hero-label { position: absolute; left: 180px; top: 300px; font-size: 20px; color: #554c3f; }
+#hero-pill { position: absolute; left: 180px; top: 294px; font-size: 20px; color: #c2412b;
+  display: inline-flex; align-items: center; gap: 12px; padding: 6px 14px; border-radius: 999px;
+  background: rgba(194,65,43,.09); }
+#hero-pill i { width: 9px; height: 9px; border-radius: 99px; background: #c2412b; display: block; }
+#hero-score { position: absolute; left: 180px; top: 365px; width: 1560px; }
+#hero-score .tok { position: absolute; white-space: pre; line-height: normal; letter-spacing: -0.012em;
+  font-family: var(--font-geist), system-ui, sans-serif; }
+#hero-score .ul, #hero-score .dot { position: absolute; pointer-events: none; }
+#hero-score .ul { background: #a63a22; transform-origin: 0 50%; }
+#hero-score .dot { border: 2.5px solid #554c3f; border-radius: 999px; box-sizing: border-box; }
+#hero-score .tone { position: absolute; pointer-events: none; transform-origin: 50% 50%; }
+#hero-score .tone .score-contour { position: static; width: 100%; height: 100%; display: block; }
+#hero-score svg.over { position: absolute; left: 0; top: 0; width: 1560px; height: 500px; overflow: visible; }
+#f0-svg { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; overflow: visible; pointer-events: none; }
+
+/* Bottom waveform during Listen (Beat 6) */
+#wave-wrap { position: absolute; left: 128px; bottom: 26px; width: 1664px; height: 42px; z-index: 25;
+  display: flex; align-items: center; gap: 18px; padding: 0 18px; box-sizing: border-box;
+  background: rgba(250,246,238,.94); border-radius: 999px;
+  box-shadow: 0 8px 28px rgba(25,21,16,.12), 0 0 0 1px rgba(25,21,16,.08); }
+#wave-tag { font-size: 14px; color: #c2412b; white-space: nowrap; }
+#wave-bars { position: relative; flex: 1; height: 24px; display: flex; align-items: center; gap: 3px; }
+#wave-bars i { flex: 1; background: rgba(25,21,16,.20); border-radius: 2px; min-height: 3px; display: block; }
+#wave-bars i.on { background: #c2412b; }
+
+/* Dark teleprompter stage (Beat 7) */
+#dark { background: #0f0d0a; z-index: 30; }
+#dark .studio-frame { background: #0f0d0a; box-shadow: none; }
+
+/* Print sheet (Beat 8) */
+#print { z-index: 35; }
+#print .sheet { position: absolute; left: 260px; top: 82px; width: 1400px; background: #ffffff;
+  border-radius: 6px; padding: 72px 84px 64px; box-sizing: border-box;
+  box-shadow: 0 36px 96px rgba(25,21,16,.24), 0 0 0 1px rgba(25,21,16,.06); transform-origin: 50% 40%; }
+#print .sheet-head { display: flex; justify-content: space-between; align-items: baseline;
+  padding-bottom: 24px; margin-bottom: 36px; border-bottom: 1px solid rgba(25,21,16,.12); }
+#print .sheet-head .brand { font-size: 34px; color: #191510; }
+#print .sheet-head .meta { font-size: 14px; color: #554c3f; }
+#print .sheet .score { font-size: 32px !important; line-height: 1.62 !important; color: #191510; }
+#print .sheet .no-print { display: none !important; }
+#print .sheet-foot { margin-top: 38px; padding-top: 18px; border-top: 1px solid rgba(25,21,16,.10);
+  font-size: 15px; color: #554c3f; }
+
+/* End card (Beat 9) */
+#end { z-index: 40; }
+#end .logo { position: absolute; left: 50%; top: 205px; width: 120px; height: 120px; margin-left: -60px;
+  background: #191510; border-radius: 32px; display: flex; align-items: center; justify-content: center; }
+#end .logo svg { width: 68px; height: 68px; color: #f4ede0; }
+#end .word { position: absolute; left: 0; width: 1920px; top: 358px; text-align: center;
+  font-family: var(--font-instrument), serif; font-size: 132px; line-height: 1; color: #191510; }
+#end .tag { position: absolute; left: 0; width: 1920px; top: 530px; text-align: center;
+  font-family: var(--font-instrument), serif; font-size: 56px; color: #191510; }
+#end .tag em { font-style: italic; color: #c2412b; }
+#end .url { position: absolute; left: 0; width: 1920px; top: 660px; text-align: center;
+  font-family: var(--font-geist-mono), monospace; font-size: 32px; color: #191510; }
+#end .url span { position: relative; display: inline-block; }
+#end .url b { position: absolute; left: 0; bottom: -10px; height: 4px; width: 100%; background: #c2412b; transform-origin: 0 50%; }
+#end .beta { position: absolute; left: 0; width: 1920px; top: 750px; text-align: center;
+  font-size: 22px; color: #c2412b; }
+
+/* Tap ripple */
+#touch { position: absolute; width: 88px; height: 88px; margin: -44px 0 0 -44px; border-radius: 999px;
+  border: 4px solid rgba(194,65,43,.75); background: rgba(194,65,43,.16); box-sizing: border-box; z-index: 50; opacity: 0; pointer-events: none; }
+</style>
+</head>
+<body>
+<div id="stage">
+  <div id="hero-layer" class="layer">
+    <div id="cam">
+      <div id="hero-label" class="mono">YOUR SCRIPT</div>
+      <div id="hero-pill" class="mono"><i></i><span></span></div>
+      <div id="hero-score"></div>
+      <svg id="f0-svg" viewBox="0 0 1920 1080">
+        <path id="f0-path" fill="none" stroke="#c2412b" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"/>
+        <circle id="f0-dot" r="5.5" fill="#c2412b"/>
+      </svg>
+    </div>
+  </div>
+
+  <div id="studio-layer" class="layer">
+    <div id="reveal-caption" class="serif">Your words. <em>The shape between the words.</em></div>
+    <div id="studioA" class="studio-frame"><div class="in" id="fA-wrap"></div></div>
+    <div id="studioB" class="studio-frame"><div class="in" id="fB-wrap"></div></div>
+  </div>
+
+  <div id="wave-wrap">
+    <div id="wave-tag" class="mono">REFERENCE VOICE · PARAGRAPH 1</div>
+    <div id="wave-bars"></div>
+  </div>
+
+  <div id="dark" class="layer">
+    <div id="studioC" class="studio-frame"><div class="in" id="fC-wrap"></div></div>
+  </div>
+
+  <div id="print" class="layer">
+    <div class="sheet">
+      <div class="sheet-head">
+        <div class="brand serif">spokely</div>
+        <div class="meta mono">NATURAL FLOW · US · PRINT SHEET</div>
+      </div>
+      <div id="print-body"></div>
+      <div class="sheet-foot sans">Fictional example (Maya). AI first draft, not a grade — keep your own words.</div>
+    </div>
+  </div>
+
+  <div id="end" class="layer">
+    <div class="logo">
+      <svg viewBox="0 0 32 32" fill="none"><path d="M4 22c4 0 5-12 10-12s6 10 10 10" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"/><circle cx="14" cy="10" r="2.2" fill="#c2412b"/></svg>
+    </div>
+    <div class="word">spokely</div>
+    <div class="tag">Your words. <em>The shape between the words.</em></div>
+    <div class="url"><span>spokely.z-chen.dev<b></b></span></div>
+    <div class="beta mono">FREE DURING THE PUBLIC BETA · OPEN SOURCE</div>
+  </div>
+
+  <div id="touch"></div>
+  <div id="grain"></div>
+</div>
+<script>
+"use strict";
+const $ = (s, r = document) => r.querySelector(s);
+const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
+const prog = (t, a, d) => clamp((t - a) / d);
+const ease = (x) => (x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2);
+const expo = (x) => (x >= 1 ? 1 : 1 - Math.pow(2, -10 * x));
+const lerp = (a, b, p) => a + (b - a) * p;
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const hex = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
+const mixc = (a, b, p) => { const A = hex(a), B = hex(b); return `rgb(${A.map((v, i) => (v + (B[i] - v) * p).toFixed(1)).join(",")})`; };
+
+const INK = "#191510", SOFT = "#554c3f", MUTED = "#5e5446", ACCENT = "#c2412b";
+const DUR = 43.3;
+const T = {
+  typeA0: 0.35, typeA1: 2.85,
+  typeB0: 4.05, typeB1: 6.35,
+  zoomIn0: 6.20, zoomInDur: 1.60,
+  breath: 8.05,
+  weak: 9.35,
+  focus: 10.60,
+  tone: 12.00, toneDur: 1.82,
+  link: 14.30,
+  reveal: 16.00, revealDur: 2.40,
+  caption: 17.80,
+  cutHands: 21.00,
+  paste0: 21.25, pasteDur: 1.15,
+  tapScore: 22.60,
+  showB: 23.00,
+  para0In: 23.10, para1In: 23.85,
+  toggles: [
+    { name: "focus", off: 24.85, on: 25.45 },
+    { name: "weak", off: 25.60, on: 26.20 },
+    { name: "links", off: 26.35, on: 26.95 },
+    { name: "tones", off: 27.05, on: 27.65 },
+  ],
+  tapPlay: 28.05,
+  listen: 28.20, listenDur: 4.10, lineSwitch: 29.62,
+  rehearse: 32.80,
+  print: 36.80,
+  end: 39.80,
+  endUrl: 40.45,
+  endBeta: 41.10,
+};
+
+let K = 1, SCORE = null, TONE = null, PARA0 = null, SCRIPT = "";
+let TONES = {}, LINKS = {};
+let HERO = null;
+const F = {};
+const PAUSE = { micro: 0.42, breath: 0.95, beat: 1.55 };
+
+function show(el, op) {
+  el.style.visibility = op > 0.001 ? "visible" : "hidden";
+  el.style.opacity = op;
+}
+
+async function waitFor(fn, ms = 60000, what = "") {
+  const t0 = performance.now();
+  for (;;) {
+    const v = fn();
+    if (v) return v;
+    if (performance.now() - t0 > ms) throw new Error("timeout " + what);
+    await sleep(100);
+  }
+}
+
+async function loadFrame(key) {
+  const f = document.createElement("iframe");
+  f.addEventListener("load", () => {
+    try { f.contentWindow.localStorage.setItem("spokely.lang.v1", "en"); } catch (e) {}
+  }, { once: true });
+  f.src = "/studio?lang=en";
+  $(`#f${key}-wrap`).appendChild(f);
+  await new Promise((r) => f.addEventListener("load", r));
+  f.src = "/studio?lang=en";
+  await new Promise((r) => f.addEventListener("load", r, { once: true }));
+  const doc = f.contentDocument, win = f.contentWindow;
+  await waitFor(() => doc.querySelector("#script"), 60000, key + " #script");
+  await sleep(350);
+  const st = doc.createElement("style");
+  st.textContent = "*,*::before,*::after{transition:none!important;animation:none!important}html{scroll-behavior:auto!important}";
+  doc.head.appendChild(st);
+  F[key] = { f, doc, win };
+  return F[key];
+}
+
+function anyVisibleButton(doc, label) {
+  const bs = [...doc.querySelectorAll("button")].filter((b) => (b.textContent || "").toLowerCase().includes(label.toLowerCase()) && b.getClientRects().length);
+  bs.sort((a, b) => b.getBoundingClientRect().top - a.getBoundingClientRect().top);
+  return bs[0];
+}
+function visibleButton(doc, label) {
+  const bs = [...doc.querySelectorAll("button")].filter((b) => (b.textContent || "").toLowerCase().includes(label.toLowerCase()) && b.getClientRects().length && !b.disabled);
+  bs.sort((a, b) => b.getBoundingClientRect().top - a.getBoundingClientRect().top);
+  return bs[0];
+}
+function setTA(fr, value) {
+  const ta = fr.doc.querySelector("#script");
+  if (ta.value === value) return;
+  const set = Object.getOwnPropertyDescriptor(fr.win.HTMLTextAreaElement.prototype, "value").set;
+  set.call(ta, value);
+  ta.dispatchEvent(new fr.win.Event("input", { bubbles: true }));
+}
+
+function toStageFromFrame(frameSelector, rect) {
+  const box = $(frameSelector);
+  const bx = parseFloat(box.style.left || getComputedStyle(box).left);
+  const by = parseFloat(box.style.top || getComputedStyle(box).top);
+  const scale = 1664 / 1440;
+  return { x: bx + (rect.left + rect.width / 2) * scale, y: by + (rect.top + rect.height / 2) * scale };
+}
+
+// ---------- Hero score layout (Lines A & B = paragraph 1 groups 0 & 1) ----------
+function styleFor(tok, g, ti, mode) {
+  if (mode < 2) return { wt: 440, size: 1, col: SOFT };
+  if (g.nucleus === ti || tok.stress === 2) return { wt: 660, size: 1, col: INK };
+  if (g.anchor === ti) return { wt: 600, size: 1, col: INK };
+  if (tok.stress === 0) return mode >= 3 ? { wt: 390, size: 0.86, col: MUTED } : { wt: 440, size: 1, col: SOFT };
+  return { wt: 440, size: 1, col: SOFT };
+}
+function measureHero(groups, mode, fs) {
+  const host = $("#hero-score");
+  const box = document.createElement("div");
+  box.style.cssText = `position:absolute;left:0;top:0;width:1560px;visibility:hidden;font-size:${fs}px;line-height:1.58;letter-spacing:-0.012em;font-family:var(--font-geist),system-ui,sans-serif`;
+  const spans = [];
+  const add = (parent, tok, g, ti) => {
+    const st = styleFor(tok, g, ti, mode);
+    const s = document.createElement("span"); s.textContent = tok.text;
+    s.style.cssText = `font-weight:${st.wt};font-size:${st.size}em`;
+    parent.appendChild(s); spans.push({ s, st });
+  };
+  if (mode === 0) {
+    const p = document.createElement("div");
+    groups.forEach((g) => g.tokens.forEach((tok, ti) => { if (spans.length) p.append(" "); add(p, tok, g, ti); }));
+    box.append(p);
+  } else {
+    groups.forEach((g, gi) => {
+      const d = document.createElement("div");
+      const mb = gi === groups.length - 1 ? 0 : PAUSE[g.pause] || 0;
+      d.style.cssText = `margin-top:${gi ? 0.35 : 0}em;margin-bottom:${mb * 0.5}em`;
+      g.tokens.forEach((tok, ti) => { if (ti) d.append(" "); add(d, tok, g, ti); });
+      box.append(d);
+    });
+  }
+  host.appendChild(box);
+  const b0 = box.getBoundingClientRect();
+  const rects = spans.map(({ s, st }) => {
+    const r = s.getBoundingClientRect();
+    return { x: (r.left - b0.left) / K, y: (r.top - b0.top) / K, w: r.width / K, h: r.height / K, fs: fs * st.size, wt: st.wt, col: st.col };
+  });
+  box.remove();
+  return { rects };
+}
+function mixRect(a, b, p) {
+  return { x: lerp(a.x, b.x, p), y: lerp(a.y, b.y, p), w: lerp(a.w, b.w, p), h: lerp(a.h, b.h, p), fs: lerp(a.fs, b.fs, p), wt: lerp(a.wt, b.wt, p), col: p <= 0 ? a.col : p >= 1 ? b.col : [a.col, b.col, p] };
+}
+function colOf(c) { return Array.isArray(c) ? mixc(c[0], c[1], c[2]) : c; }
+
+function buildHero(groups, fs) {
+  const layouts = [0, 1, 2, 3].map((m) => measureHero(groups, m, fs));
+  const sc = $("#hero-score");
+  const toks = [];
+  let charIdxA = 0, charIdxB = 0;
+  groups.forEach((g, gi) => g.tokens.forEach((tok, ti) => {
+    const el = document.createElement("span"); el.className = "tok";
+    const chars = [];
+    for (const ch of tok.text) {
+      const cs = document.createElement("span");
+      cs.textContent = ch;
+      el.appendChild(cs);
+      chars.push({ el: cs, gi, idx: gi === 0 ? charIdxA++ : charIdxB++ });
+    }
+    if (gi === 0) charIdxA++; else charIdxB++; // space
+    sc.appendChild(el);
+    const o = { tok, g, gi, ti, el, chars, nuc: g.nucleus === ti, anc: g.anchor === ti, weak: tok.stress === 0 && g.nucleus !== ti && g.anchor !== ti };
+    if (o.nuc && gi === 1) { o.ul = document.createElement("div"); o.ul.className = "ul"; sc.appendChild(o.ul); }
+    if (o.anc && gi === 1) { o.dot = document.createElement("div"); o.dot.className = "dot"; sc.appendChild(o.dot); }
+    toks.push(o);
+  }));
+  const lines = groups.map((g, gi) => {
+    const tone = document.createElement("span"); tone.className = "tone";
+    tone.innerHTML = TONES[g.tone] || "";
+    sc.appendChild(tone);
+    return { g, gi, tone, toks: toks.filter((t) => t.gi === gi) };
+  });
+  const svgNS = "http://www.w3.org/2000/svg";
+  const svg = document.createElementNS(svgNS, "svg");
+  svg.setAttribute("class", "over");
+  sc.appendChild(svg);
+  const links = [];
+  toks.forEach((o, k) => {
+    if (o.tok.link && toks[k + 1] && toks[k + 1].gi === o.gi) {
+      const p = document.createElementNS(svgNS, "path");
+      p.setAttribute("fill", "none"); p.setAttribute("stroke", "#2e5b4e"); p.setAttribute("stroke-width", "3.8"); p.setAttribute("stroke-linecap", "round");
+      svg.appendChild(p); links.push({ a: o, b: toks[k + 1], p });
+    }
+  });
+  return { groups, layouts, toks, lines, links, totalCharsA: Math.max(1, charIdxA - 1), totalCharsB: Math.max(1, charIdxB - 1) };
+}
+
+function f0At(rt) {
+  const arr = TONE.f0;
+  let prev = null;
+  for (const [tt, hz] of arr) {
+    if (tt >= rt) {
+      if (!prev) return hz;
+      if (hz <= 0 || prev[1] <= 0) return hz > 0 ? hz : prev[1];
+      const f = (rt - prev[0]) / Math.max(1e-4, tt - prev[0]);
+      return prev[1] + (hz - prev[1]) * f;
+    }
+    prev = [tt, hz];
+  }
+  return 0;
+}
+
+async function init() {
+  ["#studio-layer", "#studioA", "#studioB", "#wave-wrap", "#dark", "#print", "#end", "#hero-pill"].forEach((s) => show($(s), 0));
+  const stage = $("#stage");
+  K = innerWidth / 1920;
+  stage.style.transform = `scale(${K})`;
+
+  const get = async (p) => { const r = await fetch(p); if (!r.ok) throw new Error(p + " " + r.status); return r.json(); };
+  const [score, tone, para0] = await Promise.all([get("data/score.json"), get("data/tone.json"), get("data/para0.json")]);
+  SCORE = score; TONE = tone; PARA0 = para0;
+  SCRIPT = score.paragraphs.map((p) => p.text).join("\n\n");
+
+  const A = await loadFrame("A");
+  document.documentElement.className = A.doc.documentElement.className;
+  for (const lk of A.doc.querySelectorAll('link[rel="stylesheet"]')) {
+    const c = document.createElement("link"); c.rel = "stylesheet"; c.href = lk.href; document.head.appendChild(c);
+  }
+  const gotItA = visibleButton(A.doc, "Got it"); if (gotItA) gotItA.click();
+  setTA(A, "");
+  await sleep(300);
+
+  const B = await loadFrame("B");
+  setTA(B, SCRIPT);
+  await sleep(250);
+  const natB = [...B.doc.querySelectorAll('[role="radio"], button')].find((el) => /Natural flow/i.test(el.textContent || ""));
+  if (natB) natB.click();
+  await sleep(150);
+  const bb = await waitFor(() => anyVisibleButton(B.doc, "Score this script") || anyVisibleButton(B.doc, "Score again"), 20000, "B score btn");
+  bb.click();
+  await waitFor(() => B.doc.querySelectorAll(".score-line").length >= 6, 60000, "B score lines");
+  const gotItB = visibleButton(B.doc, "Got it"); if (gotItB) gotItB.click();
+  await sleep(300);
+
+  // Inject pure CSS layer toggle helpers into B
+  const layerCss = B.doc.createElement("style");
+  layerCss.textContent = `
+    .score.hide-focus .score-token[data-nucleus="true"] { text-decoration-color: transparent !important; font-weight: 450 !important; }
+    .score.hide-focus .score-token[data-anchor="true"] { font-weight: 450 !important; }
+    .score.hide-focus .score-token[data-anchor="true"]::after { opacity: 0 !important; }
+    .score.hide-focus .score-peak { background: transparent !important; }
+    .score.hide-weak .score-token[data-stress="0"] { font-size: 1em !important; opacity: 1 !important; color: inherit !important; }
+    .score.hide-links .score-link, .score.hide-links .score-join-mark { opacity: 0 !important; }
+    .score.hide-tones .score-contour { opacity: 0 !important; }
+    button.film-toggle-pulse { outline: 2px solid #c2412b !important; outline-offset: 2px; background: rgba(194,65,43,.10) !important; }
+  `;
+  B.doc.head.appendChild(layerCss);
+
+  const C = await loadFrame("C");
+  setTA(C, SCRIPT);
+  await sleep(250);
+  const cb = await waitFor(() => visibleButton(C.doc, "Score this script") || visibleButton(C.doc, "Score again"), 20000, "C score btn");
+  cb.click();
+  await waitFor(() => C.doc.querySelectorAll(".score-line").length >= 6, 60000, "C score");
+  const gotItC = visibleButton(C.doc, "Got it"); if (gotItC) gotItC.click();
+  await sleep(250);
+  (await waitFor(() => visibleButton(C.doc, "Rehearse"), 20000, "C rehearse")).click();
+  F.C.tp = await waitFor(() => C.doc.querySelector(".teleprompter"), 20000, "teleprompter");
+  let best = null, bestD = 0;
+  for (const e of C.doc.querySelectorAll(".teleprompter, .teleprompter *")) {
+    const d = e.scrollHeight - e.clientHeight, oy = getComputedStyle(e).overflowY;
+    if (d > bestD && (oy === "auto" || oy === "scroll")) { best = e; bestD = d; }
+  }
+  F.C.scroller = best;
+
+  F.B.lines = [...B.doc.querySelectorAll(".score-line")];
+  F.B.scoreEl = F.B.lines[0].closest(".score");
+  for (const e of B.doc.querySelectorAll(".score-contour[data-tone]")) if (!TONES[e.dataset.tone]) TONES[e.dataset.tone] = e.outerHTML;
+  for (const e of B.doc.querySelectorAll(".score-link")) { const k = e.dataset.kind || "liaison"; if (!LINKS[k]) LINKS[k] = e.outerHTML; }
+
+  F.B.scrollY = 0;
+  B.win.scrollTo(0, 0);
+  A.win.scrollTo(0, 0);
+  await sleep(200);
+
+  F.A.scoreBtn = anyVisibleButton(A.doc, "Score this script") || anyVisibleButton(A.doc, "Score again");
+  F.A.scorePos = F.A.scoreBtn ? toStageFromFrame("#studioA", F.A.scoreBtn.getBoundingClientRect()) : { x: 480, y: 660 };
+  F.B.playBtn = B.doc.querySelector(".score-block-play");
+  F.B.playPos = F.B.playBtn ? toStageFromFrame("#studioB", F.B.playBtn.getBoundingClientRect()) : { x: 420, y: 420 };
+  F.B.rehearseBtn = visibleButton(B.doc, "Rehearse");
+  F.B.rehearsePos = F.B.rehearseBtn ? toStageFromFrame("#studioB", F.B.rehearseBtn.getBoundingClientRect()) : { x: 1400, y: 260 };
+
+  // Find layer toggle buttons in B
+  F.B.toggles = {};
+  for (const [key, needle] of [["focus", "focus"], ["weak", "weak"], ["links", "link"], ["tones", "tone"]]) {
+    const btn = [...B.doc.querySelectorAll("button")].find((b) => (b.textContent || "").trim().toLowerCase().includes(needle));
+    if (btn) F.B.toggles[key] = btn;
+  }
+
+  // Measure target rect of line B inside studioB (in stage coordinates) for Beat 4 matched move
+  const targetLineB = F.B.lines[3];
+  const tr = targetLineB.getBoundingClientRect();
+  const sRatio = 1664 / 1440;
+  F.B.lineBStage = {
+    x: 128 + tr.left * sRatio,
+    y: 108 + tr.top * sRatio,
+    fs: parseFloat(getComputedStyle(targetLineB).fontSize) * sRatio,
+  };
+
+  // Print sheet clone
+  const sheetClone = F.B.scoreEl.cloneNode(true);
+  sheetClone.querySelectorAll(".score-line").forEach((l) => l.classList.remove("score-line--current", "score-line--block-active"));
+  $("#print-body").appendChild(sheetClone);
+
+  // Build waveform bars (64 bars)
+  const peaks = para0.peaks;
+  const barsHost = $("#wave-bars");
+  const NBARS = 72;
+  for (let i = 0; i < NBARS; i++) {
+    const idx = Math.floor((i / NBARS) * peaks.length);
+    const v = peaks[idx] || 0;
+    const bar = document.createElement("i");
+    bar.style.height = `${Math.max(12, Math.round(14 + v * 86))}%`;
+    barsHost.appendChild(bar);
+  }
+
+  // Build hero lines (Paragraph 1 groups 0 & 1)
+  HERO = buildHero(score.paragraphs[1].groups.slice(0, 2), 48);
+
+  // Typing events for SFX
+  const charTimesA = [];
+  for (let i = 0; i < HERO.totalCharsA; i += 2) {
+    charTimesA.push(Number((T.typeA0 + (i / HERO.totalCharsA) * (T.typeA1 - T.typeA0)).toFixed(3)));
+  }
+  const charTimesB = [];
+  for (let i = 0; i < HERO.totalCharsB; i += 2) {
+    charTimesB.push(Number((T.typeB0 + (i / HERO.totalCharsB) * (T.typeB1 - T.typeB0)).toFixed(3)));
+  }
+  window.EVENTS = { dur: DUR, T, charTimesA, charTimesB };
+
+  ["#studio-layer", "#studioA", "#studioB", "#wave-wrap", "#dark", "#print", "#end", "#hero-pill"].forEach((s) => show($(s), 0));
+  await document.fonts.ready;
+  await sleep(200);
+  window.seek(0);
+  window.READY = true;
+  window.DUR = DUR;
+}
+
+function renderHeroAndReveal(t) {
+  const heroLayer = $("#hero-layer");
+  const studioLayer = $("#studio-layer");
+  const studioA = $("#studioA"), studioB = $("#studioB");
+
+  if (t >= T.cutHands) {
+    show(heroLayer, 0);
+    return;
+  }
+
+  // Hero score progress
+  const L = HERO.layouts;
+  const pBreath = ease(prog(t, T.breath, 0.70));
+  const pStress = ease(prog(t, T.focus, 0.55));
+  const pWeak = ease(prog(t, T.weak, 0.55));
+
+  const rects = HERO.toks.map((o, k) => {
+    let r = L[0].rects[k];
+    r = mixRect(r, L[1].rects[k], pBreath);
+    r = mixRect(r, L[2].rects[k], pStress);
+    r = mixRect(r, L[3].rects[k], pWeak);
+    return r;
+  });
+
+  const typedA = prog(t, T.typeA0, T.typeA1 - T.typeA0) * HERO.totalCharsA;
+  const typedB = prog(t, T.typeB0, T.typeB1 - T.typeB0) * HERO.totalCharsB;
+
+  HERO.toks.forEach((o, k) => {
+    const r = rects[k];
+    o.el.style.left = r.x + "px";
+    o.el.style.top = r.y + "px";
+    o.el.style.fontSize = r.fs + "px";
+    o.el.style.fontWeight = r.wt.toFixed(0);
+    o.el.style.color = colOf(r.col);
+    o._r = r;
+
+    // Fade line A out slightly during zoomIn & focus/tone, then bring back at LINK
+    let lineOp = 1;
+    if (o.gi === 0) {
+      const dim = ease(prog(t, T.zoomIn0 + 0.3, 0.8)) * (1 - ease(prog(t, T.link - 0.15, 0.55)));
+      lineOp = 1 - dim * 0.88;
+    }
+    o.el.style.opacity = lineOp;
+    const lim = o.gi === 0 ? typedA : typedB;
+    for (const c of o.chars) c.el.style.opacity = c.idx < lim ? 1 : 0;
+
+    if (o.ul) {
+      const p = ease(prog(t, T.focus, 0.50));
+      const fadeTone = ease(prog(t, T.tone + 1.15, 0.45));
+      const st = o.ul.style;
+      st.left = r.x + "px"; st.top = r.y + r.h * 0.84 + r.fs * 0.08 + "px";
+      st.width = r.w + "px"; st.height = Math.max(3, r.fs * 0.07) + "px";
+      st.transform = `scaleX(${p})`;
+      st.opacity = p > 0 ? lineOp * (1 - fadeTone) : 0;
+    }
+    if (o.dot) {
+      const p = expo(prog(t, T.focus + 0.35, 0.35));
+      const d = r.fs * 0.25, st = o.dot.style;
+      st.width = st.height = d + "px";
+      st.left = r.x + r.w / 2 - d / 2 + "px";
+      st.top = r.y + r.h * 0.90 + r.fs * 0.08 + "px";
+      st.opacity = 0.72 * p * lineOp;
+      st.transform = `scale(${0.4 + 0.6 * p})`;
+    }
+  });
+
+  // Tone mark on line B ("delivery.") settles after F0 trace
+  const lnB = HERO.lines[1];
+  const nucB = lnB.toks.find((x) => x.nuc);
+  const pToneMark = expo(prog(t, T.tone + 1.25, 0.45));
+  const stTone = lnB.tone.style;
+  stTone.left = (nucB._r.x - 0.04 * nucB._r.fs) + "px";
+  stTone.top = (nucB._r.y + nucB._r.h * 0.72) + "px";
+  stTone.width = (nucB._r.w + 0.08 * nucB._r.fs) + "px";
+  stTone.height = (nucB._r.fs * 0.44) + "px";
+  stTone.opacity = pToneMark;
+  stTone.transform = `scale(${0.75 + 0.25 * pToneMark})`;
+  HERO.lines[0].tone.style.opacity = 0;
+
+  // Links on line A ("Most of us")
+  HERO.links.forEach((lk, idx) => {
+    const p = expo(prog(t, T.link + idx * 0.16, 0.45));
+    const a = lk.a._r, b = lk.b._r;
+    const x1 = a.x + a.w * 0.7, y1 = a.y + a.h * 0.92;
+    const x2 = b.x + b.w * 0.3, y2 = b.y + b.h * 0.92;
+    const len = Math.hypot(x2 - x1, y2 - y1);
+    lk.p.setAttribute("d", `M${x1} ${y1} C ${x1 + len * 0.3} ${y1 + 22}, ${x2 - len * 0.3} ${y2 + 22}, ${x2} ${y2}`);
+    lk.p.style.opacity = p;
+    const total = lk.p.getTotalLength ? lk.p.getTotalLength() : 90;
+    lk.p.style.strokeDasharray = total;
+    lk.p.style.strokeDashoffset = total * (1 - p);
+  });
+
+  // Flatline -> Live F0 contour under/over line B
+  const firstB = HERO.lines[1].toks[0]._r;
+  const lastB = HERO.lines[1].toks[HERO.lines[1].toks.length - 1]._r;
+  const x0 = 180 + firstB.x, x1 = 180 + lastB.x + lastB.w;
+  const base = 365 + firstB.y + firstB.h + 26;
+  const f0FadeOut = 1 - prog(t, T.tone + 1.95, 0.45);
+  const f0Draw = prog(t, T.tone, T.toneDur);
+  const f0Active = ease(prog(t, T.tone - 0.15, 0.3));
+  const f0Svg = $("#f0-svg");
+  f0Svg.style.opacity = (t < 0.2 ? prog(t, 0.2, 0.4) : 1) * f0FadeOut * (1 - prog(t, T.link, 0.25));
+
+  const pts = [];
+  const N = 180;
+  for (let n = 0; n <= N; n++) {
+    const frac = n / N;
+    const x = lerp(180, 1740, frac);
+    let dy = 0;
+    if (x >= x0 && x <= x1 && f0Active > 0) {
+      const u = (x - x0) / Math.max(1, x1 - x0);
+      if (u <= f0Draw) {
+        const hz = f0At(u * T.toneDur);
+        if (hz > 0) dy = -((hz - 190) / 110) * 34 * f0Active;
+      }
+    }
+    pts.push(`${x.toFixed(1)},${(base + dy).toFixed(1)}`);
+  }
+  $("#f0-path").setAttribute("d", "M" + pts.join(" L"));
+  const dotU = t < T.tone ? ((t / 2.2) % 1) : lerp((x0 - 180) / 1560, (x1 - 180) / 1560, f0Draw);
+  $("#f0-dot").setAttribute("cx", lerp(180, 1740, clamp(dotU, 0, 1)).toFixed(1));
+  $("#f0-dot").setAttribute("cy", base.toFixed(1));
+  $("#f0-dot").style.opacity = t < T.tone + T.toneDur ? 1 : 0;
+
+  // Labels: YOUR SCRIPT (0..7.8 s), mark pill (8..15.8 s)
+  const labOp = (1 - prog(t, 7.6, 0.35)) * prog(t, 0.15, 0.35);
+  $("#hero-label").style.opacity = labOp;
+
+  const marks = [["BREATH", T.breath], ["WEAK", T.weak], ["FOCUS", T.focus], ["TONE", T.tone], ["LINK", T.link]];
+  let mName = "";
+  for (const [nm, ts] of marks) if (t >= ts) mName = nm;
+  const pillOp = mName ? (1 - prog(t, T.reveal - 0.15, 0.25)) : 0;
+  show($("#hero-pill"), pillOp);
+  if (mName) $("#hero-pill span").textContent = mName;
+
+  // Virtual camera: zoom into line B (6.2..14.2), tilt up for LINK (14.2..15.8), dolly out into studioB at Reveal (16.0..18.4)
+  const zIn = ease(prog(t, T.zoomIn0, T.zoomInDur));
+  const zBackLink = ease(prog(t, T.link - 0.1, 0.70));
+  const zRev = ease(prog(t, T.reveal, T.revealDur));
+
+  // Center of line B in cam space:
+  const bCx = 180 + (firstB.x + lastB.x + lastB.w) / 2;
+  const bCy = 365 + firstB.y + firstB.h / 2;
+  const camS1 = lerp(1.0, 1.92, zIn);
+  const camS2 = lerp(camS1, 1.48, zBackLink);
+
+  // Target scale/offset at reveal end matches F.B.lineBStage
+  const revScale = F.B.lineBStage.fs / 48; // ~0.43
+  const camS = lerp(camS2, revScale, zRev);
+
+  const tx2 = lerp(960 - bCx * camS2, 960 - (180 + 400) * camS2, zBackLink * 0.5);
+  const ty2 = lerp(540 - bCy * camS2, 540 - (365 + 45) * camS2, zBackLink);
+  const tx1 = lerp(0, 960 - bCx * camS1, zIn);
+  const ty1 = lerp(0, 540 - bCy * camS1, zIn);
+  const curTx = lerp(tx1, tx2, zBackLink);
+  const curTy = lerp(ty1, ty2, zBackLink);
+
+  const revTx = F.B.lineBStage.x - (180 + firstB.x) * revScale;
+  const revTy = F.B.lineBStage.y - (365 + firstB.y) * revScale;
+
+  const finalTx = lerp(curTx, revTx, zRev);
+  const finalTy = lerp(curTy, revTy, zRev);
+
+  $("#cam").style.transform = `translate(${finalTx.toFixed(2)}px, ${finalTy.toFixed(2)}px) scale(${camS.toFixed(4)})`;
+
+  // Crossfade hero -> studioB smoothly around reveal end
+  const heroOut = 1 - prog(t, T.reveal + 0.65, 0.55);
+  show(heroLayer, heroOut);
+
+  const stOn = prog(t, T.reveal + 0.35, 0.75);
+  show(studioLayer, stOn);
+  show(studioA, 0);
+  show(studioB, stOn);
+  if (stOn > 0) {
+    const sc = lerp(1.14, 1.0, zRev);
+    studioB.style.transform = `scale(${sc.toFixed(4)})`;
+    const capP = expo(prog(t, T.caption, 0.55));
+    show($("#reveal-caption"), capP);
+    $("#reveal-caption").style.transform = `translateY(${((1 - capP) * 14).toFixed(2)}px)`;
+  } else {
+    show($("#reveal-caption"), 0);
+  }
+}
+
+function renderHandsOnAndListen(t) {
+  if (t < T.cutHands || t >= T.print + 0.2) {
+    if (t >= T.print + 0.2) show($("#studio-layer"), 0);
+    show($("#wave-wrap"), 0);
+    return;
+  }
+  const studioLayer = $("#studio-layer");
+  const studioA = $("#studioA"), studioB = $("#studioB");
+  const outAtPrint = 1 - prog(t, T.print - 0.1, 0.35);
+  show(studioLayer, outAtPrint);
+  show($("#reveal-caption"), 0);
+  studioB.style.transform = "scale(1)";
+
+  const onA = 1 - prog(t, T.showB, 0.22);
+  const onB = prog(t, T.showB, 0.22);
+  show(studioA, onA);
+  show(studioB, onB);
+
+  if (onA > 0 && F.A) {
+    const pasted = prog(t, T.paste0, T.pasteDur);
+    setTA(F.A, SCRIPT.slice(0, Math.floor(pasted * SCRIPT.length)));
+  }
+
+  if (onB > 0 && F.B) {
+    F.B.win.scrollTo(0, F.B.scrollY);
+    // Paragraph landing in Beat 5, then full opacity afterwards
+    const p0Op = expo(prog(t, T.para0In, 0.38));
+    const p1Op = expo(prog(t, T.para1In, 0.38));
+    F.B.lines.forEach((l, i) => {
+      l.style.opacity = i < 2 ? p0Op : p1Op;
+    });
+
+    // Layer toggle ripple in Beat 5
+    for (const tg of T.toggles) {
+      const active = t >= tg.off && t < tg.on;
+      F.B.scoreEl.classList.toggle("hide-" + tg.name, active);
+      const btn = F.B.toggles[tg.name];
+      if (btn) btn.classList.toggle("film-toggle-pulse", active);
+    }
+
+    // Beat 6: Listen (crisp Maya clip plays, speech ends at 3.73 s)
+    const listening = t >= T.listen && t < T.listen + 3.90;
+    const cur = !listening ? -1 : t < T.lineSwitch ? 0 : 1;
+    F.B.lines.forEach((l, i) => {
+      l.classList.toggle("score-line--block-active", listening && i < 2);
+      l.classList.toggle("score-line--current", i === cur);
+    });
+  }
+
+  // Waveform bar along bottom edge during Listen
+  const wOn = prog(t, T.listen - 0.1, 0.25) * (1 - prog(t, T.rehearse - 0.15, 0.3));
+  show($("#wave-wrap"), wOn);
+  if (wOn > 0) {
+    const frac = clamp((t - T.listen) / T.listenDur, 0, 1);
+    const bars = $("#wave-bars").children;
+    const hit = Math.floor(frac * bars.length);
+    for (let i = 0; i < bars.length; i++) bars[i].classList.toggle("on", i <= hit);
+  }
+}
+
+function renderRehearsePrintEnd(t) {
+  // Beat 7: Rehearse (dark stage clip-path reveal)
+  const dark = $("#dark");
+  const darkOn = prog(t, T.rehearse, 0.35) * (1 - prog(t, T.print, 0.35));
+  show(dark, darkOn);
+  if (darkOn > 0) {
+    const cp = ease(prog(t, T.rehearse, 0.55));
+    const px = F.B.rehearsePos ? F.B.rehearsePos.x : 1400;
+    const py = F.B.rehearsePos ? F.B.rehearsePos.y : 260;
+    if (cp < 0.999) {
+      const r = 30 + cp * 2400;
+      dark.style.clipPath = `circle(${r.toFixed(1)}px at ${px.toFixed(1)}px ${py.toFixed(1)}px)`;
+    } else {
+      dark.style.clipPath = "none";
+    }
+    if (F.C && F.C.scroller) {
+      const sp = ease(prog(t, T.rehearse + 0.45, 3.2));
+      F.C.scroller.scrollTop = sp * (F.C.scroller.scrollHeight - F.C.scroller.clientHeight);
+    }
+  } else {
+    dark.style.clipPath = "none";
+  }
+
+  // Beat 8: Print sheet
+  const pr = $("#print");
+  const prOn = prog(t, T.print, 0.40) * (1 - prog(t, T.end, 0.35));
+  show(pr, prOn);
+  if (prOn > 0) {
+    const p = expo(prog(t, T.print, 0.50));
+    const drift = Math.max(0, t - T.print) * 0.004;
+    $("#print .sheet").style.transform = `translateY(${((1 - p) * 44).toFixed(2)}px) scale(${(0.96 + 0.04 * p + drift).toFixed(4)})`;
+    $("#print .sheet").style.opacity = p;
+  }
+
+  // Beat 9: End card
+  const end = $("#end");
+  const endOn = prog(t, T.end, 0.40);
+  show(end, endOn);
+  if (endOn > 0) {
+    const dt = Math.max(0, t - T.end);
+    const p = expo(prog(t, T.end, 0.50));
+    const pTag = expo(prog(t, T.end + 0.25, 0.50));
+    const pUrl = expo(prog(t, T.endUrl, 0.45));
+    $("#end .logo").style.opacity = p;
+    $("#end .logo").style.transform = `translateY(${((1 - p) * 16).toFixed(2)}px) scale(${(0.94 + 0.06 * p + dt * 0.003).toFixed(4)})`;
+    $("#end .word").style.opacity = p;
+    $("#end .word").style.transform = `translateY(${((1 - p) * 18).toFixed(2)}px)`;
+    $("#end .tag").style.opacity = pTag;
+    $("#end .tag").style.transform = `translateY(${((1 - pTag) * 14).toFixed(2)}px)`;
+    $("#end .url").style.opacity = pUrl;
+    $("#end .url b").style.transform = `scaleX(${ease(prog(t, T.endUrl + 0.20, 0.55))})`;
+    $("#end .beta").style.opacity = expo(prog(t, T.endBeta, 0.40));
+  }
+}
+
+function renderTouch(t) {
+  const taps = [
+    { ts: T.tapScore, pos: F.A && F.A.scorePos },
+    { ts: T.tapPlay, pos: F.B && F.B.playPos },
+    { ts: T.rehearse, pos: F.B && F.B.rehearsePos },
+  ];
+  let best = null;
+  for (const tp of taps) if (t >= tp.ts && t < tp.ts + 0.45 && (!best || tp.ts > best.ts)) best = tp;
+  const el = $("#touch");
+  if (!best || !best.pos) { el.style.opacity = 0; return; }
+  const p = (t - best.ts) / 0.45;
+  el.style.opacity = 1 - p;
+  el.style.transform = `scale(${0.4 + p * 1.2})`;
+  el.style.left = best.pos.x + "px";
+  el.style.top = best.pos.y + "px";
+}
+
+window.seek = function (t) {
+  renderHeroAndReveal(t);
+  renderHandsOnAndListen(t);
+  renderRehearsePrintEnd(t);
+  renderTouch(t);
+};
+
+init().catch((e) => { console.error(e); document.title = "ERROR " + e.message; });
+</script>
+</body>
+</html>

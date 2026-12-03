@@ -30,6 +30,9 @@ docs/evaluation/screenshots/score-audit/
 # Agent/session archives are not part of the project.
 dsh-session-*.zip
 
+# Portable agent toolchain and HOME (local only).
+.agent-tools/
+
 # Promo video production tooling: build artifacts, venv, and binaries aren't versioned.
 promo-src/.venv/
 promo-src/node_modules/
@@ -37,3 +40,19 @@ promo-src/build/
 promo-src/out/
 promo-src/final/
 promo-src/__pycache__/
+
+# Xiaohongshu promo: venv, rendered outputs and bytecode are not versioned.
+promo-src/xhs/.venv/
+promo-src/xhs/out/
+promo-src/xhs/__pycache__/
+promo-src/film-a/out/
+promo-src/film-b/out/
+promo-src/film-*/__pycache__/
+__pycache__/
+docs/evaluation/screenshots/line-follow/
+docs/evaluation/screenshots/visual-grammar/
+promo-src/film-b/grain.png
+promo-src/film-b/site/
+promo-src/xhs/assets/
+promo-src/xhs/bin/
+promo-src/xhs/overlays/
