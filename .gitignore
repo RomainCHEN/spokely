@@ -45,6 +45,7 @@ blob-report/
 /docs/evaluation/
 /docs/plans/
 /docs/ci/
+/docs/screenshots/
 /docs/visual-grammar.md
 dsh-session-*.zip
 __pycache__/
