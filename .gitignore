@@ -1,0 +1,50 @@
+# Dependencies and build output
+node_modules/
+.next/
+out/
+*.tsbuildinfo
+next-env.d.ts
+
+# Environment
+.env
+.env.*
+!.env.example
+
+# Vercel
+.vercel/
+
+# OS and editor
+.DS_Store
+*.log
+
+# Test output
+test-results/
+playwright-report/
+blob-report/
+
+# Scratch
+.tmp/
+.scratch/
+
+# Agent files: `next dev` regenerates AGENTS.md
+/AGENTS.md
+.claude/
+
+# Local-only material: kept on this machine, not in the repository
+/.agent-tools/
+/APIs/
+/inspiration/
+/research/
+/scripts/
+/tests/
+/promo-src/
+/playwright.config.ts
+/vitest.config.mts
+/CHANGELOG.md
+/CONTRIBUTING.md
+/docs/evaluation/
+/docs/plans/
+/docs/ci/
+/docs/visual-grammar.md
+dsh-session-*.zip
+__pycache__/
