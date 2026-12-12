@@ -124,6 +124,9 @@ async function scoreDemo(page: Page) {
 
 for (const viewport of VIEWPORTS) {
   test(`axe: public pages are clean at ${viewport.name} ${viewport.width}x${viewport.height}`, async ({ page }) => {
+    // A cold dev server compiles each route on the first request; the four-page
+    // loop needs more than the 30 s default when four workers start together.
+    test.setTimeout(60_000);
     await page.setViewportSize(viewport);
     for (const path of PUBLIC_PATHS) {
       await page.goto(path);
@@ -133,6 +136,8 @@ for (const viewport of VIEWPORTS) {
   });
 
   test(`axe: the scored studio and teleprompter are clean at ${viewport.name} ${viewport.width}x${viewport.height}`, async ({ page }) => {
+    // Same cold-start compile cost as the public-page loop.
+    test.setTimeout(60_000);
     await page.setViewportSize(viewport);
     await scoreDemo(page);
     await expect(page.locator(".score-line").first()).toBeVisible();
