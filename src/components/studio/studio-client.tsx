@@ -80,6 +80,16 @@ const NO_LINES: ReadonlySet<string> = new Set();
 /** The server withheld this clip because it failed verification. */
 class UnverifiedClipError extends Error {}
 
+/** The annotation request failed in a way the user can act on. */
+type AnnotationFailureKind = "budget" | "rate" | "config" | "server" | "stream" | "truncated";
+
+class AnnotationFailure extends Error {
+  constructor(message: string, readonly kind: AnnotationFailureKind) {
+    super(message);
+    this.name = "AnnotationFailure";
+  }
+}
+
 type Phase = "idle" | "scoring" | "ready" | "error";
 
 interface Session {
@@ -170,6 +180,7 @@ export function StudioClient() {
     lines: NO_LINES,
   });
   const [checkingAudio, setCheckingAudio] = useState(false);
+  const [firstAudioWait, setFirstAudioWait] = useState(false);
 
   const abortRef = useRef<AbortController | null>(null);
   const previewRef = useRef<HTMLDivElement>(null);
@@ -205,6 +216,8 @@ export function StudioClient() {
   const words = useMemo(() => tokenizeScript(script).words, [script]);
   const tooLong = words > MAX_WORDS;
   const canScore = words >= 4 && !tooLong && phase !== "scoring";
+  const showShortHint = script.trim().length > 0 && words < 4;
+  const scriptLooksChinese = /[\u3400-\u9fff\uf900-\ufaff]/.test(script);
   const isStale = Boolean(
     score &&
       (scoredScript !== script ||
@@ -212,6 +225,9 @@ export function StudioClient() {
         score.accent !== accent ||
         scoredDeep !== deep),
   );
+  // A current score needs no identical paid request: keep "Score again"
+  // disabled until the script or the settings change (then `isStale`).
+  const scoreUnchanged = Boolean(score) && !isStale;
 
   useEffect(() => {
     setPrintedAt(new Date().toLocaleDateString(lang === "zh" ? "zh-CN" : "en-US"));
@@ -335,6 +351,7 @@ export function StudioClient() {
       checkingTimerRef.current = null;
     }
     setCheckingAudio(false);
+    setFirstAudioWait(false);
     ttsAbortRef.current?.abort();
     ttsAbortRef.current = null;
     stopFollowRef.current?.();
@@ -401,7 +418,24 @@ export function StudioClient() {
       });
 
       if (!response.ok) {
-        const data = (await response.json().catch(() => ({}))) as { error?: string };
+        const data = (await response.json().catch(() => ({}))) as { error?: string; reason?: string };
+        if (response.status === 429) {
+          throw new AnnotationFailure(
+            data.reason === "budget"
+              ? "The shared daily demo budget is used up. Please come back tomorrow."
+              : "The scoring rate limit was reached.",
+            data.reason === "budget" ? "budget" : "rate",
+          );
+        }
+        if (response.status >= 500) {
+          // The route reports a missing provider key as a server error; name
+          // that case so it is not confused with a transient outage.
+          const notConfigured = /api[_ ]?key|not configured/i.test(data.error ?? "");
+          throw new AnnotationFailure(
+            data.error || `The studio could not score this script (${response.status}).`,
+            notConfigured ? "config" : "server",
+          );
+        }
         throw new Error(data.error || `The studio could not score this script (${response.status}).`);
       }
       if (!response.body) throw new Error("The studio returned no stream.");
@@ -454,7 +488,7 @@ export function StudioClient() {
           setPhase("ready");
           scrollToScore();
         } else if (event.type === "error") {
-          throw new Error(event.message);
+          throw new AnnotationFailure(event.message, "stream");
         }
       };
 
@@ -484,18 +518,38 @@ export function StudioClient() {
       }
 
       if (!sawDone) {
-        throw new Error("The score was cut off before it finished. Please score again.");
+        throw new AnnotationFailure("The score was cut off before it finished. Please score again.", "truncated");
       }
     } catch (caught) {
       if (controller.signal.aborted) return;
       const message = caught instanceof Error ? caught.message : "Something went wrong while scoring.";
       console.error("[spokely] annotation failed:", message);
-      setError(c.errorFallback);
+      let friendly = c.errorFallback;
+      if (caught instanceof AnnotationFailure) {
+        friendly =
+          caught.kind === "budget"
+            ? c.annotateBudget
+            : caught.kind === "rate"
+              ? c.annotateRate
+              : caught.kind === "config"
+                ? c.annotateConfig
+                : caught.kind === "server"
+                  ? c.loadError
+                  : caught.kind === "stream"
+                    ? c.annotateStream
+                    : c.annotateTruncated;
+      } else if (
+        caught instanceof TypeError ||
+        (caught instanceof DOMException && caught.name === "TimeoutError")
+      ) {
+        friendly = c.annotateNetwork;
+      }
+      setError(friendly);
       setScore(null);
       setPhase("error");
       scrollToScore();
     }
-  }, [script, preset, accent, deep, scrollToScore, cancelPlayback, clearPlaybackNotice, c.errorFallback, c.tooShort, c.tooLong]);
+  }, [script, preset, accent, deep, scrollToScore, cancelPlayback, clearPlaybackNotice, c.errorFallback, c.tooShort, c.tooLong, c.annotateBudget, c.annotateRate, c.annotateConfig, c.annotateNetwork, c.annotateStream, c.annotateTruncated, c.loadError]);
 
   const stop = useCallback(() => {
     abortRef.current?.abort();
@@ -616,6 +670,7 @@ export function StudioClient() {
       let nextToPrefetch = startAt;
       let skipped = 0;
       let consecutiveSkips = 0;
+      let playedAny = false;
       const playScore = score;
 
       // Marks or clears score lines whose audio was withheld. A mark stays
@@ -649,6 +704,10 @@ export function StudioClient() {
         setPaused(false);
         setAudioError(true);
         setTtsError(message);
+        // A failed read must not leave a stale "1/2" bar on screen.
+        setPlaybackProgress(null);
+        setCheckingAudio(false);
+        setFirstAudioWait(false);
       };
 
       const evictChunk = (index: number) => {
@@ -680,8 +739,12 @@ export function StudioClient() {
             signal: AbortSignal.any([controller.signal, AbortSignal.timeout(60_000)]),
           });
           if (!response.ok) {
-            if (response.status === 429) throw new Error(c.ttsLimit);
             const failure = (await response.json().catch(() => null)) as { reason?: unknown } | null;
+            // Keep the daily-budget "come back tomorrow" nuance distinct from
+            // the per-visitor rate limit.
+            if (response.status === 429) {
+              throw new Error(failure?.reason === "budget" ? c.ttsBudget : c.ttsLimit);
+            }
             // The server withheld a clip that did not say the script's words;
             // say so instead of reporting a generic outage.
             if (failure?.reason === "verification") throw new UnverifiedClipError(c.ttsUnverified);
@@ -785,10 +848,18 @@ export function StudioClient() {
           setPlaybackProgress(null);
           setActiveParagraph(null);
           if (skipped > 0) {
-            setAudioError(false);
-            setTtsError(
-              skipped === 1 ? t.score.skippedOne : t.score.skippedMany.replace("{count}", String(skipped)),
-            );
+            if (playedAny) {
+              setAudioError(false);
+              setTtsError(
+                skipped === 1 ? t.score.skippedOne : t.score.skippedMany.replace("{count}", String(skipped)),
+              );
+            } else {
+              // Every clip in this read was withheld, so nothing played. A
+              // "Finished." summary would describe a read that never happened.
+              setAudioError(true);
+              if (lastPlayRef.current?.id === id) lastPlayRef.current.failedAt = startAt;
+              setTtsError(t.score.skippedAll);
+            }
           }
           return;
         }
@@ -797,27 +868,27 @@ export function StudioClient() {
         setActiveParagraph(chunks[index]?.paragraphIndex ?? null);
         setPlaybackProgress({ index: index + 1, total: chunks.length });
         prefetch();
-        // This chunk's scheduled pause has already played, so a wait past
-        // CHECKING_NOTICE_MS is a real stall: say the audio is being checked
-        // rather than leave unexplained silence. Not for the first chunk,
-        // whose wait is the ordinary start-up load.
+        // The wait has already outlasted the ordinary start-up load: say the
+        // audio is being prepared, whether it is the first clip or a later one.
         clearCheckingTimer();
-        if (index > startAt) {
-          checkingTimerRef.current = window.setTimeout(() => {
-            checkingTimerRef.current = null;
-            if (token === playToken.current) setCheckingAudio(true);
-          }, CHECKING_NOTICE_MS);
-        }
+        checkingTimerRef.current = window.setTimeout(() => {
+          checkingTimerRef.current = null;
+          if (token !== playToken.current) return;
+          setCheckingAudio(true);
+          setFirstAudioWait(index === startAt);
+        }, CHECKING_NOTICE_MS);
         const settled = () => {
           if (token !== playToken.current) return;
           clearCheckingTimer();
           setCheckingAudio(false);
+          setFirstAudioWait(false);
         };
         fetchChunk(index)
           .then((url) => {
             settled();
             if (token !== playToken.current || controller.signal.aborted) return;
             consecutiveSkips = 0;
+            playedAny = true;
             markLines(chunks[index]?.lineIds ?? [id], false);
             const audio = unlockRef.current ?? new Audio();
             unlockRef.current = null;
@@ -947,7 +1018,11 @@ export function StudioClient() {
               fail(caught.message, index - consecutiveSkips + 1);
               return;
             }
-            fail(caught instanceof Error ? caught.message : c.ttsUnavailable, index);
+            const rawMessage = caught instanceof Error ? caught.message : c.ttsUnavailable;
+            // Never surface the browser's raw "Failed to fetch" here.
+            const networkFailure =
+              caught instanceof TypeError || /failed to fetch|load failed|networkerror/i.test(rawMessage);
+            fail(networkFailure ? c.ttsNetwork : rawMessage, index);
           });
       };
 
@@ -962,11 +1037,14 @@ export function StudioClient() {
       cancelPlayback,
       t.score.skippedOne,
       t.score.skippedMany,
+      t.score.skippedAll,
       c.audioError,
       c.autoplayBlocked,
       c.ttsUnavailable,
       c.ttsUnverified,
       c.ttsLimit,
+      c.ttsBudget,
+      c.ttsNetwork,
     ],
   );
 
@@ -1081,6 +1159,11 @@ export function StudioClient() {
                 placeholder={c.placeholder}
                 className="mt-3 min-h-[210px] w-full resize-y rounded-lg border border-transparent bg-transparent px-0 py-1 text-[15px] leading-[1.7] text-ink placeholder:text-muted focus:border-transparent focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent focus-visible:outline-offset-2"
               />
+              {showShortHint ? (
+                <p className="mt-1 rounded-md bg-paper px-2 py-1.5 text-[11px] leading-relaxed text-muted">
+                  {scriptLooksChinese ? c.englishHint : c.tooShort}
+                </p>
+              ) : null}
               {tooLong ? (
                 <p className="mt-1 rounded-md bg-accent-soft/50 px-2 py-1.5 text-[11px] text-accent-ink">
                   {c.tooLong}
@@ -1122,7 +1205,9 @@ export function StudioClient() {
               <button
                 type="button"
                 onClick={() => void handleScore()}
-                disabled={!canScore}
+                disabled={!canScore || scoreUnchanged}
+                title={scoreUnchanged ? c.scoreAgainHint : undefined}
+                aria-describedby={scoreUnchanged ? "score-again-hint" : undefined}
                 className={cn(
                   buttonClass("primary", "lg", "mt-4 w-full justify-between px-5"),
                   (!shownScore || phase === "scoring") && "hidden",
@@ -1138,6 +1223,11 @@ export function StudioClient() {
                   <ArrowRight size={16} />
                 )}
               </button>
+              {scoreUnchanged ? (
+                <p id="score-again-hint" className="mt-1.5 text-[10px] leading-relaxed text-muted">
+                  {c.scoreAgainHint}
+                </p>
+              ) : null}
 
               <div className="mt-3">
                 <PresetPicker value={preset} onChange={handlePresetChange} disabled={phase === "scoring"} />
@@ -1254,7 +1344,9 @@ export function StudioClient() {
             <p className="sr-only" role="status" aria-live="polite">
               {loadingGroup
                 ? checkingAudio
-                  ? t.score.checkingNext
+                  ? firstAudioWait
+                    ? t.score.preparingFirst
+                    : t.score.checkingNext
                   : t.score.loadingAudio
                 : playingGroup === "full" && activeParagraph != null
                   ? `${lang === "zh" ? `第 ${activeParagraph + 1} 段。` : `Paragraph ${activeParagraph + 1}. `}${
@@ -1370,7 +1462,7 @@ export function StudioClient() {
                       type="button"
                       onClick={() => window.print()}
                       disabled={!shownScore}
-                      className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-[12px] text-ink-soft transition hover:bg-paper disabled:opacity-40"
+                      className="flex min-h-11 w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-[12px] text-ink-soft transition hover:bg-paper disabled:opacity-40"
                     >
                       <Printer size={14} /> {c.print}
                     </button>
@@ -1378,7 +1470,7 @@ export function StudioClient() {
                       type="button"
                       onClick={() => void copyOriginal()}
                       disabled={!shownScore}
-                      className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-[12px] text-ink-soft transition hover:bg-paper disabled:opacity-40"
+                      className="flex min-h-11 w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-[12px] text-ink-soft transition hover:bg-paper disabled:opacity-40"
                     >
                       <Copy size={14} /> {copied === "original" ? c.copied : c.copyOriginal}
                     </button>
@@ -1386,7 +1478,7 @@ export function StudioClient() {
                       type="button"
                       onClick={() => void copyScore()}
                       disabled={!shownScore}
-                      className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-[12px] text-ink-soft transition hover:bg-paper disabled:opacity-40"
+                      className="flex min-h-11 w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-[12px] text-ink-soft transition hover:bg-paper disabled:opacity-40"
                     >
                       <Copy size={14} /> {copied === "score" ? c.copied : c.copy}
                     </button>
@@ -1394,7 +1486,7 @@ export function StudioClient() {
                       type="button"
                       onClick={downloadJson}
                       disabled={!shownScore}
-                      className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-[12px] text-ink-soft transition hover:bg-paper disabled:opacity-40"
+                      className="flex min-h-11 w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-[12px] text-ink-soft transition hover:bg-paper disabled:opacity-40"
                     >
                       <FileText size={14} /> {c.download}
                     </button>
@@ -1432,7 +1524,7 @@ export function StudioClient() {
                 {checkingAudio ? (
                   <span className="score-checking inline-flex items-center gap-1 text-[10px] text-muted">
                     <Loader2 size={10} className="animate-spin" />
-                    {t.score.checkingNext}
+                    {firstAudioWait ? t.score.preparingFirst : t.score.checkingNext}
                   </span>
                 ) : null}
                 <span className="font-mono text-[9px] tabular-nums text-muted">

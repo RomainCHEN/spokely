@@ -781,6 +781,8 @@ test("a clip withheld by verification says so instead of reporting an outage", a
 
   await expect(page.getByText(/couldn't confirm this reference audio said your words correctly/i)).toBeVisible();
   await expect(page.getByText(/reference voice is unavailable/i)).toHaveCount(0);
+  // The failed read must not leave a stale progress bar behind.
+  await expect(page.getByRole("progressbar")).toHaveCount(0);
   // Every clip was withheld: playback skipped the first two, then stopped at
   // the third in a row instead of skipping through the whole script.
   await expect(page.getByRole("button", { name: /Read the full script/i })).toBeVisible();
@@ -1053,4 +1055,175 @@ test("the current-line cue holds on pause and does not animate under reduced mot
   await page.waitForTimeout(1500);
   await expect(current).toContainText("The hard part is the delivery.");
   await expect(current).toHaveCount(1);
+});
+
+test("annotation failures show their own reason instead of one fallback", async ({ page }) => {
+  let mode: "budget" | "missing-key" | "network" = "budget";
+  await page.route("**/api/annotate", (route) => {
+    if (mode === "network") return route.abort("failed");
+    if (mode === "budget") {
+      return route.fulfill({
+        status: 429,
+        contentType: "application/json",
+        body: JSON.stringify({
+          error: "The shared daily demo budget is used up. Please come back tomorrow.",
+          reason: "budget",
+        }),
+      });
+    }
+    return route.fulfill({
+      status: 500,
+      contentType: "application/json",
+      body: JSON.stringify({ error: "DEEPSEEK_API_KEY is not configured" }),
+    });
+  });
+  await page.goto("/studio");
+  await page.fill("#script", DEMO_SCRIPT);
+
+  const alert = page.getByRole("alert").first();
+  const tryAgain = page.getByRole("button", { name: "Try again", exact: true });
+
+  await page.getByRole("button", { name: /Score this script/i }).first().click();
+  await expect(alert).toContainText("The shared daily demo budget is used up. Please come back tomorrow.");
+
+  mode = "missing-key";
+  await tryAgain.click();
+  await expect(alert).toContainText("Scoring isn't configured on this server right now. Please try again later.");
+  await expect(alert).not.toContainText("daily demo budget");
+
+  mode = "network";
+  await tryAgain.click();
+  await expect(alert).toContainText("The connection dropped while scoring. Check your network and try again.");
+  // The browser's raw failure text must never reach the alert.
+  await expect(page.getByText(/Failed to fetch/i)).toHaveCount(0);
+});
+
+test("a TTS daily-budget 429 says come back tomorrow, separate from the rate limit", async ({ page }) => {
+  await mockStudio(page, PASSAGE_SCORE);
+  let reason: "budget" | "rate" = "budget";
+  await page.route("**/api/tts", (route) =>
+    route.fulfill({
+      status: 429,
+      contentType: "application/json",
+      body: JSON.stringify({ error: "Voice preview limit reached.", reason }),
+    }),
+  );
+  await page.goto("/studio");
+  await page.fill("#script", DEMO_SCRIPT);
+  await page.getByRole("button", { name: /Score this script/i }).click();
+  await page.waitForFunction(() => document.querySelectorAll(".score-line").length > 3);
+
+  await page.getByRole("button", { name: /Read the full script/i }).click();
+  await expect(
+    page.getByText("The shared daily voice budget is used up. Please come back tomorrow."),
+  ).toBeVisible();
+  await expect(page.getByRole("progressbar")).toHaveCount(0);
+
+  reason = "rate";
+  await page.getByRole("button", { name: "Try again", exact: true }).click();
+  await expect(page.getByText("Too many voice previews. Try again later.")).toBeVisible();
+  await expect(page.getByRole("progressbar")).toHaveCount(0);
+  await expect(page.getByText(/come back tomorrow/i)).toHaveCount(0);
+});
+
+test("a network failure during playback is friendly and clears the progress bar", async ({ page }) => {
+  await mockStudio(page, PASSAGE_SCORE);
+  await page.route("**/api/tts", (route) => route.abort("failed"));
+  await page.goto("/studio");
+  await page.fill("#script", DEMO_SCRIPT);
+  await page.getByRole("button", { name: /Score this script/i }).click();
+  await page.waitForFunction(() => document.querySelectorAll(".score-line").length > 3);
+
+  await page.getByRole("button", { name: /Read the full script/i }).click();
+  await expect(
+    page.getByText("The connection dropped while loading audio. Check your network and try again."),
+  ).toBeVisible();
+  await expect(page.getByText(/Failed to fetch/i)).toHaveCount(0);
+  await expect(page.getByRole("progressbar")).toHaveCount(0);
+});
+
+test("a read where every clip was withheld says nothing played, not Finished", async ({ page }) => {
+  await mockStudio(page);
+  await page.route("**/api/tts", (route) => route.fulfill(WITHHELD));
+  await page.goto("/studio");
+  await page.fill("#script", DEMO_SCRIPT);
+  await page.getByRole("button", { name: /Score this script/i }).click();
+  await page.waitForFunction(() => document.querySelectorAll(".score-line").length > 3);
+
+  await page.getByRole("button", { name: /Read the full script/i }).click();
+  await expect(
+    page.getByText(
+      "Nothing played: the reference voice couldn't confirm any of these lines. Try again, or play one line at a time.",
+    ),
+  ).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByText(/^Finished\./)).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Try again", exact: true })).toBeVisible();
+  await expect(page.getByRole("progressbar")).toHaveCount(0);
+});
+
+test("the editor explains a short or Chinese-only script cannot be scored", async ({ page }) => {
+  await page.goto("/studio");
+  const scoreButton = page.getByRole("button", { name: /Score this script/i }).first();
+
+  await page.fill("#script", "Hello world");
+  await expect(page.getByText("Add at least a few words before scoring.")).toBeVisible();
+  await expect(scoreButton).toBeDisabled();
+
+  await page.fill("#script", "今天天气很好，我们一起出去散步。");
+  await expect(page.getByText(/The studio scores English scripts/i)).toBeVisible();
+  await expect(scoreButton).toBeDisabled();
+});
+
+test("waiting for the first clip shows a preparing note", async ({ page }) => {
+  await mockStudio(page);
+  await page.route("**/api/tts", async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, 5_000));
+    return route.fulfill({ status: 200, contentType: "audio/wav", body: silentWav(0.5) });
+  });
+  await page.goto("/studio");
+  await page.fill("#script", DEMO_SCRIPT);
+  await page.getByRole("button", { name: /Score this script/i }).click();
+  await page.waitForFunction(() => document.querySelectorAll(".score-line").length > 3);
+
+  await page.getByRole("button", { name: /Read the full script/i }).click();
+  const note = page.locator(".score-checking");
+  await expect(note).toHaveText("Preparing the first clip…", { timeout: 4_000 });
+  await expect(note).toHaveCount(0, { timeout: 10_000 });
+});
+
+test("Score again stays disabled until the script changes", async ({ page }) => {
+  await mockStudio(page);
+  await page.goto("/studio");
+  await page.fill("#script", DEMO_SCRIPT);
+  await page.getByRole("button", { name: /Score this script/i }).click();
+  await page.waitForFunction(() => document.querySelectorAll(".score-line").length > 3);
+
+  const again = page.getByRole("button", { name: "Score again", exact: true }).first();
+  await expect(again).toBeDisabled();
+  await expect(again).toHaveAttribute("aria-describedby", "score-again-hint");
+  const hint = page.getByText("This score already matches the script and settings. Change either to score again.");
+  await expect(hint).toBeVisible();
+
+  await page.fill("#script", `${DEMO_SCRIPT} One more sentence.`);
+  await expect(page.getByText("The script or settings changed after this score was made.")).toBeVisible();
+  await expect(again).toBeEnabled();
+  await expect(hint).toHaveCount(0);
+});
+
+test("mobile export menu items have 44 px touch targets", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await mockStudio(page);
+  await page.goto("/studio");
+  await page.fill("#script", DEMO_SCRIPT);
+  await page.getByRole("button", { name: /Score this script/i }).click();
+  await page.waitForFunction(() => document.querySelectorAll(".score-line").length > 3);
+
+  await page.locator('summary[aria-label="Export"]').click();
+  for (const name of ["Print / PDF sheet", "Copy original script", "Copy marked score", "Download JSON"]) {
+    const item = page.getByRole("button", { name, exact: true });
+    await expect(item).toBeVisible();
+    const box = await item.boundingBox();
+    expect(box).not.toBeNull();
+    expect(box!.height).toBeGreaterThanOrEqual(44);
+  }
 });
