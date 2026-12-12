@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { test, expect } from "@playwright/test";
+import { COPY } from "../../src/lib/copy";
 import { DEMO_SCORE, DEMO_SCRIPT } from "../../src/lib/demo";
 import { buildScore } from "../../src/lib/score/assemble";
 import { fallbackGroups } from "../../src/lib/score/fallback";
@@ -179,6 +180,8 @@ test("studio: score, toggle fusion, rehearse, and localize", async ({ page }) =>
   await expect(page.locator(".score-line").first()).toBeVisible();
   await expect(page.locator(".score-token--joined")).toHaveCount(1);
   await expect(page.locator(".score-token--joined")).toHaveText("a");
+  // The toggle buttons are a named group, not bare buttons floating in a div.
+  await expect(page.getByRole("group", { name: COPY.en.studio.layerGroup })).toBeVisible();
   await expect(page.getByRole("button", { name: /^Linking$/i })).toHaveAttribute("aria-pressed", "true");
   expect(await page.locator(".score-link").count()).toBeGreaterThan(0);
 
@@ -192,6 +195,8 @@ test("studio: score, toggle fusion, rehearse, and localize", async ({ page }) =>
 
   await page.getByRole("button", { name: /Switch to Chinese/ }).click();
   await expect(page.locator("h1")).toContainText("把稿子标成");
+  // The accessible name follows the current language.
+  await expect(page.getByRole("group", { name: COPY.zh.studio.layerGroup })).toBeVisible();
 });
 
 

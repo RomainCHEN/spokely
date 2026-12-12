@@ -34,7 +34,7 @@ export function Film() {
               controls
               playsInline
               preload="none"
-              poster="/media/spokely-promo-poster.jpg"
+              poster="/media/spokely-promo-poster.webp"
               aria-label={c.aria}
               aria-describedby="film-description"
             >
