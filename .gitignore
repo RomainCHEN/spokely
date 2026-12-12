@@ -36,10 +36,7 @@ blob-report/
 /inspiration/
 /research/
 /scripts/
-/tests/
 /promo-src/
-/playwright.config.ts
-/vitest.config.mts
 /CHANGELOG.md
 /CONTRIBUTING.md
 /docs/evaluation/

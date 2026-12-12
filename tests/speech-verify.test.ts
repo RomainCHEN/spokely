@@ -1,0 +1,200 @@
+import { describe, expect, it } from "vitest";
+import { compareTranscript, comparableWords, maxClipSeconds } from "@/lib/speech-verify";
+
+/**
+ * Real MiMo ASR transcripts recorded on 2026-12-01: [id, text sent to TTS,
+ * what ASR heard in the returned clip, whether the clip said the text].
+ */
+const PREFIX = "Hi, I'm Maya, and I'm a senior finance major at ";
+const NYU = `${PREFIX}N.Y.U.`;
+const TORONTO = `${PREFIX}Toronto.`;
+
+const REAL_TRANSCRIPTS: [string, string, string, boolean][] = [
+  // Acronym investigation.
+  ["none-1", NYU, `${PREFIX}NYU.`, true],
+  ["toronto-1", TORONTO, `${PREFIX}Toronto.`, true],
+  ["toronto-2", TORONTO, `${PREFIX}Toronto.`, true],
+  ["nyu-1", NYU, `${PREFIX}N-N-NY1DU.`, false],
+  ["nyu-2", NYU, `${PREFIX}NYU. I am parroted.`, false],
+  ["current-1", NYU, `${PREFIX}NDTY Yesterhere.`, false],
+  ["dotted-1", NYU, `${PREFIX}N1U.`, false],
+  ["none-2", NYU, `${PREFIX}N Y Y U.`, false],
+  // Earlier clips that were played and accepted as good, except talk-0,
+  // whose audio says its sentence twice.
+  ["demo-0", NYU, "Hi, I'm Maya, and I'm a senior finance major at NYU.", true],
+  ["demo-1", "Most of us can write the words.", "Most of us can write the words.", true],
+  ["demo-2", "The hard part is the delivery.", "The hard part is the delivery.", true],
+  [
+    "demo-3",
+    "We're not here to erase your accent; we're here to shape the line.",
+    "We're not here to erase your accent. We're here to shape the line.",
+    true,
+  ],
+  [
+    "talk-0",
+    "I want to start with a question.",
+    "I want to start with a question. I want to start with a question.",
+    false,
+  ],
+  [
+    "talk-1",
+    "Why do some non-native speakers sound completely convincing in a meeting, while others, with better grammar, get interrupted?",
+    "Why do some non-native speakers sound completely convincing in a meeting, while others with better grammar get interrupted?",
+    true,
+  ],
+  [
+    "talk-2",
+    "A team I worked with spent three years listening.",
+    "A team I worked with spent three years listening.",
+    true,
+  ],
+  [
+    "talk-3",
+    "They recorded four hundred presentations, and we asked listeners one question: how much effort did that take?",
+    "They recorded four hundred presentations, and we asked listeners one question: How much effort did that take?",
+    true,
+  ],
+  [
+    "talk-4",
+    "Prosody was part of the answer — not the whole answer.",
+    "Prossity was part of the answer, not the whole answer.",
+    true,
+  ],
+  [
+    "talk-5",
+    "It had to do with rhythm, with where the speaker paused, with which word they chose to land.",
+    "It had to do with rhythm, with where the speaker paused, with which word they chose to land.",
+    true,
+  ],
+  [
+    "talk-6",
+    "In other words, the delivery was one thing that did the convincing.",
+    "In other words, the delivery was one thing that did the convincing.",
+    true,
+  ],
+  ["talk-7", "So today,", "So today.", true],
+  [
+    "talk-8",
+    "I'm going to show you how that delivery works, and how we can teach",
+    "I'm gonna show you how that delivery works and how we can teach.",
+    true,
+  ],
+  ["talk-9", "it in about ten minutes.", "It's in about ten minutes.", true],
+];
+
+describe("compareTranscript on real MiMo transcripts", () => {
+  it.each(REAL_TRANSCRIPTS)("%s", (_id, sent, heard, clean) => {
+    expect(compareTranscript(sent, heard).ok).toBe(clean);
+  });
+
+  it("separates every clean clip from every garbled one", () => {
+    const results = REAL_TRANSCRIPTS.map(([, sent, heard, clean]) => ({ clean, ...compareTranscript(sent, heard) }));
+    const clean = results.filter((result) => result.clean);
+    const garbled = results.filter((result) => !result.clean);
+    expect(clean.every((result) => result.errors === 0)).toBe(true);
+    expect(Math.min(...garbled.map((result) => result.errors))).toBe(1);
+  });
+});
+
+describe("comparableWords", () => {
+  it("treats dotted, joined and spaced initialisms alike, and marks dotted ones strict", () => {
+    expect(comparableWords("at N.Y.U.")).toEqual([
+      { word: "at", strict: false },
+      { word: "nyu", strict: true },
+    ]);
+    expect(comparableWords("at NYU").map((word) => word.word)).toEqual(["at", "nyu"]);
+    expect(comparableWords("at N Y U").map((word) => word.word)).toEqual(["at", "nyu"]);
+  });
+
+  it("does not merge the words a and I into initialisms", () => {
+    expect(comparableWords("I am a fan").map((word) => word.word)).toEqual(["i", "am", "a", "fan"]);
+  });
+
+  it("expands informal forms", () => {
+    expect(comparableWords("I'm gonna go").map((word) => word.word)).toEqual(["i'm", "going", "to", "go"]);
+  });
+});
+
+describe("compareTranscript", () => {
+  it("counts inserted words, so a repeated or invented phrase is rejected", () => {
+    const result = compareTranscript("We met at noon.", "We met at noon. We met at noon.");
+    expect(result.errors).toBe(4);
+    expect(result.ok).toBe(false);
+  });
+
+  it("counts dropped words", () => {
+    expect(compareTranscript("We met at noon today.", "We met today.").ok).toBe(false);
+  });
+
+  it("never accepts an empty expected text", () => {
+    expect(compareTranscript("", "").ok).toBe(false);
+  });
+});
+
+/**
+ * Real MiMo clips from 2026-12-01/02: [id, text sent, clip seconds as
+ * music-metadata reads the MP3]. Each repeat was confirmed with local Whisper
+ * word timestamps: the voice said the whole text twice (talk-C-pergroup-15
+ * three times) while MiMo speech recognition heard it once.
+ */
+const READ_ONCE: [string, string, number][] = [
+  // The same texts as the repeats below, spoken once.
+  ["talk-S-0", "I want to start with a question.", 6.288],
+  ["interview-S-2", "The short version of my story is this:", 3.888],
+  ["interview-S-1", "I'm Wei, and I lead product operations at a logistics startup in Shenzhen.", 5.328],
+  // The slowest correct reads for their length: the closest to the limit.
+  ["chunk9-run6-draw2", "it in about ten minutes.", 5.976],
+  ["interview-C-pergroup-11", "time by thirty percent.", 5.016],
+  // Short and long texts.
+  ["talk-S-7", "So today,", 1.968],
+  ["talk-S-1", "Why do some non-native speakers sound completely convincing in a meeting, while others, with better grammar, get interrupted?", 10.296],
+  [
+    "talk-P-1",
+    "A team I worked with spent three years listening. They recorded four hundred presentations, and we asked listeners one question: how much effort did that take? Prosody was part of the answer — not the whole answer.",
+    15.744,
+  ],
+  [
+    "interview-P-2",
+    "Last year, our team cut delivery time by thirty percent. Not by working harder, but by listening to the drivers. They told us where the real bottlenecks were, and we rebuilt the route plan around them.",
+    15.888,
+  ],
+];
+
+const DOUBLE_READS: [string, string, number][] = [
+  ["interview-C-pergroup-5", "I started in finance,", 6.144],
+  ["talk-C-pergroup-2", "convincing in a meeting,", 6.288],
+  ["talk-D-merged-0", "I want to start with a question.", 7.584],
+  ["interview-D-merged-3", "The short version of my story is this:", 8.544],
+  ["talk-C-pergroup-15", "the delivery was one thing that did the convincing.", 12.864],
+  [
+    "interview-P-0",
+    "Thanks for making the time. I'm Wei, and I lead product operations at a logistics startup in Shenzhen.",
+    17.328,
+  ],
+];
+
+describe("maxClipSeconds on real MiMo clips", () => {
+  const words = (text: string) => comparableWords(text).length;
+
+  it.each(READ_ONCE)("accepts %s, read once", (_id, text, seconds) => {
+    expect(seconds).toBeLessThanOrEqual(maxClipSeconds(words(text)));
+  });
+
+  it.each(DOUBLE_READS)("rejects %s, the text said more than once", (_id, text, seconds) => {
+    expect(seconds).toBeGreaterThan(maxClipSeconds(words(text)));
+  });
+
+  it("keeps at least 0.3 s between the limit and every real clip", () => {
+    const gaps = [
+      ...READ_ONCE.map(([, text, seconds]) => maxClipSeconds(words(text)) - seconds),
+      ...DOUBLE_READS.map(([, text, seconds]) => seconds - maxClipSeconds(words(text))),
+    ];
+    expect(Math.min(...gaps)).toBeGreaterThanOrEqual(0.3);
+  });
+
+  it("is 3.90 s plus 0.48 s per word", () => {
+    expect(maxClipSeconds(0)).toBeCloseTo(3.9);
+    expect(maxClipSeconds(10)).toBeCloseTo(8.7);
+    expect(maxClipSeconds(36)).toBeCloseTo(21.18);
+  });
+});
