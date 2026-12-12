@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { hasCachedSpeech, hasInflightSpeech, synthesizeSpeech } from "@/lib/ai/mimo";
+import { hasCachedSpeech, hasInflightSpeech, MAX_SYNTHESIS_ATTEMPTS, synthesizeSpeech } from "@/lib/ai/mimo";
 import { stubMimoFetch, ttsAudioResponse, ttsTextOf } from "./helpers/mimo-fetch";
 
 afterEach(() => {
@@ -65,17 +65,17 @@ describe("synthesizeSpeech concurrency", () => {
   it("clears the in-flight entry after a failed synthesis", async () => {
     vi.stubEnv("MIMO_API_KEY", "test-key");
     const mimo = stubMimoFetch({
-      tts: (n) => (n < 3 ? Response.json({ error: "down" }, { status: 500 }) : ttsAudioResponse()),
+      tts: (n) => (n < MAX_SYNTHESIS_ATTEMPTS ? Response.json({ error: "down" }, { status: 500 }) : ttsAudioResponse()),
     });
 
     const text = "Concurrent dedupe probe three.";
     await expect(synthesizeSpeech({ text })).rejects.toThrow(/MiMo 500/);
     expect(hasInflightSpeech(text)).toBe(false);
-    expect(mimo.ttsCalls).toBe(3);
+    expect(mimo.ttsCalls).toBe(MAX_SYNTHESIS_ATTEMPTS);
 
     const result = await synthesizeSpeech({ text });
     expect(result.audio.length).toBeGreaterThan(0);
-    expect(mimo.ttsCalls).toBe(4);
+    expect(mimo.ttsCalls).toBe(MAX_SYNTHESIS_ATTEMPTS + 1);
   });
 });
 

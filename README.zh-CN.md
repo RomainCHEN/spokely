@@ -170,7 +170,7 @@ Key 只放在服务端，不要加 `NEXT_PUBLIC_`。
 | `RATE_LIMIT_REQUESTS_PER_HOUR` | 40 | 每个 IP 每小时的标注请求数 |
 | `RATE_LIMIT_WORDS_PER_DAY` | 20,000 | 每个 IP 每天的标注字数 |
 | `TTS_REQUESTS_PER_HOUR` | 240 | 每个 IP 每小时的语音服务调用数，缓存命中不计 |
-| `DAILY_TTS_BUDGET` | 2,000 | 单实例每天的语音服务调用额度，缓存命中与并入进行中请求的调用不计。一段示范音通常算 2 次（合成 + 核对），重试时最多 6 次 |
+| `DAILY_TTS_BUDGET` | 2,000 | 单实例每天的语音服务调用额度，缓存命中与并入进行中请求的调用不计。一段示范音通常算 2 次（合成 + 核对），重试时最多 10 次 |
 
 </details>
 
