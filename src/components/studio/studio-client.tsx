@@ -627,7 +627,21 @@ export function StudioClient() {
     [streamParagraphs, preset, accent],
   );
   const shownScore = phase === "scoring" ? liveScore : score;
-  const showDemo = !shownScore && phase === "idle" && script.trim().length === 0;
+  const showDemo = !shownScore && phase === "idle" && (words < 4 || scriptLooksChinese);
+  // Replaces the script and the score with `next`, after the confirmation
+  // the sample buttons and the example score's button share.
+  const replaceScript = (next: string) => {
+    if (phase === "scoring") return;
+    if (tokenizeScript(script).words > 20 && !window.confirm(c.replaceConfirm)) return;
+    setScript(next);
+    setScore(null);
+    cancelPlayback();
+    clearPlaybackNotice();
+    setScoredScript("");
+    setPartial(new Map());
+    setError(null);
+    setPhase("idle");
+  };
   const unavailableLines = unavailableLinesFor(shownScore);
   // The key lists the marks this page draws under the current layers, as the
   // printed sheet does. "Skipped" appears only while a line is marked skipped.
@@ -917,18 +931,7 @@ export function StudioClient() {
                     type="button"
                     title={lang === "zh" ? sample.hintZh : sample.hint}
                     disabled={phase === "scoring"}
-                    onClick={() => {
-                      if (phase === "scoring") return;
-                      if (tokenizeScript(script).words > 20 && !window.confirm(c.replaceConfirm)) return;
-                      setScript(sample.script);
-                      setScore(null);
-                      cancelPlayback();
-                      clearPlaybackNotice();
-                      setScoredScript("");
-                      setPartial(new Map());
-                      setError(null);
-                      setPhase("idle");
-                    }}
+                    onClick={() => replaceScript(sample.script)}
                     className="min-h-9 rounded-full border border-rule px-2.5 py-1 text-[11px] text-ink-soft transition hover:border-ink hover:bg-paper disabled:opacity-40"
                   >
                     {lang === "zh" ? sample.labelZh : sample.label}
@@ -1434,7 +1437,7 @@ export function StudioClient() {
                     <div className="no-print mt-7 flex flex-wrap items-center gap-3 border-t border-dashed border-rule pt-5">
                       <button
                         type="button"
-                        onClick={() => setScript(DEMO_SCRIPT)}
+                        onClick={() => replaceScript(DEMO_SCRIPT)}
                         className={buttonClass("secondary", "sm", "gap-2")}
                       >
                         {c.useDemo} <ArrowRight size={13} />
