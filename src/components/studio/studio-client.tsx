@@ -53,6 +53,7 @@ import {
 } from "@/lib/playback-speed";
 import type { TtsProsody } from "@/lib/score/tts-prosody";
 import { DEFAULT_TTS_VOICE, normalizeTtsVoice, TTS_VOICES, type TtsVoice } from "@/lib/voices";
+import { loadExportFontCss } from "@/lib/export/fonts";
 import { renderScoreSvg, type ScoreSvgClip } from "@/lib/export/score-svg";
 import { SAMPLES } from "@/lib/samples";
 import { cn } from "@/lib/cn";
@@ -191,6 +192,23 @@ function downloadBlob(blob: Blob, filename: string) {
 
 function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => window.setTimeout(resolve, ms));
+}
+
+/**
+ * Deliberate degradation: the brand font only makes the export prettier, so a
+ * failed chunk load (offline, stale deploy) must not block the download. The
+ * score is then exported with the system serif stack, and we warn once.
+ */
+async function exportFontCssOrUndefined(): Promise<string | undefined> {
+  try {
+    return await loadExportFontCss();
+  } catch (caught) {
+    console.warn(
+      "[spokely] Instrument Serif could not be loaded; exporting with system fonts:",
+      caught instanceof Error ? caught.message : caught,
+    );
+    return undefined;
+  }
 }
 
 export function StudioClient() {
@@ -1394,6 +1412,7 @@ export function StudioClient() {
       );
 
       const orderedClips = clips.filter((clip): clip is ScoreSvgClip => Boolean(clip));
+      const fontFaceCss = await exportFontCssOrUndefined();
       const svg = renderScoreSvg(shownScore, {
         title: c.printHeader,
         voice,
@@ -1401,6 +1420,7 @@ export function StudioClient() {
         layers,
         lang,
         audio: { clips: orderedClips, unavailableLineIds: [...unavailable] },
+        fontFaceCss,
       });
       const file = new Blob([svg], { type: "image/svg+xml;charset=utf-8" });
       if (file.size > MAX_SPEAKABLE_SVG_BYTES) {
@@ -1427,14 +1447,16 @@ export function StudioClient() {
     }
   }, [shownScore, exportingScore, preset, voice, fullLineProsody, layers, lang, c]);
 
-  const downloadStaticSpeakingScore = useCallback(() => {
+  const downloadStaticSpeakingScore = useCallback(async () => {
     if (!oversizedExport) return;
+    const fontFaceCss = await exportFontCssOrUndefined();
     const svg = renderScoreSvg(oversizedExport.score, {
       title: c.printHeader,
       voice,
       generatedAt: new Date(),
       layers,
       lang,
+      fontFaceCss,
     });
     downloadBlob(
       new Blob([svg], { type: "image/svg+xml;charset=utf-8" }),
