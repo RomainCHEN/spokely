@@ -53,6 +53,7 @@ import {
 } from "@/lib/playback-speed";
 import type { TtsProsody } from "@/lib/score/tts-prosody";
 import { DEFAULT_TTS_VOICE, normalizeTtsVoice, TTS_VOICES, type TtsVoice } from "@/lib/voices";
+import { renderScoreSvg, type ScoreSvgClip } from "@/lib/export/score-svg";
 import { SAMPLES } from "@/lib/samples";
 import { cn } from "@/lib/cn";
 import { buttonClass } from "@/components/ui";
@@ -90,6 +91,8 @@ const MAX_FALLBACK_REQUESTS = 12;
  */
 const CHECKING_NOTICE_MS = 1_200;
 const NO_LINES: ReadonlySet<string> = new Set();
+/** Above this, mail and chat uploads start to reject the file. */
+const MAX_SPEAKABLE_SVG_BYTES = 15 * 1024 * 1024;
 
 /** The server withheld this clip because it failed verification. */
 class UnverifiedClipError extends Error {}
@@ -157,6 +160,25 @@ function formatDuration(seconds: number): string {
   return `${minutes}:${String(rest).padStart(2, "0")}`;
 }
 
+/** A Blob as a data URL, for the self-contained speaking score. */
+function blobToDataUrl(blob: Blob): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result));
+    reader.onerror = () => reject(reader.error ?? new Error("The clip could not be read."));
+    reader.readAsDataURL(blob);
+  });
+}
+
+function downloadBlob(blob: Blob, filename: string) {
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = filename;
+  link.click();
+  URL.revokeObjectURL(url);
+}
+
 export function StudioClient() {
   const { t, lang } = useLang();
   const c = t.studio;
@@ -199,6 +221,8 @@ export function StudioClient() {
   });
   const [checkingAudio, setCheckingAudio] = useState(false);
   const [firstAudioWait, setFirstAudioWait] = useState(false);
+  const [exportingScore, setExportingScore] = useState(false);
+  const [exportProgress, setExportProgress] = useState<{ done: number; total: number } | null>(null);
 
   const abortRef = useRef<AbortController | null>(null);
   const previewRef = useRef<HTMLDivElement>(null);
@@ -1204,6 +1228,97 @@ export function StudioClient() {
     [shownScore],
   );
 
+  const exportSpeakingScore = useCallback(async () => {
+    if (!shownScore || exportingScore) return;
+    setExportingScore(true);
+    setExportProgress({ done: 0, total: 0 });
+    setTtsError(null);
+    setAudioError(false);
+    try {
+      const clips: ScoreSvgClip[] = [];
+      const unavailable = new Set<string>();
+      const plans = shownScore.paragraphs.map((paragraph) => paragraphChunks(paragraph));
+      const total = plans.reduce((sum, chunks) => sum + chunks.length, 0);
+      let done = 0;
+      setExportProgress({ done, total });
+
+      for (const chunks of plans) {
+        for (const chunk of chunks) {
+          const response = await fetch("/api/tts", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              text: chunk.text,
+              hints: chunk.hints,
+              preset,
+              voice,
+              prosody: chunk.prosody,
+            }),
+            signal: AbortSignal.timeout(60_000),
+          });
+          done += 1;
+          setExportProgress({ done, total });
+
+          if (!response.ok) {
+            const failure = (await response.json().catch(() => null)) as { reason?: unknown } | null;
+            if (failure?.reason === "verification") {
+              // The server refused to vouch for this clip: leave it out, and
+              // mark its lines on the sheet as read from the score alone.
+              for (const lineId of chunk.lineIds ?? []) unavailable.add(lineId);
+              continue;
+            }
+            if (response.status === 429) {
+              throw new Error(failure?.reason === "budget" ? c.ttsBudget : c.ttsLimit);
+            }
+            throw new Error(c.ttsUnavailable);
+          }
+
+          const blob = await response.blob();
+          if (!blob.size || !blob.type.startsWith("audio/")) throw new Error(c.audioError);
+          // Same trim as playback, so the embedded clip and its printed
+          // duration match what the studio plays.
+          const trimmed = await trimSpeechSilence(blob).catch(() => {
+            throw new Error(c.audioError);
+          });
+          clips.push({
+            dataUrl: await blobToDataUrl(trimmed.blob),
+            seconds: trimmed.seconds,
+            lineIds: chunk.lineIds ?? [],
+            gapMs: pauseGapMs(chunk.pause),
+          });
+        }
+      }
+
+      const svg = renderScoreSvg(shownScore, {
+        title: c.printHeader,
+        voice,
+        generatedAt: new Date(),
+        layers,
+        lang,
+        audio: { clips, unavailableLineIds: [...unavailable] },
+      });
+      const file = new Blob([svg], { type: "image/svg+xml;charset=utf-8" });
+      if (file.size > MAX_SPEAKABLE_SVG_BYTES) {
+        setTtsError(
+          c.speakingTooLarge.replace("{size}", (file.size / 1024 / 1024).toFixed(1)),
+        );
+      }
+      downloadBlob(file, "spokely-speaking-score.svg");
+    } catch (caught) {
+      console.error(
+        "[spokely] speaking score export failed:",
+        caught instanceof Error ? caught.message : caught,
+      );
+      const message = caught instanceof Error ? caught.message : "";
+      const known = [c.ttsBudget, c.ttsLimit, c.ttsUnavailable, c.audioError].includes(message);
+      setAudioError(false);
+      setTtsError(known ? message : c.speakingFailed);
+    } finally {
+      setExportingScore(false);
+      setExportProgress(null);
+    }
+  }, [shownScore, exportingScore, preset, voice, layers, lang, c]);
+
   const showDemo = !shownScore && phase === "idle" && script.trim().length === 0;
   const presetMeta = PRESETS[preset];
 
@@ -1597,6 +1712,25 @@ export function StudioClient() {
                       className="flex min-h-11 w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-[12px] text-ink-soft transition hover:bg-paper disabled:opacity-40"
                     >
                       <FileText size={14} /> {c.download}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => void exportSpeakingScore()}
+                      disabled={!shownScore || exportingScore}
+                      className="flex min-h-11 w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-[12px] text-ink-soft transition hover:bg-paper disabled:opacity-40"
+                    >
+                      {exportingScore ? (
+                        <Loader2 size={14} className="shrink-0 animate-spin" />
+                      ) : (
+                        <Volume2 size={14} className="shrink-0" />
+                      )}
+                      <span>
+                        {exportingScore
+                          ? c.speakingPreparing
+                              .replace("{done}", String(exportProgress?.done ?? 0))
+                              .replace("{total}", String(exportProgress?.total ?? "…"))
+                          : c.speakingSvg}
+                      </span>
                     </button>
                       </div>
                     </details>
