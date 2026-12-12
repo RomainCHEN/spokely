@@ -64,8 +64,10 @@ const MAX_WORDS = 1000;
 const PREFETCH_AHEAD = 2;
 /**
  * Continuous playback skips a clip the server withheld, but stops after this
- * many in a row: recognition being down also withholds every clip, and
- * skipping on would spend budget on every remaining line while nothing plays.
+ * many paragraphs in a row lost every piece they were re-read as: recognition
+ * being down also withholds every clip, and skipping on would spend budget on
+ * every remaining line while nothing plays. A paragraph counts once however
+ * many clips it took; any clip that plays resets the count.
  */
 const MAX_CONSECUTIVE_SKIPS = 3;
 /**
@@ -693,6 +695,12 @@ export function StudioClient() {
       let playedAny = false;
       let fallbackRequests = 0;
       const fallbackPieces = new Set<PlaybackChunk>();
+      // A paragraph and every piece it was re-read as count once toward
+      // MAX_CONSECUTIVE_SKIPS: a long paragraph whose sentence groups all fail
+      // is one skipped paragraph, not three, so the rest of the script still
+      // reads. A piece that plays clears the count.
+      const countedParagraphs = new Set<number>();
+      let skipRunStart: number | null = null;
       const playScore = score;
 
       // Marks or clears score lines whose audio was withheld. A mark stays
@@ -925,6 +933,8 @@ export function StudioClient() {
             settled();
             if (token !== playToken.current || controller.signal.aborted) return;
             consecutiveSkips = 0;
+            countedParagraphs.clear();
+            skipRunStart = null;
             playedAny = true;
             markLines(chunks[index]?.lineIds ?? [id], false);
             const audio = unlockRef.current ?? new Audio();
@@ -1051,6 +1061,9 @@ export function StudioClient() {
               stopFollowing();
               markLines(lineIds, true);
               skipped += lineIds.length;
+              // Try again resumes at the first skipped line, whether it was
+              // skipped for a refusal or for the spent budget.
+              if (skipRunStart === null) skipRunStart = index;
               playFrom(index + 1);
               return;
             }
@@ -1073,7 +1086,14 @@ export function StudioClient() {
               markLines(lineIds, true);
               // Count score lines, not clips, to match the "!" marks a user sees.
               skipped += lineIds.length;
-              consecutiveSkips += 1;
+              if (skipRunStart === null) skipRunStart = index;
+              // One skip per paragraph, however many clips or pieces of it
+              // were withheld; see countedParagraphs.
+              const paragraphIndex = chunk.paragraphIndex;
+              if (paragraphIndex === undefined || !countedParagraphs.has(paragraphIndex)) {
+                if (paragraphIndex !== undefined) countedParagraphs.add(paragraphIndex);
+                consecutiveSkips += 1;
+              }
               if (consecutiveSkips < MAX_CONSECUTIVE_SKIPS) {
                 playFrom(index + 1);
                 return;
@@ -1082,7 +1102,7 @@ export function StudioClient() {
               // first clip of this run of skips. When nothing in this read has
               // played, say so: a failed verification message would suggest
               // the voice answered at all.
-              fail(playedAny ? caught.message : t.score.skippedAll, index - consecutiveSkips + 1);
+              fail(playedAny ? caught.message : t.score.skippedAll, skipRunStart ?? index);
               return;
             }
             const rawMessage = caught instanceof Error ? caught.message : c.ttsUnavailable;
