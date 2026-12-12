@@ -415,6 +415,91 @@ test("teleprompter shows one reading time, in the stepper", async ({ page }) => 
   await noSecondDuration();
 });
 
+test("rehearsal plays the reference voice per paragraph, follows the line, and stops when it closes", async ({ page }) => {
+  await mockStudio(page);
+  await page.addInitScript(`
+    window.__referenceMedia = [];
+    var originalPlay = HTMLMediaElement.prototype.play;
+    HTMLMediaElement.prototype.play = function () {
+      if (this.currentSrc.startsWith("blob:")) window.__referenceMedia.push(this);
+      return originalPlay.call(this);
+    };
+  `);
+  type TtsBody = { text?: string; voice?: string };
+  const ttsBodies: TtsBody[] = [];
+  await page.route("**/api/tts", async (route) => {
+    ttsBodies.push((await route.request().postDataJSON()) as TtsBody);
+    await route.fulfill({ status: 200, contentType: "audio/wav", body: silentWav(4) });
+  });
+  await page.goto("/studio");
+  await page.fill("#script", DEMO_SCRIPT);
+  await page.getByRole("button", { name: /Score this script/i }).click();
+  await page.waitForFunction(() => document.querySelectorAll(".score-line").length > 3);
+  await page.getByRole("button", { name: /Rehearse/i }).click();
+  const stage = page.locator(".teleprompter");
+  await expect(stage).toBeVisible();
+
+  const lastClipPaused = () =>
+    page.evaluate(
+      () =>
+        (window as unknown as { __referenceMedia: HTMLAudioElement[] }).__referenceMedia.at(-1)?.paused ??
+        true,
+    );
+
+  // The first paragraph goes through the same TTS request shape, in the current voice.
+  await stage.getByRole("button", { name: /Play this paragraph/i }).click();
+  await expect.poll(() => ttsBodies.length, { timeout: 10_000 }).toBeGreaterThan(0);
+  expect(ttsBodies[0]).toMatchObject({ text: DEMO_SCORE.paragraphs[0].text, voice: "Mia" });
+
+  // The line being spoken is highlighted, and the control now pauses.
+  await expect(stage.locator(".score-line--current")).toHaveCount(1, { timeout: 10_000 });
+  await stage.getByRole("button", { name: /Pause the reference audio/i }).click();
+  await expect(stage.getByRole("button", { name: /Resume the reference audio/i })).toBeVisible();
+  await stage.getByRole("button", { name: /Resume the reference audio/i }).click();
+  await expect(stage.getByRole("button", { name: /Pause the reference audio/i })).toBeVisible();
+
+  // Skipping to the next paragraph asks for that paragraph's text.
+  await stage.getByRole("button", { name: /Next paragraph/i }).click();
+  await expect
+    .poll(() => ttsBodies.at(-1)?.text, { timeout: 10_000 })
+    .toBe(DEMO_SCORE.paragraphs[1].text);
+  expect(ttsBodies.at(-1)?.voice).toBe("Mia");
+
+  // Stop silences the clip and returns the control to Play.
+  await stage.getByRole("button", { name: /Stop the reference audio/i }).click();
+  await expect(stage.getByRole("button", { name: /Play this paragraph/i })).toBeVisible();
+  await expect.poll(lastClipPaused).toBe(true);
+
+  // Closing rehearsal stops the voice too.
+  await stage.getByRole("button", { name: /Play this paragraph/i }).click();
+  await expect(stage.locator(".score-line--current")).toHaveCount(1, { timeout: 10_000 });
+  await page.keyboard.press("Escape");
+  await expect(stage).toBeHidden();
+  await expect.poll(lastClipPaused).toBe(true);
+});
+
+test("rehearsal shows the playback failure over the stage", async ({ page }) => {
+  await mockStudio(page);
+  await page.route("**/api/tts", (route) =>
+    route.fulfill({ status: 503, contentType: "application/json", body: JSON.stringify({ error: "down" }) }),
+  );
+  await page.goto("/studio");
+  await page.fill("#script", DEMO_SCRIPT);
+  await page.getByRole("button", { name: /Score this script/i }).click();
+  await page.waitForFunction(() => document.querySelectorAll(".score-line").length > 3);
+  await page.getByRole("button", { name: /Rehearse/i }).click();
+  const stage = page.locator(".teleprompter");
+  await stage.getByRole("button", { name: /Play this paragraph/i }).click();
+
+  // The studio's own message, inside the dialog and in a live region.
+  const notice = stage.getByRole("status").filter({ hasText: COPY.en.studio.ttsUnavailable });
+  await expect(notice).toBeVisible();
+  await expect(stage.getByRole("button", { name: /Play this paragraph/i })).toBeVisible();
+
+  await stage.getByRole("button", { name: COPY.en.studio.dismiss, exact: true }).click();
+  await expect(stage.getByText(COPY.en.studio.ttsUnavailable)).toHaveCount(0);
+});
+
 test("offers full, paragraph, and sentence-group playback", async ({ page }) => {
   await mockStudio(page);
   type TtsBody = { text?: string; hints?: string[]; preset?: string; prosody?: { nucleus?: string[]; tone?: string } };

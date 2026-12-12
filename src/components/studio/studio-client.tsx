@@ -1201,6 +1201,21 @@ export function StudioClient() {
     ],
   );
 
+  // The teleprompter's paragraph control uses the same request shape as a
+  // score paragraph's play button, so both share the cache and the voice.
+  const handlePlayParagraph = useCallback(
+    (paragraph: ParagraphScore) => {
+      void handlePlayGroup(
+        `para-${paragraph.index}`,
+        paragraph.text,
+        ttsLinkHints(paragraph.groups),
+        undefined,
+        paragraphChunks(paragraph, fullLineProsody),
+      );
+    },
+    [handlePlayGroup, fullLineProsody],
+  );
+
   const copyScore = useCallback(async () => {
     if (!score) return;
     try {
@@ -2207,7 +2222,26 @@ export function StudioClient() {
         ) : null}
       </main>
 
-      <Teleprompter score={shownScore} open={rehearsal} onClose={() => setRehearsal(false)} />
+      <Teleprompter
+        score={shownScore}
+        open={rehearsal}
+        onClose={() => {
+          setRehearsal(false);
+          cancelPlayback();
+        }}
+        playingGroup={playingGroup}
+        loadingGroup={loadingGroup}
+        paused={paused}
+        activeParagraph={activeParagraph}
+        currentLine={currentLine}
+        onPlayParagraph={handlePlayParagraph}
+        onStopPlayback={cancelPlayback}
+        playbackNotice={ttsError}
+        onDismissNotice={() => {
+          setTtsError(null);
+          setAudioError(false);
+        }}
+      />
     </div>
   );
 }

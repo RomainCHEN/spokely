@@ -77,6 +77,8 @@ The server tokenizes the script first, then streams the score as NDJSON (`start 
 
 Reference audio follows the score. It can read the **whole script**, a **paragraph**, a **sentence group** or a **thought group**, and a speed control (0.85×–1.5×) changes the voice and the pauses together. Full playback prepares the next clips as it goes, so one press plays the whole script. Continuous playback synthesizes one clip per paragraph (a paragraph over the request cap splits at sentence ends, and a single sentence over the cap at breath groups), so the voice reads it as continuous speech and puts its own pauses at the punctuation; the score's own pause is inserted between clips, and a punctuated `beat` (the deliberate 1.5 s pause) starts a new clip. Before a clip is played or cached, the server transcribes it with speech recognition and compares the words with the script. A mismatch is synthesized again; a clip that still fails is skipped and its lines are marked `!` instead of played.
 
+**Export.** The studio stores the score as JSON, prints it as a rehearsal sheet, and can pack the score and its reference audio into one self-contained `.svg` — a *speaking score*. Open the file in a browser and it plays the reference reading line by line while the current line is highlighted; without audio it is still a complete printable sheet.
+
 <details>
 <summary><strong>Project layout</strong></summary>
 
@@ -162,7 +164,7 @@ Keys stay **server-side**. Never prefix them with `NEXT_PUBLIC_`.
 | `DEEPSEEK_BASE_URL` | `https://api.deepseek.com` | annotation endpoint |
 | `ANNOTATION_MODEL` | `deepseek-flash` | annotation model |
 | `MIMO_BASE_URL` | `https://api.xiaomimimo.com/v1` | voice endpoint |
-| `TTS_MODEL` / `TTS_VOICE` | `mimo-v2.5-tts` / `Mia` | reference voice: `Mia`, `Chloe`, `Milo`, `Dean`; legacy `mimo_default` maps to `Mia`, an unknown value falls back to `Mia` with a warning |
+| `TTS_MODEL` / `TTS_VOICE` | `mimo-v2.5-tts` / `Mia` | the studio offers `Mia`/`Chloe` (female) and `Milo`/`Dean` (male); legacy `TTS_VOICE=mimo_default` maps to `Mia`; an unknown value falls back to `Mia` with a warning |
 | `ASR_MODEL` | `mimo-v2.5-asr` | speech recognition that checks each clip |
 | `DAILY_WORD_BUDGET` | 60,000 | per-instance demo budget, in words |
 | `RATE_LIMIT_REQUESTS_PER_HOUR` | 40 | per-IP annotation requests per hour |
