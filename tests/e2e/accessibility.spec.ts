@@ -38,6 +38,22 @@ function compactReport(results: AxeResults): string {
     .join("\n");
 }
 
+/**
+ * Wait until custom fonts are ready and every finite animation/transition has
+ * settled, so axe measures the final painted state instead of a fade-in. One
+ * frame first lets animations triggered by the last click or mount start.
+ */
+async function settle(page: Page) {
+  await page.evaluate(() => document.fonts.ready);
+  await page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => resolve())));
+  await page.waitForFunction(() =>
+    document.getAnimations().every((animation) => {
+      const endTime = animation.effect?.getComputedTiming().endTime;
+      return animation.playState !== "running" || endTime === Infinity;
+    }),
+  );
+}
+
 async function audit(page: Page, label: string) {
   const results = await new AxeBuilder({ page }).withTags(WCAG_TAGS).analyze();
   const report = compactReport(results);
@@ -111,16 +127,22 @@ for (const viewport of VIEWPORTS) {
     await page.setViewportSize(viewport);
     for (const path of PUBLIC_PATHS) {
       await page.goto(path);
-      await page.evaluate(() => document.fonts.ready);
+      await settle(page);
       await audit(page, `${path} @ ${viewport.width}x${viewport.height}`);
     }
   });
 
-  test(`axe: the scored studio is clean at ${viewport.name} ${viewport.width}x${viewport.height}`, async ({ page }) => {
+  test(`axe: the scored studio and teleprompter are clean at ${viewport.name} ${viewport.width}x${viewport.height}`, async ({ page }) => {
     await page.setViewportSize(viewport);
     await scoreDemo(page);
     await expect(page.locator(".score-line").first()).toBeVisible();
-    await page.evaluate(() => document.fonts.ready);
+    await settle(page);
     await audit(page, `/studio (scored) @ ${viewport.width}x${viewport.height}`);
+
+    await page.getByRole("button", { name: /Rehearse/i }).click();
+    await expect(page.locator(".teleprompter")).toBeVisible();
+    await expect(page.locator(".teleprompter .score-line").first()).toBeVisible();
+    await settle(page);
+    await audit(page, `/studio (teleprompter) @ ${viewport.width}x${viewport.height}`);
   });
 }
