@@ -112,13 +112,29 @@ function filler(count: number, ending = ""): string[] {
 }
 
 /**
- * The requests carry every word of the page and nothing else. A voice-facing
- * comma is the one addition the requests may make, so the comparison drops
- * commas; the rules that decide where one is added have their own tests.
+ * The requests carry the page's text character for character. The only
+ * difference allowed is a comma the request has where the page has none (a
+ * voice-facing comma); a comma the page already has must survive in the
+ * request, so a lost one fails here. The rules that decide where a comma is
+ * added have their own tests.
  */
 function expectLossless(chunks: PlaybackChunk[], groups: ScoreGroup[]) {
-  const words = (text: string) => text.replace(/,/g, "");
-  expect(words(chunks.map((chunk) => chunk.text).join(" "))).toBe(words(groups.map(groupText).join(" ")));
+  const page = groups.map(groupText).join(" ");
+  const request = chunks.map((chunk) => chunk.text).join(" ");
+  let kept = "";
+  let at = 0;
+  for (const character of request) {
+    if (character === page[at]) {
+      kept += character;
+      at += 1;
+    } else if (character === "," && page[at] !== ",") {
+      // A voice-facing comma: the page has no comma at this place.
+    } else {
+      kept += character;
+      break;
+    }
+  }
+  expect(kept).toBe(page);
 }
 
 describe("passage playback chunks", () => {
@@ -300,6 +316,20 @@ describe("voice-facing commas", () => {
 
     const breaths = [group(["the", "delivery"], "breath"), group(["was", "one", "thing."], "breath")];
     expect(texts(passageChunks(breaths, 0))).toEqual(["the delivery, was one thing."]);
+
+    // A comma the page already has stays in the request beside the added one.
+    const withPageComma = [
+      group(["kind", "of", "work"], "micro"),
+      group(["at", "a", "larger", "scale,"], "breath"),
+      group(["and", "so", "on."], "breath"),
+    ];
+    const passage = passageChunks(withPageComma, 0);
+    expect(texts(passage)).toEqual(["kind of work, at a larger scale, and so on."]);
+    expectLossless(passage, withPageComma);
+    // Breath-group chunks end at the breath, so the page's comma ends a request.
+    const breathGroups = groupChunks(withPageComma, 0);
+    expect(texts(breathGroups)).toEqual(["kind of work, at a larger scale,", "and so on."]);
+    expectLossless(breathGroups, withPageComma);
   });
 
   it("leaves the page's tokens untouched", () => {
@@ -319,14 +349,16 @@ describe("voice-facing commas", () => {
   it("adds none where the script already ends on punctuation", () => {
     for (const ending of [",", ".", ";", ":", "!", "?", "…", "—", "–", "-", ".”", ",”", "…)"]) {
       const groups = [group(["one", `two${ending}`], "micro"), group(["three", "four."], "breath")];
-      expect(texts(passageChunks(groups, 0))).toEqual([`one two${ending} three four.`]);
-      expect(texts(groupChunks(groups, 0))).toEqual([`one two${ending} three four.`]);
+      for (const chunks of [passageChunks(groups, 0), groupChunks(groups, 0)]) {
+        expect(texts(chunks)).toEqual([`one two${ending} three four.`]);
+        expectLossless(chunks, groups);
+      }
     }
   });
 
   it("adds none where the next group opens with the punctuation of the pause", () => {
-    // The dash belongs to the next group, so the boundary is already punctuated.
-    for (const opening of ["—", "–", "-", "…", ")", "”"]) {
+    // The mark belongs to the next group, so the boundary is already punctuated.
+    for (const opening of ["—", "–", "-", "…", ")", "”", ",", ".", ";", ":", "!", "?", "'", '"']) {
       const groups = [
         group(["Prosody", "was", "part", "of", "the", "answer"], "micro"),
         group([opening, "not", "the", "whole", "answer."], "breath"),
@@ -334,9 +366,13 @@ describe("voice-facing commas", () => {
       expect(texts(passageChunks(groups, 0))).toEqual([`Prosody was part of the answer ${opening} not the whole answer.`]);
     }
 
-    // An opening quote does not mark a pause.
+    // An opening curly quote does not mark a pause.
     const quoted = [group(["he", "said"], "micro"), group(["“hello”", "and", "left."], "breath")];
     expect(texts(passageChunks(quoted, 0))).toEqual(["he said, “hello” and left."]);
+
+    // A straight quote is read as a closing quote, as in endsWithPunctuation.
+    const straight = [group(["he", "said"], "micro"), group(['"hello"', "and", "left."], "breath")];
+    expect(texts(passageChunks(straight, 0))).toEqual(['he said "hello" and left.']);
   });
 
   it("adds none after a none or a beat pause", () => {

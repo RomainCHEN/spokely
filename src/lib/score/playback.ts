@@ -123,9 +123,11 @@ function endsWithPunctuation(group: ScoreGroup): boolean {
 /**
  * Punctuation that opens the next group and already marks the pause there: a
  * dash, an ellipsis, a closing quote or bracket, or a mark standing alone. An
- * opening quote or bracket does not mark a pause.
+ * opening quote or bracket does not mark a pause. Both kinds of quote count as
+ * closing ones here, as they do in `endsWithPunctuation`: a straight quote is
+ * read as a closing quote, so a group that opens with one gets no comma.
  */
-const PAUSE_MARK_FIRST = /^[,.;:!?…—–)\]}”’-]/u;
+const PAUSE_MARK_FIRST = /^[,.;:!?…—–)\]}”’'"-]/u;
 
 /**
  * Whether the voice is given a comma of its own after `group`, which is
