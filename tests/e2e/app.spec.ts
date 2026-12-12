@@ -988,7 +988,7 @@ test("audio failure is visible at the current scroll position", async ({ page })
 test("the current-line cue follows the voice through a paragraph", async ({ page }) => {
   test.setTimeout(60_000);
   await mockStudio(page);
-  const clip = readFileSync(path.join(process.cwd(), "tests/fixtures/lines-4.mp3"));
+  const clip = readFileSync(path.resolve(__dirname, "../fixtures/lines-4.mp3"));
   await page.route("**/api/tts", (route) => route.fulfill({ status: 200, contentType: "audio/mpeg", body: clip }));
   await page.goto("/studio");
   await page.fill("#script", DEMO_SCRIPT);
@@ -1034,7 +1034,7 @@ test("the current-line cue holds on pause and does not animate under reduced mot
   test.setTimeout(60_000);
   await page.emulateMedia({ reducedMotion: "reduce" });
   await mockStudio(page);
-  const clip = readFileSync(path.join(process.cwd(), "tests/fixtures/lines-4.mp3"));
+  const clip = readFileSync(path.resolve(__dirname, "../fixtures/lines-4.mp3"));
   await page.route("**/api/tts", (route) => route.fulfill({ status: 200, contentType: "audio/mpeg", body: clip }));
   await page.goto("/studio");
   await page.fill("#script", DEMO_SCRIPT);
