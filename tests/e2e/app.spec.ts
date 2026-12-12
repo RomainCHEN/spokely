@@ -702,10 +702,13 @@ test("sends the selected reference voice with every clip", async ({ page }) => {
   // The play button's name returns to "Read the full script" when the read
   // ends, so this waits for the first pass before starting a second one.
   await expect(page.getByRole("button", { name: /Read the full script/i })).toBeVisible({ timeout: 15_000 });
-  await page.getByText("Fine print", { exact: true }).click();
+  await page.locator('summary[aria-label^="Reference voice"]').click();
   const dean = page.getByRole("button", { name: "Male · Dean" });
   await dean.click();
+  // Choosing a voice closes the menu; reopening it shows Dean as the pressed option.
+  await page.locator('summary[aria-label^="Reference voice"]').click();
   await expect(dean).toHaveAttribute("aria-pressed", "true");
+  await page.keyboard.press("Escape");
 
   await page.getByRole("button", { name: /Read the full script/i }).click();
   await expect.poll(() => bodies.length, { timeout: 15_000 }).toBe(paragraphCount * 2);

@@ -31,6 +31,7 @@ import Link from "next/link";
 import { PresetBasis, PresetPicker } from "@/components/studio/preset-picker";
 import { LayerToggles } from "@/components/studio/layer-toggles";
 import { ExportMenu } from "@/components/studio/export-menu";
+import { VoiceMenu } from "@/components/studio/voice-menu";
 import { Teleprompter } from "@/components/studio/teleprompter";
 import { DEMO_SCORE, DEMO_SCRIPT } from "@/lib/demo";
 import { PRESETS, isPresetId, type PresetId } from "@/lib/score/presets";
@@ -48,7 +49,7 @@ import {
   type PlaybackSpeed,
 } from "@/lib/playback-speed";
 import { usePlayback } from "@/components/studio/use-playback";
-import { DEFAULT_TTS_VOICE, normalizeTtsVoice, TTS_VOICES, type TtsVoice } from "@/lib/voices";
+import { DEFAULT_TTS_VOICE, normalizeTtsVoice, type TtsVoice } from "@/lib/voices";
 import { renderScoreSvg, type ScoreSvgClip } from "@/lib/export/score-svg";
 import { SAMPLES } from "@/lib/samples";
 import { cn } from "@/lib/cn";
@@ -605,17 +606,19 @@ export function StudioClient() {
     [streamParagraphs, preset, accent],
   );
   const shownScore = phase === "scoring" ? liveScore : score;
+  const showDemo = !shownScore && phase === "idle" && script.trim().length === 0;
   const unavailableLines = unavailableLinesFor(shownScore);
   // The key lists the marks this page draws under the current layers, as the
   // printed sheet does. "Skipped" appears only while a line is marked skipped.
+  // The empty page draws the example score, so its key describes that one.
   const legendEntries = useMemo(
     () =>
       drawnLegendEntries(
-        shownScore?.paragraphs.flatMap((paragraph) => paragraph.groups) ?? [],
+        (showDemo ? DEMO_SCORE : shownScore)?.paragraphs.flatMap((paragraph) => paragraph.groups) ?? [],
         layers,
         unavailableLines.size > 0,
       ),
-    [shownScore, layers, unavailableLines],
+    [shownScore, showDemo, layers, unavailableLines],
   );
   const fullText = useMemo(
     () => shownScore?.paragraphs.map((paragraph) => paragraph.text.trim()).filter(Boolean).join("\n\n") ?? "",
@@ -789,7 +792,6 @@ export function StudioClient() {
     setOversizedExport(null);
   }, [oversizedExport, c.printHeader, voice, layers, lang]);
 
-  const showDemo = !shownScore && phase === "idle" && script.trim().length === 0;
   const presetMeta = PRESETS[preset];
 
   return (
@@ -932,33 +934,6 @@ export function StudioClient() {
                   </span>
                 </summary>
                 <div className="mt-3 space-y-3">
-                  <div>
-                    <div className="flex items-baseline justify-between gap-3">
-                      <p className="text-[12px] font-medium text-ink">{c.voiceModel}</p>
-                      <p className="text-[10px] text-muted">{c.voiceHint}</p>
-                    </div>
-                    <div
-                      role="group"
-                      aria-label={c.voiceModel}
-                      className="mt-1.5 grid grid-cols-2 gap-0.5 rounded-xl border border-rule p-0.5"
-                    >
-                      {TTS_VOICES.map(({ id }) => (
-                        <button
-                          key={id}
-                          type="button"
-                          onClick={() => setVoice(id)}
-                          disabled={phase === "scoring"}
-                          aria-pressed={voice === id}
-                          className={cn(
-                            "min-h-9 rounded-lg px-2 text-[11px] transition",
-                            voice === id ? "bg-ink text-paper" : "text-muted hover:text-ink",
-                          )}
-                        >
-                          {c.voices[id]}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
                   <div className="flex items-center justify-between gap-3">
                     <div>
                       <p className="text-[12px] font-medium text-ink">{c.accentModel}</p>
@@ -1153,6 +1128,7 @@ export function StudioClient() {
                     >
                       <Gauge size={14} aria-hidden="true" /> {formatPlaybackSpeed(speed)}
                     </button>
+                    <VoiceMenu value={voice} onChange={setVoice} />
                     <button
                       type="button"
                       onClick={() => setRehearsal(true)}
@@ -1481,7 +1457,7 @@ export function StudioClient() {
               ) : null}
             </div>
 
-            {shownScore && legendEntries.length > 0 ? (
+            {(shownScore || showDemo) && legendEntries.length > 0 ? (
               <div className="no-print mt-4">
                 <button
                   type="button"

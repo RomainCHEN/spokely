@@ -115,16 +115,16 @@ async function scoreDemo(page: Page) {
   await page.waitForFunction(() => document.querySelectorAll(".score-line").length > 3);
 }
 
-test("voice, accent and the layer switches start folded and work once opened", async ({ page }) => {
+test("accent and the layer switches start folded and work once opened", async ({ page }) => {
   await scoreDemo(page);
-  const voice = page.getByRole("button", { name: "Male · Dean" });
   const layers = page.getByRole("group", { name: "Score layers" });
-  await expect(voice).toBeHidden();
+  await expect(page.getByRole("switch", { name: /Deep read/i })).toBeHidden();
   await expect(layers).toHaveCount(0);
 
   await page.getByText("Fine print", { exact: true }).click();
-  await voice.click();
-  await expect(voice).toHaveAttribute("aria-pressed", "true");
+  const deep = page.getByRole("switch", { name: /Deep read/i });
+  await deep.click();
+  await expect(deep).toBeChecked();
 
   const toggle = page.getByRole("button", { name: "Layers", exact: true });
   await expect(toggle).toHaveAttribute("aria-expanded", "false");
@@ -215,6 +215,79 @@ test("the Mark up button is on the first screen at 390 px once there is a script
   expect(box!.y + box!.height).toBeLessThanOrEqual(844);
 });
 
+test("the empty page explains the marks of its example score", async ({ page }) => {
+  await page.goto("/studio");
+  await expect(page.getByText("Example score", { exact: true })).toBeVisible();
+  const open = page.getByRole("button", { name: "What do these marks mean?" });
+  await expect(open).toHaveAttribute("aria-expanded", "false");
+  await expect(page.locator("#legend-panel")).toHaveCount(0);
+
+  await open.click();
+  const panel = page.locator("#legend-panel");
+  await expect(open).toHaveAttribute("aria-expanded", "true");
+  await expect(panel.getByText("Focus", { exact: true })).toBeVisible();
+  await expect(panel.getByText("Tone", { exact: true })).toBeVisible();
+  await expect(panel.getByText("Linking", { exact: true })).toBeVisible();
+  await expect(panel.getByText("Skipped", { exact: true })).toHaveCount(0);
+
+  // Typing a script replaces the example, and with it the key.
+  await page.fill("#script", "Hello there");
+  await expect(open).toHaveCount(0);
+});
+
+test("the voice menu sits beside the speed button, shows the current voice, and closes on Escape", async ({ page }) => {
+  await scoreDemo(page);
+  const menu = page.locator('summary[aria-label^="Reference voice"]');
+  await expect(menu).toHaveAttribute("aria-label", "Reference voice: Female · Mia");
+  await expect(menu).toContainText("Mia");
+  // The voice only matters once there is a score to read, so it lives with the playback controls.
+  await expect(page.getByRole("button", { name: "Male · Dean" })).toBeHidden();
+
+  await menu.click();
+  for (const name of ["Female · Mia", "Female · Chloe", "Male · Milo", "Male · Dean"]) {
+    await expect(page.getByRole("button", { name, exact: true })).toBeVisible();
+  }
+  await expect(page.getByRole("button", { name: "Female · Mia", exact: true })).toHaveAttribute("aria-pressed", "true");
+
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("button", { name: "Male · Dean" })).toBeHidden();
+  await expect(menu).toBeFocused();
+
+  await menu.click();
+  await page.getByRole("button", { name: "Male · Milo", exact: true }).click();
+  await expect(menu).toHaveAttribute("aria-label", "Reference voice: Male · Milo");
+  await expect(menu).toContainText("Milo");
+  await expect(menu).toBeFocused();
+});
+
+test("the voice menu is absent before there is a score and the toolbar does not scroll sideways at 390 px", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/studio");
+  await expect(page.locator('summary[aria-label^="Reference voice"]')).toHaveCount(0);
+  await scoreDemo(page);
+  const menu = page.locator('summary[aria-label^="Reference voice"]');
+  await expect(menu).toBeVisible();
+  const box = await menu.boundingBox();
+  expect(box).not.toBeNull();
+  expect(box!.height).toBeGreaterThanOrEqual(44);
+  expect(box!.x + box!.width).toBeLessThanOrEqual(390);
+  await menu.click();
+  const items = await page.getByRole("group", { name: "Reference voice" }).getByRole("button").evaluateAll((nodes) =>
+    nodes.map((node) => {
+      const rect = node.getBoundingClientRect();
+      return { left: rect.left, right: rect.right, height: rect.height };
+    }),
+  );
+  expect(items).toHaveLength(4);
+  for (const item of items) {
+    expect(item.left).toBeGreaterThanOrEqual(0);
+    expect(item.right).toBeLessThanOrEqual(390);
+    expect(item.height).toBeGreaterThanOrEqual(44);
+  }
+  const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+  expect(overflow).toBeLessThanOrEqual(0);
+});
+
 for (const viewport of [
   { name: "desktop", width: 1440, height: 900 },
   { name: "mobile", width: 390, height: 844 },
@@ -228,6 +301,7 @@ for (const viewport of [
     await page.getByRole("button", { name: "Layers", exact: true }).click();
     await page.getByRole("button", { name: "What do these marks mean?" }).click();
     await page.locator('summary[aria-label="Export"]').click();
+    await page.locator('summary[aria-label^="Reference voice"]').click();
     await page.evaluate(() => document.fonts.ready);
     await page.waitForFunction(() =>
       document.getAnimations().every((animation) => {
