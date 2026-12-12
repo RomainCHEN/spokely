@@ -147,6 +147,8 @@ pnpm e2e    # Playwright（chromium）；在独立端口启动自己的 dev serv
 
 第一次先装浏览器：`pnpm exec playwright install chromium`。这些检查都不需要 provider key；e2e 会把 API 路由 stub 掉。
 
+有一项测试刻意不打桩：`LIVE_SMOKE_URL=https://spokely.z-chen.dev pnpm smoke:live` 会在已部署的实例上用真实服务标注一段两句话的稿子，并播放其中一段，每次约 1 次标注和 1–2 次语音请求。它使用独立的 `playwright.live.config.ts`，不启动本地 server，因此默认的 `pnpm e2e` 不会运行它；不设置 `LIVE_SMOKE_URL` 时该测试会干净地跳过。
+
 ### 环境变量
 
 | 变量 | 必填 | 用途 |
@@ -170,7 +172,7 @@ Key 只放在服务端，不要加 `NEXT_PUBLIC_`。
 | `RATE_LIMIT_REQUESTS_PER_HOUR` | 40 | 每个 IP 每小时的标注请求数 |
 | `RATE_LIMIT_WORDS_PER_DAY` | 20,000 | 每个 IP 每天的标注字数 |
 | `TTS_REQUESTS_PER_HOUR` | 240 | 每个 IP 每小时的语音服务调用数，缓存命中不计 |
-| `DAILY_TTS_BUDGET` | 2,000 | 单实例每天的语音服务调用额度，缓存命中与并入进行中请求的调用不计。一段示范音通常算 2 次（合成 + 核对），重试时最多 6 次 |
+| `DAILY_TTS_BUDGET` | 2,000 | 单实例每天的语音服务调用额度，缓存命中与并入进行中请求的调用不计。一段示范音通常算 2 次（合成 + 核对），重试时最多 10 次 |
 
 </details>
 

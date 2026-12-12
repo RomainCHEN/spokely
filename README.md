@@ -147,6 +147,8 @@ pnpm e2e    # Playwright (chromium); own dev server on its own port
 
 The first time, install the browser: `pnpm exec playwright install chromium`. None of these need provider keys; the e2e specs stub the API routes.
 
+One test is deliberately not stubbed: `LIVE_SMOKE_URL=https://spokely.z-chen.dev pnpm smoke:live` scores a two-sentence script on the deployed instance and plays one paragraph through the real providers, about one annotation and one or two voice calls per run. It has its own `playwright.live.config.ts` and starts no local server, so the default `pnpm e2e` never runs it; without `LIVE_SMOKE_URL` the spec skips cleanly.
+
 ### Environment
 
 | Variable | Required | Purpose |
@@ -170,7 +172,7 @@ Keys stay **server-side**. Never prefix them with `NEXT_PUBLIC_`.
 | `RATE_LIMIT_REQUESTS_PER_HOUR` | 40 | per-IP annotation requests per hour |
 | `RATE_LIMIT_WORDS_PER_DAY` | 20,000 | per-IP annotation words per day |
 | `TTS_REQUESTS_PER_HOUR` | 240 | per-IP voice provider calls per hour; cache hits are free |
-| `DAILY_TTS_BUDGET` | 2,000 | per-instance voice provider calls per day; cache hits and in-flight joins are free. A clip usually costs 2 calls (synthesis + check), up to 6 with retries |
+| `DAILY_TTS_BUDGET` | 2,000 | per-instance voice provider calls per day; cache hits and in-flight joins are free. A clip usually costs 2 calls (synthesis + check), up to 10 with retries |
 
 </details>
 

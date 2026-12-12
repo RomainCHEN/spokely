@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
-import { test, expect } from "@playwright/test";
+import { test, expect, type Page } from "@playwright/test";
 import { COPY } from "../../src/lib/copy";
 import { DEMO_SCORE, DEMO_SCRIPT } from "../../src/lib/demo";
 import { buildScore } from "../../src/lib/score/assemble";
@@ -89,6 +89,77 @@ function annotationStream(score: Score): string {
 
 const ndjson = annotationStream(DEMO_SCORE);
 
+/**
+ * Records every media element the product calls play() on. The studio assigns
+ * audio.src and calls play() in the same tick, so currentSrc is still "" at
+ * that moment; callers filter for a blob-backed src once the load algorithm has
+ * run instead of filtering inside the wrapper.
+ */
+const RECORD_MEDIA_PLAY = `
+  window.__recordedMedia = [];
+  var originalPlay = HTMLMediaElement.prototype.play;
+  HTMLMediaElement.prototype.play = function () {
+    if (window.__recordedMedia.indexOf(this) < 0) window.__recordedMedia.push(this);
+    return originalPlay.call(this);
+  };
+`;
+
+/** The newest media element the studio started (or tried to start) from a blob. */
+function latestPlayedClip(page: Page) {
+  return page.evaluateHandle(() => {
+    const media = (window as unknown as { __recordedMedia?: HTMLAudioElement[] }).__recordedMedia ?? [];
+    return media.filter((element) => element.src.startsWith("blob:")).at(-1) ?? null;
+  });
+}
+
+/** State of the newest blob-backed clip, or null before the clip has attached. */
+async function latestClipState(page: Page) {
+  const clip = await latestPlayedClip(page);
+  const state = await clip.evaluate((element) =>
+    element
+      ? { paused: element.paused, currentSrc: element.currentSrc, currentTime: element.currentTime }
+      : null,
+  );
+  await clip.dispose();
+  return state;
+}
+
+/**
+ * Records a continuous read from the first blob-backed clip's `playing` event to
+ * the last one's `ended` event. Measuring with button labels instead adds React
+ * state-flush and polling latency to the read's wall-clock time.
+ */
+const RECORD_PLAYBACK_TIMELINE = `
+  window.__playbackTimeline = { startedAt: null, endedAt: null };
+  var originalPlay = HTMLMediaElement.prototype.play;
+  HTMLMediaElement.prototype.play = function () {
+    var el = this;
+    if (!el.__timelineWired) {
+      el.__timelineWired = true;
+      el.addEventListener("playing", function () {
+        if (!el.currentSrc.startsWith("blob:")) return;
+        var timeline = window.__playbackTimeline;
+        if (timeline.startedAt === null) timeline.startedAt = performance.now();
+      });
+      el.addEventListener("ended", function () {
+        if (!el.currentSrc.startsWith("blob:")) return;
+        window.__playbackTimeline.endedAt = performance.now();
+      });
+    }
+    return originalPlay.call(el);
+  };
+`;
+
+/** Seconds from the first clip starting to the last clip ending, once complete. */
+function readPlaybackSeconds(page: Page) {
+  return page.evaluate(() => {
+    const timeline = (window as unknown as { __playbackTimeline?: { startedAt: number | null; endedAt: number | null } })
+      .__playbackTimeline;
+    return timeline && timeline.startedAt !== null && timeline.endedAt !== null
+      ? (timeline.endedAt - timeline.startedAt) / 1000
+      : null;
+  });
+}
 
 function silentWav(seconds = 2): Buffer {
   const rate = 8000;
@@ -284,9 +355,21 @@ test("desktop first-run action is above the fold", async ({ page }) => {
 test("mobile menu is keyboard-operable", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/");
-  await page.getByRole("button", { name: "Open menu" }).click();
   const menu = page.locator("#mobile-nav");
-  await expect(menu).toBeVisible();
+  const openMenu = page.getByRole("button", { name: "Open menu" });
+  // The header is server-rendered, so a click dispatched before React hydrates
+  // is lost. Poll until the menu really opens, retrying the click; a fixed wait
+  // here would still be a guess under 4-worker load.
+  await expect
+    .poll(
+      async () => {
+        if (await menu.isVisible()) return true;
+        if (await openMenu.count()) await openMenu.click();
+        return menu.isVisible();
+      },
+      { timeout: 10_000, intervals: [100, 250, 500] },
+    )
+    .toBe(true);
   const method = menu.getByRole("link", { name: "Method", exact: true });
   await expect(method).toBeVisible();
   await expect(method).toBeFocused();
@@ -332,8 +415,17 @@ test("rehearsal focuses its start control when it opens", async ({ page }) => {
     )
     .toEqual({ text: "Start", inDialog: true });
   await page.keyboard.press("Space");
-  await page.waitForTimeout(3200);
-  expect(await page.evaluate(() => (document.querySelector(".teleprompter [role=region]") as HTMLElement).scrollTop)).toBeGreaterThan(0);
+  // The countdown runs before the pane scrolls; poll for the movement instead
+  // of guessing how long that takes under load.
+  await expect
+    .poll(
+      () =>
+        page.evaluate(
+          () => (document.querySelector(".teleprompter [role=region]") as HTMLElement | null)?.scrollTop ?? 0,
+        ),
+      { timeout: 10_000 },
+    )
+    .toBeGreaterThan(0);
   await page.keyboard.press("Escape");
 });
 
@@ -417,19 +509,14 @@ test("teleprompter shows one reading time, in the stepper", async ({ page }) => 
 
 test("rehearsal plays the reference voice per paragraph, follows the line, and stops when it closes", async ({ page }) => {
   await mockStudio(page);
-  await page.addInitScript(`
-    window.__referenceMedia = [];
-    var originalPlay = HTMLMediaElement.prototype.play;
-    HTMLMediaElement.prototype.play = function () {
-      if (this.currentSrc.startsWith("blob:")) window.__referenceMedia.push(this);
-      return originalPlay.call(this);
-    };
-  `);
+  await page.addInitScript(RECORD_MEDIA_PLAY);
   type TtsBody = { text?: string; voice?: string };
   const ttsBodies: TtsBody[] = [];
   await page.route("**/api/tts", async (route) => {
     ttsBodies.push((await route.request().postDataJSON()) as TtsBody);
-    await route.fulfill({ status: 200, contentType: "audio/wav", body: silentWav(4) });
+    // Long enough that the pause/resume/skip steps cannot race the natural end
+    // of the paragraph clip; this test stops playback explicitly.
+    await route.fulfill({ status: 200, contentType: "audio/wav", body: silentWav(30) });
   });
   await page.goto("/studio");
   await page.fill("#script", DEMO_SCRIPT);
@@ -438,13 +525,6 @@ test("rehearsal plays the reference voice per paragraph, follows the line, and s
   await page.getByRole("button", { name: /Rehearse/i }).click();
   const stage = page.locator(".teleprompter");
   await expect(stage).toBeVisible();
-
-  const lastClipPaused = () =>
-    page.evaluate(
-      () =>
-        (window as unknown as { __referenceMedia: HTMLAudioElement[] }).__referenceMedia.at(-1)?.paused ??
-        true,
-    );
 
   // The first paragraph goes through the same TTS request shape, in the current voice.
   await stage.getByRole("button", { name: /Play this paragraph/i }).click();
@@ -466,16 +546,25 @@ test("rehearsal plays the reference voice per paragraph, follows the line, and s
   expect(ttsBodies.at(-1)?.voice).toBe("Mia");
 
   // Stop silences the clip and returns the control to Play.
+  // Wait for the second paragraph's clip to actually attach and start: the TTS
+  // request proves only that it was asked for, not that play() ran.
+  await expect.poll(async () => (await latestClipState(page))?.paused, { timeout: 10_000 }).toBe(false);
+  const stoppedClip = await latestPlayedClip(page);
+  expect(await stoppedClip.evaluate((clip) => clip !== null && clip.paused === false)).toBe(true);
   await stage.getByRole("button", { name: /Stop the reference audio/i }).click();
   await expect(stage.getByRole("button", { name: /Play this paragraph/i })).toBeVisible();
-  await expect.poll(lastClipPaused).toBe(true);
+  // The very element that was playing is the one Stop had to silence.
+  await expect.poll(() => stoppedClip.evaluate((clip) => clip?.paused ?? false)).toBe(true);
 
   // Closing rehearsal stops the voice too.
   await stage.getByRole("button", { name: /Play this paragraph/i }).click();
   await expect(stage.locator(".score-line--current")).toHaveCount(1, { timeout: 10_000 });
+  await expect.poll(async () => (await latestClipState(page))?.paused, { timeout: 10_000 }).toBe(false);
+  const closingClip = await latestPlayedClip(page);
+  expect(await closingClip.evaluate((clip) => clip !== null && clip.paused === false)).toBe(true);
   await page.keyboard.press("Escape");
   await expect(stage).toBeHidden();
-  await expect.poll(lastClipPaused).toBe(true);
+  await expect.poll(() => closingClip.evaluate((clip) => clip?.paused ?? false)).toBe(true);
 });
 
 test("rehearsal shows the playback failure over the stage", async ({ page }) => {
@@ -644,6 +733,7 @@ test("a paragraph button reuses the clip the full script already fetched", async
 
 test("continuous playback inserts the score's own pauses between chunk clips", async ({ page }) => {
   await mockStudio(page, PASSAGE_SCORE);
+  await page.addInitScript(RECORD_PLAYBACK_TIMELINE);
   await page.route("**/api/tts", (route) =>
     route.fulfill({ status: 200, contentType: "audio/wav", body: silentWav(1) }),
   );
@@ -660,24 +750,12 @@ test("continuous playback inserts the score's own pauses between chunk clips", a
     chunks.length + chunks.slice(0, -1).reduce((sum, chunk) => sum + pauseGapMs(chunk.pause) / 1000, 0);
 
   await page.getByRole("button", { name: /Read the full script/i }).click();
-  await page.waitForFunction(
-    () => {
-      const button = document.querySelector('button[aria-label*="full script"]');
-      return button?.getAttribute("aria-busy") === "false" && /Pause/i.test(button?.getAttribute("aria-label") ?? "");
-    },
-    null,
-    { timeout: 5000, polling: 50 },
-  );
-  const started = Date.now();
-  await page.waitForFunction(
-    () => {
-      const button = document.querySelector('button[aria-label*="full script"]');
-      return /Read all/i.test(button?.getAttribute("aria-label") ?? "");
-    },
-    null,
-    { timeout: 30_000, polling: 50 },
-  );
-  const elapsedSeconds = (Date.now() - started) / 1000;
+  // Wait for the read to finish first; the timeline is measured from the first
+  // clip starting to the last clip ending, so React's late label update does not
+  // affect the number, only tells us the final clip has ended.
+  await expect(page.getByRole("button", { name: /Read the full script/i })).toBeVisible({ timeout: 30_000 });
+  await expect.poll(() => readPlaybackSeconds(page), { timeout: 5_000 }).not.toBeNull();
+  const elapsedSeconds = (await readPlaybackSeconds(page))!;
 
   expect(elapsedSeconds).toBeGreaterThanOrEqual(expectedSeconds * 0.75);
   expect(elapsedSeconds).toBeLessThanOrEqual(expectedSeconds * 1.25);
@@ -778,13 +856,16 @@ test("changing speed applies to the clip already playing, with pitch preserved",
         ? { rate: audio.playbackRate, paused: audio.paused, preservesPitch: audio.preservesPitch, time: audio.currentTime }
         : null;
     });
-  expect((await playing())?.rate).toBe(1);
+  // aria-busy clears once the clip's play() resolves; still poll the recorded
+  // element so the assertions never read a not-yet-attached clip.
+  await expect.poll(playing, { timeout: 10_000 }).toMatchObject({ rate: 1, paused: false });
+  await expect.poll(async () => (await playing())?.time ?? 0, { timeout: 10_000 }).toBeGreaterThan(0);
   await page.getByRole("button", { name: /^Playback speed:/ }).click();
   await page.getByRole("button", { name: /^Playback speed:/ }).click();
   await page.getByRole("button", { name: /^Playback speed:/ }).click();
+  await expect.poll(async () => (await playing())?.rate).toBe(1.5);
   const after = await playing();
   // Same element, still playing, now at 1.5x: no restart and no reload.
-  expect(after?.rate).toBe(1.5);
   expect(after?.paused).toBe(false);
   expect(after?.preservesPitch).toBe(true);
   expect(after?.time ?? 0).toBeGreaterThan(0);
@@ -792,6 +873,7 @@ test("changing speed applies to the clip already playing, with pitch preserved",
 
 test("1.5× speed shortens both the clips and the inserted pauses", async ({ page }) => {
   await mockStudio(page, PASSAGE_SCORE);
+  await page.addInitScript(RECORD_PLAYBACK_TIMELINE);
   await page.route("**/api/tts", (route) =>
     route.fulfill({ status: 200, contentType: "audio/wav", body: silentWav(1) }),
   );
@@ -814,21 +896,12 @@ test("1.5× speed shortens both the clips and the inserted pauses", async ({ pag
   const expectedSeconds = atOneX / 1.5;
 
   await page.getByRole("button", { name: /Read the full script/i }).click();
-  await page.waitForFunction(
-    () => {
-      const button = document.querySelector('button[aria-label*="full script"]');
-      return button?.getAttribute("aria-busy") === "false" && /Pause/i.test(button?.getAttribute("aria-label") ?? "");
-    },
-    null,
-    { timeout: 5000, polling: 50 },
-  );
-  const started = Date.now();
-  await page.waitForFunction(
-    () => /Read all/i.test(document.querySelector('button[aria-label*="full script"]')?.getAttribute("aria-label") ?? ""),
-    null,
-    { timeout: 30_000, polling: 50 },
-  );
-  const elapsedSeconds = (Date.now() - started) / 1000;
+  // Wait for the read to finish first; the timeline is measured from the first
+  // clip starting to the last clip ending, so React's late label update does not
+  // affect the number, only tells us the final clip has ended.
+  await expect(page.getByRole("button", { name: /Read the full script/i })).toBeVisible({ timeout: 30_000 });
+  await expect.poll(() => readPlaybackSeconds(page), { timeout: 5_000 }).not.toBeNull();
+  const elapsedSeconds = (await readPlaybackSeconds(page))!;
 
   expect(elapsedSeconds).toBeGreaterThanOrEqual(expectedSeconds * 0.75);
   expect(elapsedSeconds).toBeLessThanOrEqual(expectedSeconds * 1.25);
@@ -838,6 +911,7 @@ test("1.5× speed shortens both the clips and the inserted pauses", async ({ pag
 
 test("audio pause resumes the same playback instead of restarting", async ({ page }) => {
   await mockStudio(page);
+  await page.addInitScript(RECORD_MEDIA_PLAY);
   await page.route("**/api/tts", (route) =>
     route.fulfill({ status: 200, contentType: "audio/wav", body: silentWav(30) }),
   );
@@ -846,12 +920,39 @@ test("audio pause resumes the same playback instead of restarting", async ({ pag
   await page.getByRole("button", { name: /Score this script/i }).click();
   await page.waitForFunction(() => document.querySelectorAll(".score-line").length > 3);
   await page.getByRole("button", { name: /Read the full script/i }).click();
-  await expect(page.getByRole("button", { name: /Pause full script/i })).toBeVisible();
-  await page.waitForTimeout(400);
+
+  // The Pause label appears while the first request is still in flight, so wait
+  // for the recorded media element to attach, start, and advance instead of
+  // sleeping after the click.
+  await expect.poll(async () => (await latestClipState(page))?.paused, { timeout: 10_000 }).toBe(false);
+  await expect
+    .poll(async () => (await latestClipState(page))?.currentTime ?? 0, { timeout: 10_000 })
+    .toBeGreaterThan(1);
+  const clip = await latestPlayedClip(page);
+  const beforePause = await clip.evaluate((element) => ({
+    currentSrc: element!.currentSrc,
+    currentTime: element!.currentTime,
+  }));
+
   await page.getByRole("button", { name: /Pause full script/i }).click();
   await expect(page.getByRole("button", { name: /Resume full script/i })).toBeVisible();
+  await expect.poll(() => clip.evaluate((element) => element!.paused)).toBe(true);
+  const pausedAt = await clip.evaluate((element) => element!.currentTime);
+  expect(pausedAt).toBeGreaterThan(0);
+
   await page.getByRole("button", { name: /Resume full script/i }).click();
   await expect(page.getByRole("button", { name: /Pause full script/i })).toBeVisible();
+  // The same element resumes from where it paused. A replacement element, or a
+  // restart of this one, would be paused or back near 0 here.
+  const resumed = await clip.evaluate((element) => ({
+    paused: element!.paused,
+    currentSrc: element!.currentSrc,
+    currentTime: element!.currentTime,
+  }));
+  expect(resumed.paused).toBe(false);
+  expect(resumed.currentSrc).toBe(beforePause.currentSrc);
+  expect(resumed.currentTime).toBeGreaterThanOrEqual(pausedAt);
+  await expect.poll(() => clip.evaluate((element) => element!.currentTime)).toBeGreaterThan(pausedAt);
 });
 
 test("pausing between chunks stays resumable and continues from the next chunk", async ({ page }) => {

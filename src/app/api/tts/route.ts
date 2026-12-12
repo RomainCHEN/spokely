@@ -99,6 +99,9 @@ export async function POST(request: NextRequest) {
         "Cache-Control": "private, max-age=86400",
         "X-Spokely-Cache": result.cached ? "hit" : "miss",
         "X-Spokely-Latency": String(result.latencyMs),
+        // "plain" when the voice misread the styled request and the clip comes
+        // from the fallback without linking hints, prosody clause or tags.
+        "X-Spokely-Request": result.request,
       },
     });
   } catch (error) {
@@ -106,8 +109,9 @@ export async function POST(request: NextRequest) {
       // Log outcomes and scores only: transcripts contain the user's script.
       console.error(
         "[tts] verification failed",
-        error.attempts.map(({ outcome, errors, similarity, seconds, maxSeconds }) => ({
+        error.attempts.map(({ outcome, request: sent, errors, similarity, seconds, maxSeconds }) => ({
           outcome,
+          request: sent,
           errors,
           similarity,
           seconds,
