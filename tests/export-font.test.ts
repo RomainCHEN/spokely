@@ -55,11 +55,28 @@ describe("renderScoreSvg with fontFaceCss", () => {
     expect(svg).not.toMatch(/@import/);
   });
 
-  it("stays well-formed XML, with the font inside CDATA and nothing else changed", async () => {
+  it("keeps the same words, marks and structure; only the style block and widths change", async () => {
     const plain = render();
     const withFont = render(await loadExportFontCss());
-    const stripped = withFont.replace(/<style><!\[CDATA\[[\s\S]*?\]\]><\/style>/, "");
-    expect(stripped).toBe(plain.replace(/<style><!\[CDATA\[[\s\S]*?\]\]><\/style>/, ""));
+    const texts = (svg: string) =>
+      [...svg.matchAll(/<text[^>]*>([^<]*(?:<tspan[^>]*>[^<]*<\/tspan>)*[^<]*)<\/text>/g)].map((m) => m[1]);
+    expect(texts(withFont)).toEqual(texts(plain));
+    for (const tag of ["<path", "<rect", "<line", "<text", "<tspan"]) {
+      expect(withFont.split(tag).length).toBe(plain.split(tag).length);
+    }
+  });
+
+  it("lays out with the font's measured widths, so words sit closer than in the system stack", async () => {
+    const xs = (svg: string) =>
+      [...svg.matchAll(/<text x="([\d.]+)" y="[\d.]+" font-family="Georgia[^>]*font-size="(?:21|18\.06)"/g)].map(
+        (m) => Number(m[1]),
+      );
+    const plain = xs(render());
+    const withFont = xs(render(await loadExportFontCss()));
+    expect(withFont.length).toBe(plain.length);
+    expect(withFont.length).toBeGreaterThan(10);
+    const sum = (values: number[]) => values.reduce((a, b) => a + b, 0);
+    expect(sum(withFont)).toBeLessThan(sum(plain));
   });
 
   it("cannot be broken out of CDATA by the css argument", () => {

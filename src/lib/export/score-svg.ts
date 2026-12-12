@@ -1,3 +1,4 @@
+import { INSTRUMENT_SERIF_ADVANCES } from "@/lib/export/instrument-serif-metrics";
 import { isUncertain, tokenCues, type TokenCues } from "@/lib/score/cues";
 import { DEFAULT_LAYERS, type ScoreLayers } from "@/lib/score/layers";
 import type { Pause, Score, ScoreGroup, ScoreToken, Tone } from "@/lib/score/types";
@@ -200,7 +201,22 @@ function glyphWidth(char: string): number {
   return 0.56;
 }
 
-function textWidth(text: string, size: number, weight: number): number {
+/** `letter-spacing` set on every body `<text>`, in px. */
+const BODY_LETTER_SPACING = -0.2;
+
+function textWidth(text: string, size: number, weight: number, brandFont: boolean): number {
+  if (brandFont) {
+    // Measured advances of the embedded font. Bold is synthesized from the
+    // regular face and keeps its advances. A character outside the table is
+    // drawn by a fallback font, so it keeps the generic estimate.
+    let width = 0;
+    let count = 0;
+    for (const char of text) {
+      width += (INSTRUMENT_SERIF_ADVANCES[char] ?? glyphWidth(char)) * size;
+      count += 1;
+    }
+    return width + count * BODY_LETTER_SPACING;
+  }
   let width = 0;
   for (const char of text) width += glyphWidth(char);
   return width * size * (weight >= 600 ? 1.16 : 1);
@@ -253,6 +269,7 @@ function layOutGroup(
   cues: TokenCues[],
   top: number,
   unavailable: boolean,
+  brandFont: boolean,
 ): LineLayout {
   const placed: PlacedToken[] = [];
   let x = MARGIN_X;
@@ -264,7 +281,7 @@ function layOutGroup(
     const token = group.tokens[index];
     const cue = cues[index];
     const style = tokenStyle(cue);
-    const width = textWidth(token.text, style.size, style.weight);
+    const width = textWidth(token.text, style.size, style.weight, brandFont);
     const gap = index === 0 ? 0 : cue.join ? JOIN_GAP : SPACE_WIDTH;
     if (index > 0 && x + gap + width > rightEdge) {
       row += 1;
@@ -317,13 +334,13 @@ function renderContour(tone: Tone, placed: PlacedToken): string {
   return `<path class="contour" data-tone="${tone}" d="${TONE_PATHS[tone]}" transform="translate(${rounded(placed.x)} ${rounded(y)}) scale(${rounded(width / 100, 3)} 0.5)" fill="none" stroke="${TONE_COLORS[tone]}" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke"/>`;
 }
 
-function renderToken(placed: PlacedToken, tone: Tone): string {
+function renderToken(placed: PlacedToken, tone: Tone, brandFont: boolean): string {
   const { token, cue } = placed;
   const segments = peakSegments(token, cue.peak);
   const parts: string[] = [];
   let cursor = placed.x;
   for (const segment of segments) {
-    const width = textWidth(segment.text, placed.size, placed.weight);
+    const width = textWidth(segment.text, placed.size, placed.weight, brandFont);
     if (segment.peak) {
       parts.push(
         `<rect class="peak" x="${rounded(cursor)}" y="${rounded(placed.y - placed.size * 0.42)}" width="${rounded(width)}" height="${rounded(placed.size * 0.48)}" rx="2" fill="${COLORS.accent}" fill-opacity="0.18"/>`,
@@ -417,9 +434,10 @@ function renderGroup(
   top: number,
   layers: ScoreLayers,
   unavailable: boolean,
+  brandFont: boolean,
 ): RenderedLine {
   const cues = tokenCues(group, layers, previousText);
-  const layout = layOutGroup(group, cues, top, unavailable);
+  const layout = layOutGroup(group, cues, top, unavailable, brandFont);
   const lineId = `${paragraphIndex}-${groupIndex}`;
   const height = layout.rows * LINE_HEIGHT;
   const characters =
@@ -436,7 +454,7 @@ function renderGroup(
   parts.push(
     `<line class="gutter" x1="${GUTTER_X}" y1="${rounded(top + 8)}" x2="${GUTTER_X}" y2="${rounded(top + height - 8)}" stroke="${COLORS.rule}" stroke-width="1"/>`,
   );
-  for (const placed of layout.placed) parts.push(renderToken(placed, group.tone));
+  for (const placed of layout.placed) parts.push(renderToken(placed, group.tone, brandFont));
   parts.push(renderLinks(layout.placed));
   parts.push(renderJoins(layout.placed));
   for (const marker of layout.markers) {
@@ -726,10 +744,10 @@ const SCRIPT = `(function () {
 
 function styleBlock(fontFaceCss?: string): string {
   // `]]>` is the only byte sequence that can close a CDATA section early.
+  // A CSS rule beats the presentation attribute `font-family` set on each serif
+  // text element, which puts Instrument Serif ahead of the system serif stack.
   const fontRules = fontFaceCss
     ? `${fontFaceCss.replace(/]]>/g, "]]\\u003e")}
-/* Presentation attributes lose to any CSS rule, so this puts Instrument Serif
-   ahead of the system serif stack set on each serif <text>. */
 text[font-family="${FONT_SERIF}"] { font-family: 'Instrument Serif', ${FONT_SERIF}; }
 `
     : "";
@@ -791,6 +809,7 @@ export function renderScoreSvg(score: Score, options: ScoreSvgOptions = {}): str
         y,
         layers,
         lineUnavailable,
+        Boolean(options.fontFaceCss),
       );
       body.push(rendered.svg);
       lineCharacters.set(rendered.lineId, rendered.characters);
