@@ -134,6 +134,23 @@ describe("compareTranscript", () => {
 describe("normalizedWords", () => {
   const words = (text: string) => normalizedWords(text).map((word) => word.word);
 
+  /** The number words normalizedWords writes as digits, and the digits themselves. */
+  const HAS_NUMBER = new RegExp(
+    `\\p{N}|\\b(?:${[
+      "zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine",
+      "ten", "eleven", "twelve", "thirteen", "fourteen", "fifteen", "sixteen", "seventeen", "eighteen", "nineteen",
+      "twenty", "thirty", "forty", "fifty", "sixty", "seventy", "eighty", "ninety", "hundred", "thousand", "million",
+      "first", "second", "third", "fourth", "fifth", "sixth", "seventh", "eighth", "ninth", "tenth",
+      "eleventh", "twelfth", "thirteenth", "fourteenth", "fifteenth", "sixteenth", "seventeenth", "eighteenth", "nineteenth",
+      "twentieth", "thirtieth", "fortieth", "fiftieth", "sixtieth", "seventieth", "eightieth", "ninetieth",
+      "hundredth", "thousandth", "millionth",
+    ].join("|")})\\b`,
+    "iu",
+  );
+  const TEXTS_WITHOUT_NUMBERS = [...new Set(REAL_TRANSCRIPTS.flatMap(([, sent, heard]) => [sent, heard]))].filter(
+    (text) => !HAS_NUMBER.test(text),
+  );
+
   it("reads a sentence without numbers as comparableWords does", () => {
     const text = "Hi, I'm gonna meet you at N.Y.U.";
     expect(normalizedWords(text)).toEqual(comparableWords(text));
@@ -205,6 +222,13 @@ describe("normalizedWords", () => {
       { word: "3.5", strict: true },
     ]);
   });
+
+  it("reads every real transcript without a number as comparableWords does", () => {
+    expect(TEXTS_WITHOUT_NUMBERS.length).toBeGreaterThan(0);
+    for (const text of TEXTS_WITHOUT_NUMBERS) {
+      expect(normalizedWords(text), text).toEqual(comparableWords(text));
+    }
+  });
 });
 
 describe("compareTranscript with numbers", () => {
@@ -262,6 +286,27 @@ describe("compareTranscript with numbers", () => {
     expect(compareTranscript("Most of us can write the words.", "Most of us can write the words.").ok).toBe(true);
     expect(compareTranscript("We met at noon today.", "We met today.").ok).toBe(false);
     expect(compareTranscript("Prosody was part of the answer.", "Prossity was part of the answer.").ok).toBe(true);
+  });
+
+  it("does not take a word for the number it sounds like", () => {
+    expect(compareTranscript("won", "one").ok).toBe(false);
+    expect(compareTranscript("to", "two").ok).toBe(false);
+    expect(compareTranscript("for", "four").ok).toBe(false);
+    expect(compareTranscript("ate", "eight").ok).toBe(false);
+  });
+
+  it("reads a second written as an ordinal", () => {
+    // Both sides are normalized the same way, so a second is a 2nd on either side.
+    expect(compareTranscript("wait a second", "wait a 2nd").ok).toBe(true);
+  });
+
+  it("still misreads the number forms it has no rule for", () => {
+    // Each pair is a form the normalizer leaves as words or splits differently.
+    expect(compareTranscript("a hundred", "one hundred").ok).toBe(false);
+    expect(compareTranscript("two hundred and fifty", "250").ok).toBe(false);
+    expect(compareTranscript("nineteen ninety nine", "1999").ok).toBe(false);
+    expect(compareTranscript("three point five", "3.5").ok).toBe(false);
+    expect(compareTranscript("$4.5 million", "four point five million").ok).toBe(false);
   });
 });
 
