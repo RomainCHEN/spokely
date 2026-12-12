@@ -77,6 +77,8 @@ flowchart LR
 
 示范音跟着标注稿走。可以按**全文、段落、句群或意群**播放，全文会边合成边播放，按一次就行；语速在 0.85×–1.5× 之间调，声音和停顿一起变。连续播放时，每段合成一段音频（超过单次请求上限的段落只在句末切开，单句超限时按意群切），语音把整段连着读，在标点处自己停顿；段与段之间插入标注稿标的停顿时长，标点后的 `beat`（刻意的 1.5 秒停顿）也会另起一段音频。每段音频播放或缓存前，服务端用语音识别转写，和原稿逐词比对。对不上就重新合成；仍然对不上的那一行会被跳过并标上 `!`，不会播出来。
 
+**导出。** 工作台把标注稿存成 JSON、打印成排练稿，也可以把标注稿和它的示范音装进一个自包含的 `.svg`——「会说话的谱」。用浏览器打开这个文件，它会逐行播放示范音并高亮当前行；没有音频时，它就是一份完整可打印的谱。
+
 <details>
 <summary><strong>项目结构</strong></summary>
 
@@ -162,7 +164,7 @@ Key 只放在服务端，不要加 `NEXT_PUBLIC_`。
 | `DEEPSEEK_BASE_URL` | `https://api.deepseek.com` | 标注接口 |
 | `ANNOTATION_MODEL` | `deepseek-flash` | 标注模型 |
 | `MIMO_BASE_URL` | `https://api.xiaomimimo.com/v1` | 语音接口 |
-| `TTS_MODEL` / `TTS_VOICE` | `mimo-v2.5-tts` / `Mia` | 示范音：`Mia`、`Chloe`、`Milo`、`Dean`；旧值 `mimo_default` 视为 `Mia`，未知值回退 `Mia` 并告警 |
+| `TTS_MODEL` / `TTS_VOICE` | `mimo-v2.5-tts` / `Mia` | 工作台提供女声 `Mia`、`Chloe` 和男声 `Milo`、`Dean`；旧值 `TTS_VOICE=mimo_default` 视为 `Mia`；未知值回退 `Mia` 并告警 |
 | `ASR_MODEL` | `mimo-v2.5-asr` | 核对每段示范音的语音识别模型 |
 | `DAILY_WORD_BUDGET` | 60,000 | 单实例演示额度，按词计 |
 | `RATE_LIMIT_REQUESTS_PER_HOUR` | 40 | 每个 IP 每小时的标注请求数 |
