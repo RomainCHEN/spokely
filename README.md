@@ -147,6 +147,8 @@ pnpm e2e    # Playwright (chromium); own dev server on its own port
 
 The first time, install the browser: `pnpm exec playwright install chromium`. None of these need provider keys; the e2e specs stub the API routes.
 
+One test is deliberately not stubbed: `LIVE_SMOKE_URL=https://spokely.z-chen.dev pnpm smoke:live` scores a two-sentence script on the deployed instance and plays one paragraph through the real providers, about one annotation and one or two voice calls per run. It has its own `playwright.live.config.ts` and starts no local server, so the default `pnpm e2e` never runs it; without `LIVE_SMOKE_URL` the spec skips cleanly.
+
 ### Environment
 
 | Variable | Required | Purpose |
