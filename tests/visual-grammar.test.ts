@@ -18,7 +18,7 @@ import {
   tallyCues,
   tokenCues,
 } from "@/lib/score/cues";
-import { DEFAULT_LAYERS, FLOW_LAYERS, layersForPreset, type ScoreLayers } from "@/lib/score/layers";
+import { CLEAR_LAYERS, DEFAULT_LAYERS, FLOW_LAYERS, layersForPreset, type ScoreLayers } from "@/lib/score/layers";
 import { isWeakable } from "@/lib/score/lexicon";
 import { TONES, type ScoreGroup, type ScoreToken } from "@/lib/score/types";
 import { contrast, over, parseColor, type Rgb } from "./helpers/color";
@@ -281,8 +281,17 @@ describe("cue density (cues per 100 words)", () => {
 describe("defaults", () => {
   it("keeps the layers the owner chose", () => {
     expect(DEFAULT_LAYERS).toEqual({ focus: true, weak: false, chunks: false, links: true, tones: true, pauses: true });
-    expect(layersForPreset("clear")).toEqual(DEFAULT_LAYERS);
+    expect(layersForPreset("clear")).toEqual(CLEAR_LAYERS);
+    expect(layersForPreset("clear")).toEqual({ ...DEFAULT_LAYERS, weak: true });
+    expect(layersForPreset("executive")).toEqual(DEFAULT_LAYERS);
     expect(layersForPreset("natural")).toEqual(FLOW_LAYERS);
+    expect(layersForPreset("story")).toEqual(FLOW_LAYERS);
+  });
+
+  it("prints exactly the marks the clear preset draws", () => {
+    const key = printKey(COPY.en.studio.printKey, layersForPreset("clear"));
+    expect(key).toContain(COPY.en.studio.printKey.weak);
+    expect(key).not.toContain(COPY.en.studio.printKey.joins);
   });
 });
 

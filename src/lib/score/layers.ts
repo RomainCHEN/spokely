@@ -27,7 +27,17 @@ export const FLOW_LAYERS: ScoreLayers = {
   pauses: true,
 };
 
+/**
+ * Clear keeps chunks off so the page stays open, but weak forms are the
+ * reduction learners most need to see, so they are on by default.
+ */
+export const CLEAR_LAYERS: ScoreLayers = {
+  ...DEFAULT_LAYERS,
+  weak: true,
+};
+
 export function layersForPreset(preset: string): ScoreLayers {
   if (preset === "natural" || preset === "story") return { ...FLOW_LAYERS };
+  if (preset === "clear") return { ...CLEAR_LAYERS };
   return { ...DEFAULT_LAYERS };
 }
