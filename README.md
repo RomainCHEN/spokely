@@ -213,7 +213,7 @@ Read the [live privacy page](https://spokely.z-chen.dev/privacy) for the full di
 
 ## Deploy
 
-The hosted instance (`spokely.z-chen.dev`) auto-deploys from `main` through Vercel's Git integration. The manual command below is for self-hosting or for a project without Git integration:
+The hosted instance (`spokely.z-chen.dev`) auto-deploys from `main` through Vercel's Git integration. Every preview and production deployment runs `pnpm lint` and `pnpm test` before `pnpm build`, so a failing type check or unit test blocks the deploy; end-to-end tests stay in the local and PR checks. The deployment tree keeps `tests/` and `vitest.config.mts` so the gate can run them, while `playwright.config.ts` and the e2e suite stay out. The manual command below is for self-hosting or for a project without Git integration:
 
 ```bash
 pnpm build

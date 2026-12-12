@@ -213,7 +213,7 @@ Key 只放在服务端，不要加 `NEXT_PUBLIC_`。
 
 ## 部署
 
-托管版（`spokely.z-chen.dev`）通过 Vercel 的 Git 集成从 `main` 自动部署。下面的手动命令用于自建项目，或没有启用 Git 集成的部署：
+托管版（`spokely.z-chen.dev`）通过 Vercel 的 Git 集成从 `main` 自动部署。每次预览和生产部署都会先跑 `pnpm lint` 和 `pnpm test`，再跑 `pnpm build`，所以类型检查或单元测试失败会挡住这次部署；端到端测试仍只在本地和 PR 检查里跑。部署树会保留 `tests/` 和 `vitest.config.mts`，门禁才跑得到这些测试；`playwright.config.ts` 和端到端测试不参与部署。下面的手动命令用于自建项目，或没有启用 Git 集成的部署：
 
 ```bash
 pnpm build
