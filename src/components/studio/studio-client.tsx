@@ -24,7 +24,7 @@ import {
 } from "lucide-react";
 import { SiteHeader } from "@/components/site-header";
 import { ScoreView } from "@/components/score/score-view";
-import { ttsLinkHints } from "@/lib/score/tts";
+import { ttsCacheKey, ttsLinkHints } from "@/lib/score/tts";
 import { SILENT_AUDIO, splitSpeechText, TTS_REQUEST_MAX } from "@/lib/speech";
 import { trimSpeechSilence, type SilenceRun } from "@/lib/audio-trim";
 import { estimateLineStarts, groupsForLines, lineIndexAt } from "@/lib/score/line-timing";
@@ -123,6 +123,7 @@ interface Session {
   deep: boolean;
   layers: ScoreLayers;
   speed: PlaybackSpeed;
+  fullLineProsody: boolean;
 }
 
 const TONE_GLYPH: Record<string, string> = {
@@ -213,6 +214,7 @@ export function StudioClient() {
   const [printedAt, setPrintedAt] = useState("");
   const [onboarded, setOnboarded] = useState(true);
   const [speed, setSpeed] = useState<PlaybackSpeed>(DEFAULT_PLAYBACK_SPEED);
+  const [fullLineProsody, setFullLineProsody] = useState(false);
   // Lines whose reference audio was skipped, tagged with the score they
   // belong to, so a new or cleared score never shows stale marks.
   const [unavailable, setUnavailable] = useState<{ score: Score | null; lines: ReadonlySet<string> }>({
@@ -289,6 +291,7 @@ export function StudioClient() {
         if (typeof data.scoredDeep === "boolean") setScoredDeep(data.scoredDeep);
         if (data.layers) setLayers({ ...DEFAULT_LAYERS, ...data.layers, links: true });
         if (isPlaybackSpeed(data.speed)) setSpeed(data.speed);
+        if (typeof data.fullLineProsody === "boolean") setFullLineProsody(data.fullLineProsody);
         if (data.score && Array.isArray(data.score.paragraphs) && data.score.version === 1) {
           setScore(data.score);
           setScoredScript(typeof data.scoredScript === "string" ? data.scoredScript : data.script ?? "");
@@ -310,14 +313,26 @@ export function StudioClient() {
     if (!hydrated) return;
     const timer = window.setTimeout(() => {
       try {
-        const session: Session = { script, preset, accent, voice, score, scoredScript, scoredDeep, deep, layers, speed };
+        const session: Session = {
+          script,
+          preset,
+          accent,
+          voice,
+          score,
+          scoredScript,
+          scoredDeep,
+          deep,
+          layers,
+          speed,
+          fullLineProsody,
+        };
         window.localStorage.setItem(STORAGE_KEY, JSON.stringify(session));
       } catch {
         // Ignore quota errors.
       }
     }, 450);
     return () => window.clearTimeout(timer);
-  }, [script, preset, accent, voice, score, scoredScript, scoredDeep, deep, layers, speed, hydrated]);
+  }, [script, preset, accent, voice, score, scoredScript, scoredDeep, deep, layers, speed, fullLineProsody, hydrated]);
 
   useEffect(() => {
     speedRef.current = speed;
@@ -698,10 +713,7 @@ export function StudioClient() {
             ? [{ text, prosody, pause: prosody.pause }]
             : splitSpeechText(text).map((chunk) => ({ text: chunk }));
       lastPlayRef.current = { id, text, chunks, hints };
-      const ttsKey = (chunk: PlaybackChunk) => {
-        const chunkHints = chunk.hints ?? hints;
-        return `${chunk.text}\u0000${(chunkHints ?? []).join("\u0000")}\u0000${preset}\u0000${voice}\u0000${JSON.stringify(chunk.prosody ?? null)}`;
-      };
+      const ttsKey = (chunk: PlaybackChunk) => ttsCacheKey(chunk, hints, preset, voice);
       setPlaybackProgress({ index: 0, total: chunks.length });
       if (!chunks.length) {
         setPlayingGroup(null);
@@ -792,7 +804,14 @@ export function StudioClient() {
           const response = await fetch("/api/tts", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ text: chunk.text, hints: chunk.hints ?? hints, preset, voice, prosody: chunk.prosody }),
+            body: JSON.stringify({
+              text: chunk.text,
+              hints: chunk.hints ?? hints,
+              preset,
+              voice,
+              prosody: chunk.prosody,
+              ...(fullLineProsody ? { fullLineProsody: true } : {}),
+            }),
             // Matches the route's 60 s limit: a clip that fails verification
             // is re-synthesized and re-checked on the server before it returns.
             signal: AbortSignal.any([controller.signal, AbortSignal.timeout(60_000)]),
@@ -842,7 +861,7 @@ export function StudioClient() {
       const piecesFor = (chunk: PlaybackChunk): PlaybackChunk[] => {
         const paragraph = playScore?.paragraphs.find((candidate) => candidate.index === chunk.paragraphIndex);
         if (!paragraph) return [];
-        const pieces = fallbackChunks(chunk, paragraph);
+        const pieces = fallbackChunks(chunk, paragraph, fullLineProsody);
         pieces.forEach((piece) => fallbackPieces.add(piece));
         return pieces;
       };
@@ -1146,6 +1165,7 @@ export function StudioClient() {
       preset,
       voice,
       score,
+      fullLineProsody,
       cancelPlayback,
       t.score.skippedOne,
       t.score.skippedMany,
@@ -1220,8 +1240,8 @@ export function StudioClient() {
 
   const fullChunks = useMemo<PlaybackChunk[]>(
     () =>
-      shownScore?.paragraphs.flatMap((paragraph) => paragraphChunks(paragraph)) ?? [],
-    [shownScore],
+      shownScore?.paragraphs.flatMap((paragraph) => paragraphChunks(paragraph, fullLineProsody)) ?? [],
+    [shownScore, fullLineProsody],
   );
   const fullHints = useMemo(
     () => ttsLinkHints(shownScore?.paragraphs.flatMap((paragraph) => paragraph.groups) ?? []),
@@ -1519,6 +1539,31 @@ export function StudioClient() {
                           "absolute left-0.5 top-0.5 h-[22px] w-[22px] rounded-full bg-paper shadow-sm transition-transform",
                           deep ? "translate-x-5" : "translate-x-0",
                           !deep && "bg-muted/40",
+                        )}
+                      />
+                    </button>
+                  </div>
+                  <div className="flex items-center justify-between gap-3">
+                    <div>
+                      <p className="text-[12px] font-medium text-ink">{c.fullLineProsody}</p>
+                      <p className="text-[10px] text-muted">{c.fullLineProsodyHint}</p>
+                    </div>
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-checked={fullLineProsody}
+                      aria-label={c.fullLineProsody}
+                      onClick={() => setFullLineProsody((value) => !value)}
+                      className={cn(
+                        "switch-hit relative h-7 w-12 shrink-0 rounded-full border transition",
+                        fullLineProsody ? "border-ink bg-ink" : "border-rule bg-paper",
+                      )}
+                    >
+                      <span
+                        className={cn(
+                          "absolute left-0.5 top-0.5 h-[22px] w-[22px] rounded-full bg-paper shadow-sm transition-transform",
+                          fullLineProsody ? "translate-x-5" : "translate-x-0",
+                          !fullLineProsody && "bg-muted/40",
                         )}
                       />
                     </button>
@@ -1939,6 +1984,7 @@ export function StudioClient() {
                       activeParagraph={activeParagraph}
                       currentLine={currentLine}
                       unavailableLines={unavailableLines}
+                      fullLineProsody={fullLineProsody}
                       onPlayGroup={handlePlayGroup}
                     />
                     {phase === "scoring" ? (

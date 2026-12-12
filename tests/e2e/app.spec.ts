@@ -457,6 +457,54 @@ test("offers full, paragraph, and sentence-group playback", async ({ page }) => 
   expect(bodyParagraph?.prosody?.tone).toBe("fall");
 });
 
+test("full-line prosody changes only the TTS request text", async ({ page }) => {
+  await mockStudio(page);
+  type TtsBody = { text?: string };
+  const bodies: TtsBody[] = [];
+  await page.route("**/api/tts", async (route) => {
+    bodies.push((await route.request().postDataJSON()) as TtsBody);
+    await route.fulfill({ status: 200, contentType: "audio/wav", body: silentWav(0.3) });
+  });
+  await page.goto("/studio");
+  await page.fill("#script", DEMO_SCRIPT);
+  await page.getByRole("button", { name: /Score this script/i }).click();
+  await page.waitForFunction(() => document.querySelectorAll(".score-line").length > 3);
+  const pageText = await page.locator(".score-line-text").allInnerTexts();
+
+  // Off by default: one clean request per paragraph, as before the option.
+  await page.getByRole("button", { name: /Read the full script/i }).click();
+  const clean = DEMO_SCORE.paragraphs.flatMap((paragraph) => paragraphChunks(paragraph));
+  await expect.poll(() => bodies.length, { timeout: 15_000 }).toBe(clean.length);
+  expect(bodies.map((body) => body.text)).toEqual(clean.map((chunk) => chunk.text));
+  await expect(page.getByRole("button", { name: /Read the full script/i })).toBeVisible({ timeout: 15_000 });
+
+  await page.locator("summary").filter({ hasText: COPY.en.studio.finePrint }).click();
+  const toggle = page.getByRole("switch", { name: COPY.en.studio.fullLineProsody });
+  await expect(toggle).toHaveAttribute("aria-checked", "false");
+  await toggle.click();
+  await expect(toggle).toHaveAttribute("aria-checked", "true");
+
+  // On: the same chunks carry the tags in the request only.
+  bodies.length = 0;
+  await page.getByRole("button", { name: /Read the full script/i }).click();
+  const tagged = DEMO_SCORE.paragraphs.flatMap((paragraph) => paragraphChunks(paragraph, true));
+  await expect.poll(() => bodies.length, { timeout: 15_000 }).toBe(tagged.length);
+  expect(bodies.map((body) => body.text)).toEqual(tagged.map((chunk) => chunk.text));
+  expect(bodies.every((body) => (body.text ?? "").includes("(emphasized)"))).toBe(true);
+  expect(await page.locator(".score-line-text").allInnerTexts()).toEqual(pageText);
+
+  // The choice is part of the session.
+  await page.waitForFunction(
+    () => window.localStorage.getItem("spokely.session.v3")?.includes('"fullLineProsody":true') ?? false,
+  );
+  await page.reload();
+  await page.locator("summary").filter({ hasText: COPY.en.studio.finePrint }).click();
+  await expect(page.getByRole("switch", { name: COPY.en.studio.fullLineProsody })).toHaveAttribute(
+    "aria-checked",
+    "true",
+  );
+});
+
 test("sends the selected reference voice with every clip", async ({ page }) => {
   await mockStudio(page);
   const bodies: { voice?: string }[] = [];
