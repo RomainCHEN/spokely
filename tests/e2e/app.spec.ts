@@ -453,6 +453,35 @@ test("offers full, paragraph, and sentence-group playback", async ({ page }) => 
   expect(bodyParagraph?.prosody?.tone).toBe("fall");
 });
 
+test("sends the selected reference voice with every clip", async ({ page }) => {
+  await mockStudio(page);
+  const bodies: { voice?: string }[] = [];
+  await page.route("**/api/tts", async (route) => {
+    bodies.push((await route.request().postDataJSON()) as { voice?: string });
+    await route.fulfill({ status: 200, contentType: "audio/wav", body: silentWav(0.5) });
+  });
+  await page.goto("/studio");
+  await page.fill("#script", DEMO_SCRIPT);
+  await page.getByRole("button", { name: /Score this script/i }).click();
+  await page.waitForFunction(() => document.querySelectorAll(".score-line").length > 3);
+
+  await page.getByRole("button", { name: /Read the full script/i }).click();
+  const paragraphCount = DEMO_SCORE.paragraphs.length;
+  await expect.poll(() => bodies.length, { timeout: 15_000 }).toBe(paragraphCount);
+  expect(bodies.map((body) => body.voice)).toEqual(Array(paragraphCount).fill("Mia"));
+
+  // The play button's name returns to "Read the full script" when the read
+  // ends, so this waits for the first pass before starting a second one.
+  await expect(page.getByRole("button", { name: /Read the full script/i })).toBeVisible({ timeout: 15_000 });
+  const dean = page.getByRole("button", { name: "Male · Dean" });
+  await dean.click();
+  await expect(dean).toHaveAttribute("aria-pressed", "true");
+
+  await page.getByRole("button", { name: /Read the full script/i }).click();
+  await expect.poll(() => bodies.length, { timeout: 15_000 }).toBe(paragraphCount * 2);
+  expect(bodies.slice(paragraphCount).map((body) => body.voice)).toEqual(Array(paragraphCount).fill("Dean"));
+});
+
 test("a paragraph button reuses the clip the full script already fetched", async ({ page }) => {
   await mockStudio(page);
   const requested: string[] = [];
