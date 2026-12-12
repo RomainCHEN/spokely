@@ -827,6 +827,8 @@ export function StudioClient() {
                       if (tokenizeScript(script).words > 20 && !window.confirm(c.replaceConfirm)) return;
                       setScript(sample.script);
                       setScore(null);
+                      cancelPlayback();
+                      clearPlaybackNotice();
                       setScoredScript("");
                       setPartial(new Map());
                       setError(null);
