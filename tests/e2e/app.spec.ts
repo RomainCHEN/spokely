@@ -355,9 +355,21 @@ test("desktop first-run action is above the fold", async ({ page }) => {
 test("mobile menu is keyboard-operable", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/");
-  await page.getByRole("button", { name: "Open menu" }).click();
   const menu = page.locator("#mobile-nav");
-  await expect(menu).toBeVisible();
+  const openMenu = page.getByRole("button", { name: "Open menu" });
+  // The header is server-rendered, so a click dispatched before React hydrates
+  // is lost. Poll until the menu really opens, retrying the click; a fixed wait
+  // here would still be a guess under 4-worker load.
+  await expect
+    .poll(
+      async () => {
+        if (await menu.isVisible()) return true;
+        if (await openMenu.count()) await openMenu.click();
+        return menu.isVisible();
+      },
+      { timeout: 10_000, intervals: [100, 250, 500] },
+    )
+    .toBe(true);
   const method = menu.getByRole("link", { name: "Method", exact: true });
   await expect(method).toBeVisible();
   await expect(method).toBeFocused();
