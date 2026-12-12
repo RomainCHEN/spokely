@@ -130,6 +130,19 @@ pnpm dev
 
 打开 <http://localhost:3000>。首页是静态的；工作台会请求 API。`pnpm lint` 跑类型检查，`pnpm build` 跑生产构建。
 
+### 检查
+
+改动进入 `main` 前先跑这些检查：
+
+```bash
+pnpm lint   # 类型检查
+pnpm test   # Vitest 单元测试
+pnpm build  # 生产构建
+pnpm e2e    # Playwright（chromium）；会自己启动 dev server
+```
+
+第一次先装浏览器：`pnpm exec playwright install chromium`。这些检查都不需要 provider key；e2e 会把 API 路由 stub 掉。
+
 ### 环境变量
 
 | 变量 | 必填 | 用途 |

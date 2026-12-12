@@ -1,0 +1,2166 @@
+{
+ "note": "Captured DeepSeek paragraphs after normalization (preset clear). Source: annotation-v2 baseline. Used by tests/visual-grammar.test.ts; contains no secrets.",
+ "paragraphs": [
+  {
+   "id": "launch-0",
+   "sample": "launch",
+   "chunk": 0,
+   "groups": [
+    {
+     "tokens": [
+      {
+       "i": 0,
+       "text": "Hi,",
+       "stress": 1
+      },
+      {
+       "i": 1,
+       "text": "I'm",
+       "stress": 0
+      },
+      {
+       "i": 2,
+       "text": "Maya,",
+       "stress": 2,
+       "peak": "ma"
+      }
+     ],
+     "nucleus": 2,
+     "tone": "fall-rise",
+     "pause": "micro",
+     "confidence": 0.9
+    },
+    {
+     "tokens": [
+      {
+       "i": 0,
+       "text": "and",
+       "stress": 0
+      },
+      {
+       "i": 1,
+       "text": "I'm",
+       "stress": 1
+      },
+      {
+       "i": 2,
+       "text": "a",
+       "stress": 0,
+       "join": true,
+       "joinHint": "I'm a"
+      },
+      {
+       "i": 3,
+       "text": "senior",
+       "stress": 1
+      },
+      {
+       "i": 4,
+       "text": "finance",
+       "stress": 2,
+       "peak": "fi"
+      },
+      {
+       "i": 5,
+       "text": "major",
+       "stress": 1,
+       "peak": "ma",
+       "link": "rlink"
+      },
+      {
+       "i": 6,
+       "text": "at",
+       "stress": 0,
+       "link": "liaison",
+       "linkHint": "nay-choo"
+      },
+      {
+       "i": 7,
+       "text": "NYU.",
+       "stress": 2,
+       "peak": "ny"
+      }
+     ],
+     "nucleus": 7,
+     "tone": "fall",
+     "pause": "breath",
+     "confidence": 0.9
+    },
+    {
+     "tokens": [
+      {
+       "i": 0,
+       "text": "Most",
+       "stress": 1,
+       "peak": "mo",
+       "link": "liaison"
+      },
+      {
+       "i": 1,
+       "text": "of",
+       "stress": 1,
+       "link": "liaison"
+      },
+      {
+       "i": 2,
+       "text": "us",
+       "stress": 0
+      },
+      {
+       "i": 3,
+       "text": "can",
+       "stress": 0
+      },
+      {
+       "i": 4,
+       "text": "write",
+       "stress": 2
+      },
+      {
+       "i": 5,
+       "text": "the",
+       "stress": 1
+      },
+      {
+       "i": 6,
+       "text": "words.",
+       "stress": 2,
+       "peak": "wo"
+      }
+     ],
+     "nucleus": 6,
+     "anchor": 4,
+     "tone": "fall",
+     "pause": "breath",
+     "confidence": 0.88
+    },
+    {
+     "tokens": [
+      {
+       "i": 0,
+       "text": "The",
+       "stress": 0
+      },
+      {
+       "i": 1,
+       "text": "hard",
+       "stress": 2
+      },
+      {
+       "i": 2,
+       "text": "part",
+       "stress": 1,
+       "link": "liaison"
+      },
+      {
+       "i": 3,
+       "text": "is",
+       "stress": 0
+      },
+      {
+       "i": 4,
+       "text": "the",
+       "stress": 0
+      },
+      {
+       "i": 5,
+       "text": "delivery.",
+       "stress": 2,
+       "peak": "de"
+      }
+     ],
+     "nucleus": 5,
+     "tone": "fall",
+     "pause": "breath",
+     "confidence": 0.92
+    }
+   ]
+  },
+  {
+   "id": "launch-1",
+   "sample": "launch",
+   "chunk": 1,
+   "groups": [
+    {
+     "tokens": [
+      {
+       "i": 0,
+       "text": "We're",
+       "stress": 1
+      },
+      {
+       "i": 1,
+       "text": "not",
+       "stress": 1
+      },
+      {
+       "i": 2,
+       "text": "here",
+       "stress": 2
+      },
+      {
+       "i": 3,
+       "text": "to",
+       "stress": 0
+      },
+      {
+       "i": 4,
+       "text": "erase",
+       "stress": 2,
+       "peak": "rase"
+      },
+      {
+       "i": 5,
+       "text": "your",
+       "stress": 0
+      },
+      {
+       "i": 6,
+       "text": "accent;",
+       "stress": 1
+      }
+     ],
+     "nucleus": 4,
+     "anchor": 2,
+     "tone": "fall-rise",
+     "pause": "breath",
+     "confidence": 0.9
+    },
+    {
+     "tokens": [
+      {
+       "i": 0,
+       "text": "we're",
+       "stress": 1
+      },
+      {
+       "i": 1,
+       "text": "here",
+       "stress": 2
+      },
+      {
+       "i": 2,
+       "text": "to",
+       "stress": 0
+      },
+      {
+       "i": 3,
+       "text": "show",
+       "stress": 2
+      },
+      {
+       "i": 4,
+       "text": "you",
+       "stress": 0
+      },
+      {
+       "i": 5,
+       "text": "one",
+       "stress": 1
+      }
+     ],
+     "nucleus": 3,
+     "anchor": 1,
+     "tone": "level",
+     "pause": "none",
+     "confidence": 0.88
+    },
+    {
+     "tokens": [
+      {
+       "i": 0,
+       "text": "way",
+       "stress": 1
+      },
+      {
+       "i": 1,
+       "text": "to",
+       "stress": 0
+      },
+      {
+       "i": 2,
+       "text": "shape",
+       "stress": 1
+      },
+      {
+       "i": 3,
+       "text": "the",
+       "stress": 1
+      },
+      {
+       "i": 4,
+       "text": "line.",
+       "stress": 2
+      }
+     ],
+     "nucleus": 4,
+     "tone": "fall",
+     "pause": "breath",
+     "confidence": 0.86
+    },
+    {
+     "tokens": [
+      {
+       "i": 0,
+       "text": "A",
+       "stress": 0
+      },
+      {
+       "i": 1,
+       "text": "script",
+       "stress": 1
+      },
+      {
+       "i": 2,
+       "text": "can",
+       "stress": 2
+      },
+      {
+       "i": 3,
+       "text": "carry",
+       "stress": 1
+      },
+      {
+       "i": 4,
+       "text": "the",
+       "stress": 1
+      },
+      {
+       "i": 5,
+       "text": "words",
+       "stress": 2
+      }
+     ],
+     "nucleus": 5,
+     "tone": "level",
+     "pause": "none",
+     "confidence": 0.84
+    },
+    {
+     "tokens": [
+      {
+       "i": 0,
+       "text": "and",
+       "stress": 2
+      },
+      {
+       "i": 1,
+       "text": "the",
+       "stress": 0
+      },
+      {
+       "i": 2,
+       "text": "delivery",
+       "stress": 2,
+       "peak": "li",
+       "link": "liaison"
+      },
+      {
+       "i": 3,
+       "text": "at",
+       "stress": 0
+      },
+      {
+       "i": 4,
+       "text": "the",
+       "stress": 0
+      },
+      {
+       "i": 5,
+       "text": "same",
+       "stress": 0
+      },
+      {
+       "i": 6,
+       "text": "time.",
+       "stress": 1,
+       "peak": "time"
+      }
+     ],
+     "nucleus": 2,
+     "tone": "fall",
+     "pause": "breath",
+     "confidence": 0.9
+    }
+   ]
+  },
+  {
+   "id": "talk-0",
+   "sample": "talk",
+   "chunk": 0,
+   "groups": [
+    {
+     "tokens": [
+      {
+       "i": 0,
+       "text": "I",
+       "stress": 1
+      },
+      {
+       "i": 1,
+       "text": "want",
+       "stress": 1
+      },
+      {
+       "i": 2,
+       "text": "to",
+       "stress": 0
+      },
+      {
+       "i": 3,
+       "text": "start",
+       "stress": 2
+      },
+      {
+       "i": 4,
+       "text": "with",
+       "stress": 0,
+       "link": "liaison"
+      },
+      {
+       "i": 5,
+       "text": "a",
+       "stress": 0
+      },
+      {
+       "i": 6,
+       "text": "question.",
+       "stress": 2,
+       "peak": "ques"
+      }
+     ],
+     "nucleus": 6,
+     "anchor": 3,
+     "tone": "fall",
+     "pause": "breath",
+     "confidence": 0.9
+    },
+    {
+     "tokens": [
+      {
+       "i": 0,
+       "text": "Why",
+       "stress": 1
+      },
+      {
+       "i": 1,
+       "text": "do",
+       "stress": 0
+      },
+      {
+       "i": 2,
+       "text": "some",
+       "stress": 1
+      },
+      {
+       "i": 3,
+       "text": "non-native",
+       "stress": 1,
+       "peak": "na"
+      },
+      {
+       "i": 4,
+       "text": "speakers",
+       "stress": 1
+      },
+      {
+       "i": 5,
+       "text": "sound",
+       "stress": 1
+      },
+      {
+       "i": 6,
+       "text": "completely",
+       "stress": 2
+      }
+     ],
+     "nucleus": 6,
+     "tone": "level",
+     "pause": "none",
+     "confidence": 0.8
+    },
+    {
+     "tokens": [
+      {
+       "i": 0,
+       "text": "convincing",
+       "stress": 1,
+       "peak": "vin",
+       "link": "liaison"
+      },
+      {
+       "i": 1,
+       "text": "in",
+       "stress": 0,
+       "link": "liaison"
+      },
+      {
+       "i": 2,
+       "text": "a",
+       "stress": 0
+      },
+      {
+       "i": 3,
+       "text": "meeting,",
+       "stress": 2,
+       "peak": "mee"
+      }
+     ],
+     "nucleus": 3,
+     "tone": "level",
+     "pause": "micro",
+     "confidence": 0.8
+    },
+    {
+     "tokens": [
+      {
+       "i": 0,
+       "text": "while",
+       "stress": 1
+      },
+      {
+       "i": 1,
+       "text": "others,",
+       "stress": 1
+      },
+      {
+       "i": 2,
+       "text": "with",
+       "stress": 0
+      },
+      {
+       "i": 3,
+       "text": "better",
+       "stress": 1
+      },
+      {
+       "i": 4,
+       "text": "grammar,",
+       "stress": 2,
+       "peak": "gra"
+      }
+     ],
+     "nucleus": 4,
+     "tone": "fall-rise",
+     "pause": "micro",
+     "confidence": 0.85
+    },
+    {
+     "tokens": [
+      {
+       "i": 0,
+       "text": "get",
+       "stress": 1
+      },
+      {
+       "i": 1,
+       "text": "interrupted?",
+       "stress": 2,
+       "peak": "rup"
+      }
+     ],
+     "nucleus": 1,
+     "tone": "fall",
+     "pause": "breath",
+     "confidence": 0.85
+    }
+   ]
+  },
+  {
+   "id": "talk-1",
+   "sample": "talk",
+   "chunk": 1,
+   "groups": [
+    {
+     "tokens": [
+      {
+       "i": 0,
+       "text": "A",
+       "stress": 0
+      },
+      {
+       "i": 1,
+       "text": "team",
+       "stress": 1,
+       "peak": "tea",
+       "link": "liaison"
+      },
+      {
+       "i": 2,
+       "text": "I",
+       "stress": 0
+      },
+      {
+       "i": 3,
+       "text": "worked",
+       "stress": 1
+      },
+      {
+       "i": 4,
+       "text": "with",
+       "stress": 0
+      },
+      {
+       "i": 5,
+       "text": "spent",
+       "stress": 2
+      },
+      {
+       "i": 6,
+       "text": "three",
+       "stress": 1
+      },
+      {
+       "i": 7,
+       "text": "years",
+       "stress": 2
+      },
+      {
+       "i": 8,
+       "text": "listening.",
+       "stress": 1
+      }
+     ],
+     "nucleus": 7,
+     "anchor": 5,
+     "tone": "fall",
+     "pause": "breath",
+     "confidence": 0.85
+    },
+    {
+     "tokens": [
+      {
+       "i": 0,
+       "text": "They",
+       "stress": 0
+      },
+      {
+       "i": 1,
+       "text": "recorded",
+       "stress": 1,
+       "peak": "cord"
+      },
+      {
+       "i": 2,
+       "text": "four",
+       "stress": 1
+      },
+      {
+       "i": 3,
+       "text": "hundred",
+       "stress": 2,
+       "peak": "hun"
+      },
+      {
+       "i": 4,
+       "text": "presentations,",
+       "stress": 1
+      }
+     ],
+     "nucleus": 3,
+     "tone": "fall-rise",
+     "pause": "micro",
+     "confidence": 0.85
+    },
+    {
+     "tokens": [
+      {
+       "i": 0,
+       "text": "and",
+       "stress": 0
+      },
+      {
+       "i": 1,
+       "text": "we",
+       "stress": 0
+      },
+      {
+       "i": 2,
+       "text": "asked",
+       "stress": 2
+      },
+      {
+       "i": 3,
+       "text": "listeners",
+       "stress": 1
+      },
+      {
+       "i": 4,
+       "text": "one",
+       "stress": 2
+      },
+      {
+       "i": 5,
+       "text": "question:",
+       "stress": 1
+      }
+     ],
+     "nucleus": 4,
+     "anchor": 2,
+     "tone": "fall",
+     "pause": "micro",
+     "confidence": 0.8
+    },
+    {
+     "tokens": [
+      {
+       "i": 0,
+       "text": "how",
+       "stress": 1
+      },
+      {
+       "i": 1,
+       "text": "much",
+       "stress": 1
+      },
+      {
+       "i": 2,
+       "text": "effort",
+       "stress": 2,
+       "peak": "ef"
+      },
+      {
+       "i": 3,
+       "text": "did",
+       "stress": 0
+      },
+      {
+       "i": 4,
+       "text": "that",
+       "stress": 0
+      },
+      {
+       "i": 5,
+       "text": "take?",
+       "stress": 1
+      }
+     ],
+     "nucleus": 2,
+     "tone": "fall",
+     "pause": "breath",
+     "confidence": 0.8
+    },
+    {
+     "tokens": [
+      {
+       "i": 0,
+       "text": "Prosody",
+       "stress": 2,
+       "peak": "pros"
+      },
+      {
+       "i": 1,
+       "text": "was",
+       "stress": 0
+      },
+      {
+       "i": 2,
+       "text": "part",
+       "stress": 2,
+       "link": "liaison"
+      },
+      {
+       "i": 3,
+       "text": "of",
+       "stress": 0
+      },
+      {
+       "i": 4,
+       "text": "the",
+       "stress": 0
+      },
+      {
+       "i": 5,
+       "text": "answer",
+       "stress": 1
+      }
+     ],
+     "nucleus": 2,
+     "anchor": 0,
+     "tone": "fall",
+     "pause": "micro",
+     "confidence": 0.8
+    },
+    {
+     "tokens": [
+      {
+       "i": 0,
+       "text": "—",
+       "stress": 0
+      },
+      {
+       "i": 1,
+       "text": "not",
+       "stress": 0
+      },
+      {
+       "i": 2,
+       "text": "the",
+       "stress": 0
+      },
+      {
+       "i": 3,
+       "text": "whole",
+       "stress": 1
+      },
+      {
+       "i": 4,
+       "text": "answer.",
+       "stress": 2
+      }
+     ],
+     "nucleus": 4,
+     "tone": "fall-rise",
+     "pause": "breath",
+     "confidence": 0.75
+    }
+   ]
+  },
+  {
+   "id": "talk-2",
+   "sample": "talk",
+   "chunk": 2,
+   "groups": [
+    {
+     "tokens": [
+      {
+       "i": 0,
+       "text": "It",
+       "stress": 1
+      },
+      {
+       "i": 1,
+       "text": "had",
+       "stress": 0
+      },
+      {
+       "i": 2,
+       "text": "to",
+       "stress": 0
+      },
+      {
+       "i": 3,
+       "text": "do",
+       "stress": 2
+      },
+      {
+       "i": 4,
+       "text": "with",
+       "stress": 0
+      },
+      {
+       "i": 5,
+       "text": "rhythm,",
+       "stress": 2,
+       "peak": "rhy"
+      }
+     ],
+     "nucleus": 5,
+     "tone": "fall-rise",
+     "pause": "micro",
+     "confidence": 0.8
+    },
+    {
+     "tokens": [
+      {
+       "i": 0,
+       "text": "with",
+       "stress": 1
+      },
+      {
+       "i": 1,
+       "text": "where",
+       "stress": 1
+      },
+      {
+       "i": 2,
+       "text": "the",
+       "stress": 0
+      },
+      {
+       "i": 3,
+       "text": "speaker",
+       "stress": 1,
+       "peak": "spea"
+      },
+      {
+       "i": 4,
+       "text": "paused,",
+       "stress": 2,
+       "peak": "paused"
+      }
+     ],
+     "nucleus": 4,
+     "tone": "fall-rise",
+     "pause": "micro",
+     "confidence": 0.82
+    },
+    {
+     "tokens": [
+      {
+       "i": 0,
+       "text": "with",
+       "stress": 1
+      },
+      {
+       "i": 1,
+       "text": "which",
+       "stress": 0
+      },
+      {
+       "i": 2,
+       "text": "word",
+       "stress": 2
+      },
+      {
+       "i": 3,
+       "text": "they",
+       "stress": 0
+      },
+      {
+       "i": 4,
+       "text": "chose",
+       "stress": 1
+      },
+      {
+       "i": 5,
+       "text": "to",
+       "stress": 0
+      },
+      {
+       "i": 6,
+       "text": "land.",
+       "stress": 2,
+       "peak": "land"
+      }
+     ],
+     "nucleus": 6,
+     "anchor": 2,
+     "tone": "fall",
+     "pause": "breath",
+     "confidence": 0.85
+    },
+    {
+     "tokens": [
+      {
+       "i": 0,
+       "text": "In",
+       "stress": 0
+      },
+      {
+       "i": 1,
+       "text": "other",
+       "stress": 1
+      },
+      {
+       "i": 2,
+       "text": "words,",
+       "stress": 2,
+       "peak": "words"
+      }
+     ],
+     "nucleus": 2,
+     "tone": "level",
+     "pause": "micro",
+     "confidence": 0.8
+    },
+    {
+     "tokens": [
+      {
+       "i": 0,
+       "text": "the",
+       "stress": 0
+      },
+      {
+       "i": 1,
+       "text": "delivery",
+       "stress": 2,
+       "peak": "li"
+      },
+      {
+       "i": 2,
+       "text": "was",
+       "stress": 1
+      },
+      {
+       "i": 3,
+       "text": "one",
+       "stress": 1
+      },
+      {
+       "i": 4,
+       "text": "thing",
+       "stress": 1
+      },
+      {
+       "i": 5,
+       "text": "that",
+       "stress": 1
+      },
+      {
+       "i": 6,
+       "text": "did",
+       "stress": 1
+      },
+      {
+       "i": 7,
+       "text": "the",
+       "stress": 0
+      },
+      {
+       "i": 8,
+       "text": "convincing.",
+       "stress": 2,
+       "peak": "vin"
+      }
+     ],
+     "nucleus": 8,
+     "tone": "fall",
+     "pause": "breath",
+     "confidence": 0.85
+    }
+   ]
+  },
+  {
+   "id": "talk-3",
+   "sample": "talk",
+   "chunk": 3,
+   "groups": [
+    {
+     "tokens": [
+      {
+       "i": 0,
+       "text": "So",
+       "stress": 0
+      },
+      {
+       "i": 1,
+       "text": "today,",
+       "stress": 2
+      }
+     ],
+     "nucleus": 1,
+     "tone": "fall-rise",
+     "pause": "breath",
+     "confidence": 0.9
+    },
+    {
+     "tokens": [
+      {
+       "i": 0,
+       "text": "I'm",
+       "stress": 0
+      },
+      {
+       "i": 1,
+       "text": "going",
+       "stress": 1
+      },
+      {
+       "i": 2,
+       "text": "to",
+       "stress": 0
+      },
+      {
+       "i": 3,
+       "text": "show",
+       "stress": 1
+      },
+      {
+       "i": 4,
+       "text": "you",
+       "stress": 0
+      },
+      {
+       "i": 5,
+       "text": "how",
+       "stress": 2
+      },
+      {
+       "i": 6,
+       "text": "that",
+       "stress": 1
+      },
+      {
+       "i": 7,
+       "text": "delivery",
+       "stress": 2,
+       "peak": "de"
+      },
+      {
+       "i": 8,
+       "text": "works,",
+       "stress": 1
+      }
+     ],
+     "nucleus": 7,
+     "anchor": 5,
+     "tone": "fall-rise",
+     "pause": "micro",
+     "confidence": 0.85
+    },
+    {
+     "tokens": [
+      {
+       "i": 0,
+       "text": "and",
+       "stress": 0
+      },
+      {
+       "i": 1,
+       "text": "how",
+       "stress": 1,
+       "link": "gemination"
+      },
+      {
+       "i": 2,
+       "text": "we",
+       "stress": 1
+      },
+      {
+       "i": 3,
+       "text": "can",
+       "stress": 0
+      },
+      {
+       "i": 4,
+       "text": "teach",
+       "stress": 2,
+       "link": "liaison"
+      },
+      {
+       "i": 5,
+       "text": "it",
+       "stress": 2
+      }
+     ],
+     "nucleus": 4,
+     "tone": "level",
+     "pause": "none",
+     "confidence": 0.9
+    },
+    {
+     "tokens": [
+      {
+       "i": 0,
+       "text": "in",
+       "stress": 0
+      },
+      {
+       "i": 1,
+       "text": "about",
+       "stress": 0
+      },
+      {
+       "i": 2,
+       "text": "ten",
+       "stress": 1
+      },
+      {
+       "i": 3,
+       "text": "minutes.",
+       "stress": 2,
+       "peak": "mi"
+      }
+     ],
+     "nucleus": 3,
+     "tone": "fall",
+     "pause": "breath",
+     "confidence": 0.9
+    }
+   ]
+  },
+  {
+   "id": "interview-0",
+   "sample": "interview",
+   "chunk": 0,
+   "groups": [
+    {
+     "tokens": [
+      {
+       "i": 0,
+       "text": "Thanks",
+       "stress": 1
+      },
+      {
+       "i": 1,
+       "text": "for",
+       "stress": 0
+      },
+      {
+       "i": 2,
+       "text": "making",
+       "stress": 1,
+       "peak": "ma"
+      },
+      {
+       "i": 3,
+       "text": "the",
+       "stress": 0
+      },
+      {
+       "i": 4,
+       "text": "time.",
+       "stress": 2,
+       "peak": "ti"
+      }
+     ],
+     "nucleus": 4,
+     "tone": "fall",
+     "pause": "breath",
+     "confidence": 0.9
+    },
+    {
+     "tokens": [
+      {
+       "i": 0,
+       "text": "I'm",
+       "stress": 0
+      },
+      {
+       "i": 1,
+       "text": "Wei,",
+       "stress": 2
+      }
+     ],
+     "nucleus": 1,
+     "tone": "fall-rise",
+     "pause": "micro",
+     "confidence": 0.9
+    },
+    {
+     "tokens": [
+      {
+       "i": 0,
+       "text": "and",
+       "stress": 0,
+       "link": "liaison"
+      },
+      {
+       "i": 1,
+       "text": "I",
+       "stress": 0
+      },
+      {
+       "i": 2,
+       "text": "lead",
+       "stress": 1,
+       "peak": "lea"
+      },
+      {
+       "i": 3,
+       "text": "product",
+       "stress": 1
+      },
+      {
+       "i": 4,
+       "text": "operations",
+       "stress": 2,
+       "peak": "ra"
+      }
+     ],
+     "nucleus": 4,
+     "tone": "level",
+     "pause": "none",
+     "confidence": 0.87
+    },
+    {
+     "tokens": [
+      {
+       "i": 0,
+       "text": "at",
+       "stress": 0,
+       "link": "liaison"
+      },
+      {
+       "i": 1,
+       "text": "a",
+       "stress": 0
+      },
+      {
+       "i": 2,
+       "text": "logistics",
+       "stress": 1
+      },
+      {
+       "i": 3,
+       "text": "startup",
+       "stress": 2,
+       "peak": "star",
+       "link": "liaison"
+      },
+      {
+       "i": 4,
+       "text": "in",
+       "stress": 0
+      },
+      {
+       "i": 5,
+       "text": "Shenzhen.",
+       "stress": 2,
+       "peak": "Shen"
+      }
+     ],
+     "nucleus": 5,
+     "anchor": 3,
+     "tone": "fall",
+     "pause": "breath",
+     "confidence": 0.87
+    }
+   ]
+  },
+  {
+   "id": "interview-1",
+   "sample": "interview",
+   "chunk": 1,
+   "groups": [
+    {
+     "tokens": [
+      {
+       "i": 0,
+       "text": "The",
+       "stress": 0
+      },
+      {
+       "i": 1,
+       "text": "short",
+       "stress": 1
+      },
+      {
+       "i": 2,
+       "text": "version",
+       "stress": 2,
+       "peak": "ver",
+       "link": "liaison"
+      },
+      {
+       "i": 3,
+       "text": "of",
+       "stress": 0
+      },
+      {
+       "i": 4,
+       "text": "my",
+       "stress": 0
+      },
+      {
+       "i": 5,
+       "text": "story",
+       "stress": 1,
+       "link": "liaison"
+      },
+      {
+       "i": 6,
+       "text": "is",
+       "stress": 0
+      },
+      {
+       "i": 7,
+       "text": "this:",
+       "stress": 2
+      }
+     ],
+     "nucleus": 7,
+     "anchor": 2,
+     "tone": "fall",
+     "pause": "breath",
+     "confidence": 0.9
+    },
+    {
+     "tokens": [
+      {
+       "i": 0,
+       "text": "I",
+       "stress": 1
+      },
+      {
+       "i": 1,
+       "text": "started",
+       "stress": 1,
+       "peak": "star",
+       "link": "liaison"
+      },
+      {
+       "i": 2,
+       "text": "in",
+       "stress": 0
+      },
+      {
+       "i": 3,
+       "text": "finance,",
+       "stress": 2,
+       "peak": "fi"
+      }
+     ],
+     "nucleus": 3,
+     "tone": "fall-rise",
+     "pause": "micro",
+     "confidence": 0.88
+    },
+    {
+     "tokens": [
+      {
+       "i": 0,
+       "text": "moved",
+       "stress": 1
+      },
+      {
+       "i": 1,
+       "text": "into",
+       "stress": 0
+      },
+      {
+       "i": 2,
+       "text": "operations,",
+       "stress": 2,
+       "peak": "op"
+      }
+     ],
+     "nucleus": 2,
+     "tone": "fall-rise",
+     "pause": "micro",
+     "confidence": 0.87
+    },
+    {
+     "tokens": [
+      {
+       "i": 0,
+       "text": "and",
+       "stress": 0
+      },
+      {
+       "i": 1,
+       "text": "discovered",
+       "stress": 2,
+       "peak": "cov"
+      },
+      {
+       "i": 2,
+       "text": "that",
+       "stress": 0,
+       "link": "liaison"
+      },
+      {
+       "i": 3,
+       "text": "I",
+       "stress": 0
+      },
+      {
+       "i": 4,
+       "text": "love",
+       "stress": 1
+      },
+      {
+       "i": 5,
+       "text": "the",
+       "stress": 0
+      },
+      {
+       "i": 6,
+       "text": "messy",
+       "stress": 1
+      },
+      {
+       "i": 7,
+       "text": "part,",
+       "stress": 2
+      }
+     ],
+     "nucleus": 7,
+     "anchor": 1,
+     "tone": "fall-rise",
+     "pause": "micro",
+     "confidence": 0.87
+    },
+    {
+     "tokens": [
+      {
+       "i": 0,
+       "text": "the",
+       "stress": 0
+      },
+      {
+       "i": 1,
+       "text": "part",
+       "stress": 1
+      },
+      {
+       "i": 2,
+       "text": "where",
+       "stress": 1
+      },
+      {
+       "i": 3,
+       "text": "the",
+       "stress": 0
+      },
+      {
+       "i": 4,
+       "text": "data",
+       "stress": 1
+      },
+      {
+       "i": 5,
+       "text": "stops",
+       "stress": 2
+      }
+     ],
+     "nucleus": 5,
+     "tone": "level",
+     "pause": "none",
+     "confidence": 0.86
+    },
+    {
+     "tokens": [
+      {
+       "i": 0,
+       "text": "agreeing",
+       "stress": 1
+      },
+      {
+       "i": 1,
+       "text": "with",
+       "stress": 0
+      },
+      {
+       "i": 2,
+       "text": "the",
+       "stress": 0
+      },
+      {
+       "i": 3,
+       "text": "spreadsheet.",
+       "stress": 2,
+       "peak": "spread"
+      }
+     ],
+     "nucleus": 3,
+     "tone": "fall",
+     "pause": "breath",
+     "confidence": 0.86
+    }
+   ]
+  },
+  {
+   "id": "interview-2",
+   "sample": "interview",
+   "chunk": 2,
+   "groups": [
+    {
+     "tokens": [
+      {
+       "i": 0,
+       "text": "Last",
+       "stress": 1
+      },
+      {
+       "i": 1,
+       "text": "year,",
+       "stress": 1
+      },
+      {
+       "i": 2,
+       "text": "our",
+       "stress": 0
+      },
+      {
+       "i": 3,
+       "text": "team",
+       "stress": 1
+      },
+      {
+       "i": 4,
+       "text": "cut",
+       "stress": 1
+      },
+      {
+       "i": 5,
+       "text": "delivery",
+       "stress": 2,
+       "peak": "de"
+      },
+      {
+       "i": 6,
+       "text": "time",
+       "stress": 2
+      }
+     ],
+     "nucleus": 6,
+     "anchor": 5,
+     "tone": "level",
+     "pause": "none",
+     "confidence": 0.9
+    },
+    {
+     "tokens": [
+      {
+       "i": 0,
+       "text": "by",
+       "stress": 0
+      },
+      {
+       "i": 1,
+       "text": "thirty",
+       "stress": 1
+      },
+      {
+       "i": 2,
+       "text": "percent.",
+       "stress": 2,
+       "peak": "per"
+      }
+     ],
+     "nucleus": 2,
+     "tone": "fall",
+     "pause": "breath",
+     "confidence": 0.9
+    },
+    {
+     "tokens": [
+      {
+       "i": 0,
+       "text": "Not",
+       "stress": 1
+      },
+      {
+       "i": 1,
+       "text": "by",
+       "stress": 0
+      },
+      {
+       "i": 2,
+       "text": "working",
+       "stress": 1
+      },
+      {
+       "i": 3,
+       "text": "harder,",
+       "stress": 2,
+       "peak": "har"
+      }
+     ],
+     "nucleus": 3,
+     "tone": "fall-rise",
+     "pause": "micro",
+     "confidence": 0.85
+    },
+    {
+     "tokens": [
+      {
+       "i": 0,
+       "text": "but",
+       "stress": 1
+      },
+      {
+       "i": 1,
+       "text": "by",
+       "stress": 0
+      },
+      {
+       "i": 2,
+       "text": "listening",
+       "stress": 2,
+       "peak": "lis"
+      },
+      {
+       "i": 3,
+       "text": "to",
+       "stress": 0
+      },
+      {
+       "i": 4,
+       "text": "the",
+       "stress": 0
+      },
+      {
+       "i": 5,
+       "text": "drivers.",
+       "stress": 2,
+       "peak": "dri"
+      }
+     ],
+     "nucleus": 2,
+     "tone": "fall",
+     "pause": "breath",
+     "confidence": 0.88
+    },
+    {
+     "tokens": [
+      {
+       "i": 0,
+       "text": "They",
+       "stress": 1
+      },
+      {
+       "i": 1,
+       "text": "told",
+       "stress": 1,
+       "link": "liaison",
+       "linkHint": "tol-dus"
+      },
+      {
+       "i": 2,
+       "text": "us",
+       "stress": 0
+      },
+      {
+       "i": 3,
+       "text": "where",
+       "stress": 2
+      },
+      {
+       "i": 4,
+       "text": "the",
+       "stress": 0
+      },
+      {
+       "i": 5,
+       "text": "real",
+       "stress": 1
+      },
+      {
+       "i": 6,
+       "text": "bottlenecks",
+       "stress": 2,
+       "peak": "bot"
+      },
+      {
+       "i": 7,
+       "text": "were,",
+       "stress": 1
+      }
+     ],
+     "nucleus": 6,
+     "anchor": 3,
+     "tone": "fall-rise",
+     "pause": "micro",
+     "confidence": 0.87
+    },
+    {
+     "tokens": [
+      {
+       "i": 0,
+       "text": "and",
+       "stress": 0
+      },
+      {
+       "i": 1,
+       "text": "we",
+       "stress": 1
+      },
+      {
+       "i": 2,
+       "text": "rebuilt",
+       "stress": 2
+      },
+      {
+       "i": 3,
+       "text": "the",
+       "stress": 0
+      },
+      {
+       "i": 4,
+       "text": "route",
+       "stress": 1
+      },
+      {
+       "i": 5,
+       "text": "plan",
+       "stress": 2,
+       "link": "liaison",
+       "linkHint": "plan-uh-round"
+      },
+      {
+       "i": 6,
+       "text": "around",
+       "stress": 0
+      },
+      {
+       "i": 7,
+       "text": "them.",
+       "stress": 1
+      }
+     ],
+     "nucleus": 2,
+     "tone": "fall",
+     "pause": "breath",
+     "confidence": 0.86
+    }
+   ]
+  },
+  {
+   "id": "interview-3",
+   "sample": "interview",
+   "chunk": 3,
+   "groups": [
+    {
+     "tokens": [
+      {
+       "i": 0,
+       "text": "I'm",
+       "stress": 0
+      },
+      {
+       "i": 1,
+       "text": "here",
+       "stress": 1
+      },
+      {
+       "i": 2,
+       "text": "because",
+       "stress": 1,
+       "peak": "cause",
+       "link": "liaison"
+      },
+      {
+       "i": 3,
+       "text": "I",
+       "stress": 0
+      },
+      {
+       "i": 4,
+       "text": "want",
+       "stress": 2
+      }
+     ],
+     "nucleus": 4,
+     "tone": "level",
+     "pause": "none",
+     "confidence": 0.9
+    },
+    {
+     "tokens": [
+      {
+       "i": 0,
+       "text": "to",
+       "stress": 0
+      },
+      {
+       "i": 1,
+       "text": "do",
+       "stress": 1
+      },
+      {
+       "i": 2,
+       "text": "that",
+       "stress": 1
+      },
+      {
+       "i": 3,
+       "text": "kind",
+       "stress": 2,
+       "link": "liaison"
+      },
+      {
+       "i": 4,
+       "text": "of",
+       "stress": 0
+      },
+      {
+       "i": 5,
+       "text": "work",
+       "stress": 2
+      }
+     ],
+     "nucleus": 5,
+     "anchor": 3,
+     "tone": "fall",
+     "pause": "micro",
+     "confidence": 0.9
+    },
+    {
+     "tokens": [
+      {
+       "i": 0,
+       "text": "at",
+       "stress": 0,
+       "link": "liaison"
+      },
+      {
+       "i": 1,
+       "text": "a",
+       "stress": 0
+      },
+      {
+       "i": 2,
+       "text": "larger",
+       "stress": 1,
+       "peak": "lar"
+      },
+      {
+       "i": 3,
+       "text": "scale.",
+       "stress": 2,
+       "peak": "scale"
+      }
+     ],
+     "nucleus": 3,
+     "tone": "fall",
+     "pause": "breath",
+     "confidence": 0.9
+    }
+   ]
+  },
+  {
+   "id": "demo-0",
+   "sample": "demo",
+   "chunk": 0,
+   "groups": [
+    {
+     "tokens": [
+      {
+       "i": 0,
+       "text": "Hi,",
+       "stress": 1
+      },
+      {
+       "i": 1,
+       "text": "I'm",
+       "stress": 0
+      },
+      {
+       "i": 2,
+       "text": "Maya,",
+       "stress": 2,
+       "peak": "ma"
+      }
+     ],
+     "nucleus": 2,
+     "tone": "fall-rise",
+     "pause": "micro",
+     "confidence": 0.9
+    },
+    {
+     "tokens": [
+      {
+       "i": 0,
+       "text": "and",
+       "stress": 0
+      },
+      {
+       "i": 1,
+       "text": "I'm",
+       "stress": 0
+      },
+      {
+       "i": 2,
+       "text": "a",
+       "stress": 0,
+       "join": true,
+       "joinHint": "I'm a"
+      },
+      {
+       "i": 3,
+       "text": "senior",
+       "stress": 1,
+       "peak": "sen"
+      },
+      {
+       "i": 4,
+       "text": "finance",
+       "stress": 1,
+       "peak": "fi"
+      },
+      {
+       "i": 5,
+       "text": "major",
+       "stress": 2,
+       "peak": "ma",
+       "link": "rlink"
+      },
+      {
+       "i": 6,
+       "text": "at",
+       "stress": 0,
+       "link": "liaison",
+       "linkHint": "na-troo"
+      },
+      {
+       "i": 7,
+       "text": "NYU.",
+       "stress": 2
+      }
+     ],
+     "nucleus": 7,
+     "tone": "fall",
+     "pause": "breath",
+     "confidence": 0.9
+    },
+    {
+     "tokens": [
+      {
+       "i": 0,
+       "text": "Most",
+       "stress": 1,
+       "link": "liaison"
+      },
+      {
+       "i": 1,
+       "text": "of",
+       "stress": 0,
+       "link": "liaison",
+       "linkHint": "mo-vus"
+      },
+      {
+       "i": 2,
+       "text": "us",
+       "stress": 0
+      },
+      {
+       "i": 3,
+       "text": "can",
+       "stress": 1
+      },
+      {
+       "i": 4,
+       "text": "write",
+       "stress": 1
+      },
+      {
+       "i": 5,
+       "text": "the",
+       "stress": 0
+      },
+      {
+       "i": 6,
+       "text": "words.",
+       "stress": 2
+      }
+     ],
+     "nucleus": 6,
+     "tone": "fall",
+     "pause": "breath",
+     "confidence": 0.85
+    },
+    {
+     "tokens": [
+      {
+       "i": 0,
+       "text": "The",
+       "stress": 0
+      },
+      {
+       "i": 1,
+       "text": "hard",
+       "stress": 1
+      },
+      {
+       "i": 2,
+       "text": "part",
+       "stress": 2,
+       "link": "liaison"
+      },
+      {
+       "i": 3,
+       "text": "is",
+       "stress": 0
+      },
+      {
+       "i": 4,
+       "text": "the",
+       "stress": 0
+      },
+      {
+       "i": 5,
+       "text": "delivery.",
+       "stress": 2,
+       "peak": "li"
+      }
+     ],
+     "nucleus": 5,
+     "anchor": 2,
+     "tone": "level",
+     "pause": "none",
+     "confidence": 0.9
+    },
+    {
+     "tokens": [
+      {
+       "i": 0,
+       "text": "We're",
+       "stress": 0
+      },
+      {
+       "i": 1,
+       "text": "not",
+       "stress": 1
+      },
+      {
+       "i": 2,
+       "text": "here",
+       "stress": 2
+      },
+      {
+       "i": 3,
+       "text": "to",
+       "stress": 0
+      },
+      {
+       "i": 4,
+       "text": "erase",
+       "stress": 1
+      },
+      {
+       "i": 5,
+       "text": "your",
+       "stress": 0,
+       "link": "liaison",
+       "linkHint": "yor-rak"
+      },
+      {
+       "i": 6,
+       "text": "accent;",
+       "stress": 2,
+       "peak": "a"
+      }
+     ],
+     "nucleus": 6,
+     "anchor": 2,
+     "tone": "fall-rise",
+     "pause": "micro",
+     "confidence": 0.85
+    },
+    {
+     "tokens": [
+      {
+       "i": 0,
+       "text": "we're",
+       "stress": 0
+      },
+      {
+       "i": 1,
+       "text": "here",
+       "stress": 0
+      },
+      {
+       "i": 2,
+       "text": "to",
+       "stress": 0
+      },
+      {
+       "i": 3,
+       "text": "shape",
+       "stress": 2
+      },
+      {
+       "i": 4,
+       "text": "the",
+       "stress": 0
+      },
+      {
+       "i": 5,
+       "text": "line.",
+       "stress": 2,
+       "peak": "li"
+      }
+     ],
+     "nucleus": 5,
+     "anchor": 3,
+     "tone": "fall",
+     "pause": "breath",
+     "confidence": 0.9
+    }
+   ]
+  }
+ ]
+}

@@ -130,6 +130,19 @@ pnpm dev
 
 Open <http://localhost:3000>. The landing page is static; the studio calls the API routes. `pnpm lint` runs the TypeScript check, `pnpm build` the production build.
 
+### Checks
+
+Run these checks before a change goes in:
+
+```bash
+pnpm lint   # TypeScript
+pnpm test   # Vitest unit tests
+pnpm build  # production build
+pnpm e2e    # Playwright (chromium); starts its own dev server
+```
+
+The first time, install the browser: `pnpm exec playwright install chromium`. None of these need provider keys; the e2e specs stub the API routes.
+
 ### Environment
 
 | Variable | Required | Purpose |
