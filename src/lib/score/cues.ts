@@ -142,21 +142,51 @@ export interface PrintKeyText {
   uncertain: string;
 }
 
+/** Which optional marks this particular score actually draws. */
+export interface PrintKeyMarks {
+  anchor?: boolean;
+  peak?: boolean;
+  weak?: boolean;
+  link?: boolean;
+  join?: boolean;
+  pause?: boolean;
+}
+
 /**
  * The one-line key printed above the score: exactly the marks `layers` draws.
- * The "?" is always listed because a low-confidence line is marked in every view.
+ * `marks` narrows that to the marks this sheet draws — a score with no
+ * dictionary-validated peak, no link, or no pause should not promise a mark
+ * the reader cannot find. The "?" is always listed because a low-confidence
+ * line is marked in every view.
  */
-export function printKey(text: PrintKeyText, layers: ScoreLayers): string {
+export function printKey(text: PrintKeyText, layers: ScoreLayers, marks?: PrintKeyMarks): string {
+  const drawn = (mark: keyof PrintKeyMarks) => marks?.[mark] !== false;
   const parts: string[] = [];
   if (layers.focus) parts.push(layers.tones ? text.nucleus : text.nucleusUnderline);
   else if (layers.tones) parts.push(text.contour);
-  if (layers.focus) parts.push(text.anchor, text.peak);
-  if (layers.weak) parts.push(text.weak);
-  if (layers.links) parts.push(text.links);
-  if (layers.chunks) parts.push(text.joins);
-  if (layers.pauses) parts.push(text.pauses);
+  if (layers.focus) {
+    if (drawn("anchor")) parts.push(text.anchor);
+    if (drawn("peak")) parts.push(text.peak);
+  }
+  if (layers.weak && drawn("weak")) parts.push(text.weak);
+  if (layers.links && drawn("link")) parts.push(text.links);
+  if (layers.chunks && drawn("join")) parts.push(text.joins);
+  if (layers.pauses && drawn("pause")) parts.push(text.pauses);
   parts.push(text.uncertain);
   return parts.join(" · ");
+}
+
+/** The optional marks a run of groups actually draws under `layers`. */
+export function drawnMarks(groups: ScoreGroup[], layers: ScoreLayers): Required<PrintKeyMarks> {
+  const tally = tallyCues(groups, layers);
+  return {
+    anchor: tally.byKind.anchor > 0,
+    peak: tally.byKind.peak > 0,
+    weak: tally.byKind.weak > 0,
+    link: tally.byKind.link > 0,
+    join: tally.byKind.join > 0,
+    pause: groups.some((group) => group.pause !== "none"),
+  };
 }
 
 export interface LineMarks {

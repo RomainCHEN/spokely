@@ -29,7 +29,7 @@ import { SILENT_AUDIO, splitSpeechText, TTS_REQUEST_MAX } from "@/lib/speech";
 import { trimSpeechSilence, type SilenceRun } from "@/lib/audio-trim";
 import { estimateLineStarts, groupsForLines, lineIndexAt } from "@/lib/score/line-timing";
 import { DEFAULT_LAYERS, layersForPreset, type ScoreLayers } from "@/lib/score/layers";
-import { printKey } from "@/lib/score/cues";
+import { drawnMarks, printKey } from "@/lib/score/cues";
 import { Legend } from "@/components/score/legend";
 import Link from "next/link";
 import { PresetPicker } from "@/components/studio/preset-picker";
@@ -1228,6 +1228,14 @@ export function StudioClient() {
     [shownScore],
   );
 
+  // The printed key lists the marks this sheet actually draws, not every
+  // layer that is switched on: a score with no dictionary-validated peak
+  // should not promise a tint that never appears.
+  const printMarks = useMemo(() => {
+    const groups = shownScore?.paragraphs.flatMap((paragraph) => paragraph.groups) ?? [];
+    return groups.length === 0 ? undefined : drawnMarks(groups, layers);
+  }, [shownScore, layers]);
+
   const exportSpeakingScore = useCallback(async () => {
     if (!shownScore || exportingScore) return;
     setExportingScore(true);
@@ -1342,7 +1350,7 @@ export function StudioClient() {
 
         </div>
 
-        <div className="grid gap-5 lg:grid-cols-[370px_minmax(0,1fr)] xl:grid-cols-[405px_minmax(0,1fr)]">
+        <div className="studio-layout grid gap-5 lg:grid-cols-[370px_minmax(0,1fr)] xl:grid-cols-[405px_minmax(0,1fr)]">
           <aside className="no-print space-y-4 lg:sticky lg:top-[88px] lg:max-h-[calc(100dvh-7rem)] lg:self-start lg:overflow-y-auto lg:overscroll-contain lg:pb-3 lg:[scrollbar-gutter:stable]">
             <section className="rounded-2xl border border-rule bg-paper-raise p-4 shadow-paper">
               <div className="flex items-center justify-between">
@@ -1589,7 +1597,7 @@ export function StudioClient() {
                       : t.score.audioPlaying
                     : ""}
             </p>
-            <div className="mb-3 flex flex-wrap items-end justify-between gap-3">
+            <div className="no-print mb-3 flex flex-wrap items-end justify-between gap-3">
               <div>
                 <p className="score-eyebrow eyebrow">{c.scoreEyebrow}</p>
                 <h2 className="mt-1 font-serif text-3xl leading-tight tracking-[-0.02em]">
@@ -1775,9 +1783,9 @@ export function StudioClient() {
               </div>
             ) : null}
 
-            <div className="overflow-hidden rounded-2xl border border-rule bg-paper-raise shadow-paper">
-              <div className="hidden border-b border-rule px-6 py-5 print:block">
-                <p className="font-mono text-[9px] uppercase tracking-[0.16em] text-muted">
+            <div className="print-sheet overflow-hidden rounded-2xl border border-rule bg-paper-raise shadow-paper">
+              <div className="print-sheet-header hidden border-b border-rule px-6 py-5 print:block">
+                <p className="print-meta font-mono text-[9px] uppercase tracking-[0.16em] text-muted">
                   {c.printMeta} ·{" "}
                   {lang === "zh"
                     ? PRESETS[(shownScore?.preset ?? preset) as PresetId]?.nameZh ?? presetMeta.nameZh
@@ -1785,8 +1793,8 @@ export function StudioClient() {
                   · {printedAt}
                 </p>
                 <p className="mt-1 font-serif text-2xl">{c.printHeader}</p>
-                <p className="mt-2 font-mono text-[8px] uppercase tracking-[0.08em] text-muted">
-                  {printKey(c.printKey, layers)}
+                <p className="print-key mt-2 font-mono text-[8px] uppercase tracking-[0.08em] text-muted">
+                  {printKey(c.printKey, layers, printMarks)}
                 </p>
               </div>
 
@@ -1829,7 +1837,7 @@ export function StudioClient() {
                 </div>
               ) : null}
 
-              <div className="px-5 py-6 sm:px-8 sm:py-8 lg:px-10 lg:py-10">
+              <div className="print-sheet-body px-5 py-6 sm:px-8 sm:py-8 lg:px-10 lg:py-10">
                 {isStale && phase !== "scoring" ? (
                   <div className="no-print mb-6 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[#d9b98a] bg-[#f7ecd8] px-3 py-2 text-[11px] text-[#6e4a12]">
                     <span>{c.stale}</span>
@@ -1961,13 +1969,13 @@ export function StudioClient() {
 
                 {showDemo ? (
                   <div>
-                    <div className="mb-5 flex flex-wrap items-center gap-2">
+                    <div className="no-print mb-5 flex flex-wrap items-center gap-2">
                       <span className="inline-flex items-center gap-1.5 rounded-full bg-ink px-2.5 py-1 font-mono text-[9px] uppercase tracking-[0.12em] text-paper">
                         <Sparkles size={10} /> {c.demoBadge}
                       </span>
                     </div>
                     <ScoreView score={DEMO_SCORE} layers={layers} size="sm" />
-                    <div className="mt-7 flex flex-wrap items-center gap-3 border-t border-dashed border-rule pt-5">
+                    <div className="no-print mt-7 flex flex-wrap items-center gap-3 border-t border-dashed border-rule pt-5">
                       <button
                         type="button"
                         onClick={() => setScript(DEMO_SCRIPT)}
@@ -1998,7 +2006,7 @@ export function StudioClient() {
               </div>
 
               {shownScore ? (
-                <div className="flex flex-col gap-2 border-t border-rule bg-paper/35 px-5 py-4 sm:px-8">
+                <div className="no-print flex flex-col gap-2 border-t border-rule bg-paper/35 px-5 py-4 sm:px-8">
                   <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                     <div className="flex items-center gap-2 text-[11px] text-muted">
                       <Info size={12} className="shrink-0" />
