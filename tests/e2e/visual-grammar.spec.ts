@@ -88,6 +88,8 @@ test("visual grammar: weak forms and the low-confidence mark hold up in light, p
   await expect(unsure).toHaveCount(1);
   await expect(unsure).toHaveAttribute("role", "img");
   expect(((await unsure.getAttribute("aria-label")) ?? "").length).toBeGreaterThan(10);
+  // The key is folded away until the reader asks what the marks mean.
+  await page.getByRole("button", { name: "What do these marks mean?" }).click();
   await expect(page.getByText("Unsure", { exact: true })).toBeVisible();
   await page.emulateMedia({ media: "print" });
   await expect(unsure).toBeVisible();

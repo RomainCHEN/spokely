@@ -162,3 +162,27 @@ test("the first screen has no evidence grades, and the basis note explains them 
   await expect(page.getByText(/Backed by controlled studies/i)).toBeVisible();
   await expect(page.getByRole("link", { name: "Read the research" })).toHaveAttribute("href", "/research");
 });
+
+test("the key is folded, lists only the marks on the page, and follows the layers", async ({ page }) => {
+  await scoreDemo(page);
+  const open = page.getByRole("button", { name: "What do these marks mean?" });
+  await expect(open).toHaveAttribute("aria-expanded", "false");
+  await expect(page.locator("#legend-panel")).toHaveCount(0);
+
+  await open.click();
+  const panel = page.locator("#legend-panel");
+  await expect(open).toHaveAttribute("aria-expanded", "true");
+  await expect(panel.getByText("Focus", { exact: true })).toBeVisible();
+  await expect(panel.getByText("Tone", { exact: true })).toBeVisible();
+  // The default Clear reading draws weak forms but no joins and no skipped lines.
+  await expect(panel.getByText("Weak form", { exact: true })).toBeVisible();
+  await expect(panel.getByText("Chunk", { exact: true })).toHaveCount(0);
+  await expect(panel.getByText("Skipped", { exact: true })).toHaveCount(0);
+
+  const layers = page.getByRole("group", { name: "Score layers" });
+  await page.getByRole("button", { name: "Layers", exact: true }).click();
+  await layers.getByRole("button", { name: /^Chunks$/i }).click();
+  await expect(panel.getByText("Chunk", { exact: true })).toBeVisible();
+  await layers.getByRole("button", { name: /^Weak form$/i }).click();
+  await expect(panel.getByText("Weak form", { exact: true })).toHaveCount(0);
+});

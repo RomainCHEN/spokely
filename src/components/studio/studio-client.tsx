@@ -23,7 +23,7 @@ import { ScoreView } from "@/components/score/score-view";
 import { ttsLinkHints } from "@/lib/score/tts";
 import { trimSpeechSilence } from "@/lib/audio-trim";
 import { DEFAULT_LAYERS, layersForPreset, type ScoreLayers } from "@/lib/score/layers";
-import { drawnMarks, printKey } from "@/lib/score/cues";
+import { drawnLegendEntries, drawnMarks, printKey } from "@/lib/score/cues";
 import { Legend } from "@/components/score/legend";
 import { StepBar } from "@/components/studio/step-bar";
 import { studioStep } from "@/lib/studio-steps";
@@ -173,6 +173,7 @@ export function StudioClient() {
   const [view, setView] = useState<"score" | "plain">("score");
   const [rehearsal, setRehearsal] = useState(false);
   const [layersOpen, setLayersOpen] = useState(false);
+  const [legendOpen, setLegendOpen] = useState(false);
   const [copied, setCopied] = useState<"score" | "original" | null>(null);
   const [hydrated, setHydrated] = useState(false);
   const [printedAt, setPrintedAt] = useState("");
@@ -605,6 +606,17 @@ export function StudioClient() {
   );
   const shownScore = phase === "scoring" ? liveScore : score;
   const unavailableLines = unavailableLinesFor(shownScore);
+  // The key lists the marks this page draws under the current layers, as the
+  // printed sheet does. "Skipped" appears only while a line is marked skipped.
+  const legendEntries = useMemo(
+    () =>
+      drawnLegendEntries(
+        shownScore?.paragraphs.flatMap((paragraph) => paragraph.groups) ?? [],
+        layers,
+        unavailableLines.size > 0,
+      ),
+    [shownScore, layers, unavailableLines],
+  );
   const fullText = useMemo(
     () => shownScore?.paragraphs.map((paragraph) => paragraph.text.trim()).filter(Boolean).join("\n\n") ?? "",
     [shownScore],
@@ -1469,9 +1481,25 @@ export function StudioClient() {
               ) : null}
             </div>
 
-            <div className="no-print mt-4 rounded-xl border border-rule/70 bg-paper/50 px-4 py-3">
-              <Legend compact />
-            </div>
+            {shownScore && legendEntries.length > 0 ? (
+              <div className="no-print mt-4">
+                <button
+                  type="button"
+                  aria-expanded={legendOpen}
+                  aria-controls="legend-panel"
+                  onClick={() => setLegendOpen((open) => !open)}
+                  className="inline-flex min-h-11 items-center gap-1.5 rounded-full px-3 text-[12px] font-medium text-ink-soft transition hover:text-ink"
+                >
+                  {c.legendButton}
+                  <ChevronDown size={12} className={cn("transition", legendOpen && "rotate-180")} aria-hidden="true" />
+                </button>
+                {legendOpen ? (
+                  <div id="legend-panel" className="mt-1 rounded-xl border border-rule/70 bg-paper/50 px-4 py-3">
+                    <Legend compact entries={legendEntries} />
+                  </div>
+                ) : null}
+              </div>
+            ) : null}
           </section>
         </div>
 

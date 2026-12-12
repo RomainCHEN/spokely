@@ -244,3 +244,40 @@ export function tallyCues(groups: ScoreGroup[], layers: ScoreLayers): CueTally {
 export function cuesPerHundredWords(tally: CueTally): number {
   return tally.words === 0 ? 0 : (tally.cues / tally.words) * 100;
 }
+
+/** The legend's entries, in the order it draws them. */
+export const LEGEND_ENTRIES = [
+  "focus",
+  "weak",
+  "anchor",
+  "chunk",
+  "peak",
+  "linking",
+  "tone",
+  "pause",
+  "uncertain",
+  "withheld",
+] as const;
+export type LegendEntry = (typeof LEGEND_ENTRIES)[number];
+
+/**
+ * The legend entries a page draws: one for each mark that appears at least
+ * once under `layers`, so the key never promises a mark the reader cannot find.
+ * `withheld` is true when a line shows the "skipped" mark after playback.
+ */
+export function drawnLegendEntries(groups: ScoreGroup[], layers: ScoreLayers, withheld: boolean): LegendEntry[] {
+  const tally = tallyCues(groups, layers);
+  const drawn: Record<LegendEntry, boolean> = {
+    focus: tally.byKind.emphasis > 0,
+    weak: tally.byKind.weak > 0,
+    anchor: tally.byKind.anchor > 0,
+    chunk: tally.byKind.join > 0,
+    peak: tally.byKind.peak > 0,
+    linking: tally.byKind.link > 0,
+    tone: tally.byKind.contour > 0,
+    pause: layers.pauses && groups.some((group) => group.pause !== "none"),
+    uncertain: tally.byKind.uncertain > 0,
+    withheld,
+  };
+  return LEGEND_ENTRIES.filter((entry) => drawn[entry]);
+}
