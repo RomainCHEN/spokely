@@ -2,6 +2,7 @@
 
 import { LinkArc } from "./link-arc";
 import { ToneContour } from "./tone-contour";
+import type { LegendEntry } from "@/lib/score/cues";
 import { useLang } from "@/lib/i18n";
 
 /** Each swatch uses the score's own classes, so the key cannot drift from the page. */
@@ -16,8 +17,13 @@ function Cell({ children, label }: { children: React.ReactNode; label: string })
   );
 }
 
-export function Legend({ compact = false }: { compact?: boolean }) {
+/**
+ * `entries` lists the marks the page draws; each swatch outside it is left
+ * out. Without it, every mark is listed.
+ */
+export function Legend({ compact = false, entries }: { compact?: boolean; entries?: readonly LegendEntry[] }) {
   const { t } = useLang();
+  const shown = (entry: LegendEntry) => entries === undefined || entries.includes(entry);
   return (
     <div
       className={
@@ -26,81 +32,101 @@ export function Legend({ compact = false }: { compact?: boolean }) {
           : "grid grid-cols-2 gap-x-8 gap-y-5 text-[13px] text-muted sm:grid-cols-5"
       }
     >
-      <Cell label={t.legend.focus}>
-        <span className="score-token" data-stress="2" data-nucleus="true">
-          word
-        </span>
-      </Cell>
-      <Cell label={t.legend.weak}>
-        <span className="score-token" data-stress="0">
-          the
-        </span>
-      </Cell>
-      <Cell label={t.legend.anchor}>
-        <span className="score-token" data-stress="2" data-anchor="true">
-          word
-        </span>
-      </Cell>
-      <Cell label={t.legend.chunk}>
-        <span className="flex items-baseline">
-          <span className="score-token" data-stress="1">
-            I&apos;m
+      {shown("focus") ? (
+        <Cell label={t.legend.focus}>
+          <span className="score-token" data-stress="2" data-nucleus="true">
+            word
           </span>
-          <span className="score-join-mark">
-            <svg viewBox="0 0 16 10" fill="none">
-              <path d="M1 2 C 5 9, 11 9, 15 2" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" />
-            </svg>
-          </span>
+        </Cell>
+      ) : null}
+      {shown("weak") ? (
+        <Cell label={t.legend.weak}>
           <span className="score-token" data-stress="0">
-            a
+            the
           </span>
-        </span>
-      </Cell>
-      <Cell label={t.legend.peak}>
-        <span className="score-token" data-stress="1">
-          fi<span className="score-peak">nan</span>ce
-        </span>
-      </Cell>
-      <Cell label={t.legend.linking}>
-        <span>
+        </Cell>
+      ) : null}
+      {shown("anchor") ? (
+        <Cell label={t.legend.anchor}>
+          <span className="score-token" data-stress="2" data-anchor="true">
+            word
+          </span>
+        </Cell>
+      ) : null}
+      {shown("chunk") ? (
+        <Cell label={t.legend.chunk}>
+          <span className="flex items-baseline">
+            <span className="score-token" data-stress="1">
+              I&apos;m
+            </span>
+            <span className="score-join-mark">
+              <svg viewBox="0 0 16 10" fill="none">
+                <path d="M1 2 C 5 9, 11 9, 15 2" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" />
+              </svg>
+            </span>
+            <span className="score-token" data-stress="0">
+              a
+            </span>
+          </span>
+        </Cell>
+      ) : null}
+      {shown("peak") ? (
+        <Cell label={t.legend.peak}>
           <span className="score-token" data-stress="1">
-            name
+            fi<span className="score-peak">nan</span>ce
           </span>
-          <LinkArc type="liaison" />{" "}
-          <span className="score-token" data-stress="1">
-            is
+        </Cell>
+      ) : null}
+      {shown("linking") ? (
+        <Cell label={t.legend.linking}>
+          <span>
+            <span className="score-token" data-stress="1">
+              name
+            </span>
+            <LinkArc type="liaison" />{" "}
+            <span className="score-token" data-stress="1">
+              is
+            </span>
           </span>
-        </span>
-      </Cell>
-      <Cell label={t.legend.tone}>
-        <span className="score-token" data-stress="2" data-nucleus="true" data-contour="true">
-          word
-          <ToneContour tone="fall" />
-        </span>
-      </Cell>
-      <Cell label={t.legend.pause}>
-        <svg width="30" height="24" viewBox="0 0 30 24" fill="none" className="text-ink-soft">
-          <path d="M2 2 H24 M2 6 H28 M2 13 H20 M2 22 H26" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
-        </svg>
-      </Cell>
-      <Cell label={t.legend.uncertain}>
-        {/* One inline run: vertical-align does not apply to flex items. */}
-        <span>
-          <span className="score-token" data-stress="1">
-            line
+        </Cell>
+      ) : null}
+      {shown("tone") ? (
+        <Cell label={t.legend.tone}>
+          <span className="score-token" data-stress="2" data-nucleus="true" data-contour="true">
+            word
+            <ToneContour tone="fall" />
           </span>
-          <span className="score-uncertain">?</span>
-        </span>
-      </Cell>
-      <Cell label={t.legend.withheld}>
-        {/* One inline run: vertical-align does not apply to flex items. */}
-        <span>
-          <span className="score-token" data-stress="1">
-            line
+        </Cell>
+      ) : null}
+      {shown("pause") ? (
+        <Cell label={t.legend.pause}>
+          <svg width="30" height="24" viewBox="0 0 30 24" fill="none" className="text-ink-soft">
+            <path d="M2 2 H24 M2 6 H28 M2 13 H20 M2 22 H26" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
+          </svg>
+        </Cell>
+      ) : null}
+      {shown("uncertain") ? (
+        <Cell label={t.legend.uncertain}>
+          {/* One inline run: vertical-align does not apply to flex items. */}
+          <span>
+            <span className="score-token" data-stress="1">
+              line
+            </span>
+            <span className="score-uncertain">?</span>
           </span>
-          <span className="score-uncertain">!</span>
-        </span>
-      </Cell>
+        </Cell>
+      ) : null}
+      {shown("withheld") ? (
+        <Cell label={t.legend.withheld}>
+          {/* One inline run: vertical-align does not apply to flex items. */}
+          <span>
+            <span className="score-token" data-stress="1">
+              line
+            </span>
+            <span className="score-uncertain">!</span>
+          </span>
+        </Cell>
+      ) : null}
     </div>
   );
 }

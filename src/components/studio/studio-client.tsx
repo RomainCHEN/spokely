@@ -5,16 +5,12 @@ import {
   AlertCircle,
   ArrowRight,
   ChevronDown,
-  Copy,
-  Download,
-  FileText,
   Gauge,
   Info,
   Loader2,
   MonitorPlay,
   Pause,
   Play,
-  Printer,
   Shuffle,
   Sparkles,
   Volume2,
@@ -27,11 +23,15 @@ import { ScoreView } from "@/components/score/score-view";
 import { ttsLinkHints } from "@/lib/score/tts";
 import { trimSpeechSilence } from "@/lib/audio-trim";
 import { DEFAULT_LAYERS, layersForPreset, type ScoreLayers } from "@/lib/score/layers";
-import { drawnMarks, printKey } from "@/lib/score/cues";
+import { drawnLegendEntries, drawnMarks, printKey } from "@/lib/score/cues";
 import { Legend } from "@/components/score/legend";
+import { StepBar } from "@/components/studio/step-bar";
+import { studioStep } from "@/lib/studio-steps";
 import Link from "next/link";
-import { PresetPicker } from "@/components/studio/preset-picker";
+import { PresetBasis, PresetPicker } from "@/components/studio/preset-picker";
 import { LayerToggles } from "@/components/studio/layer-toggles";
+import { ExportMenu } from "@/components/studio/export-menu";
+import { VoiceMenu } from "@/components/studio/voice-menu";
 import { Teleprompter } from "@/components/studio/teleprompter";
 import { DEMO_SCORE, DEMO_SCRIPT } from "@/lib/demo";
 import { PRESETS, isPresetId, type PresetId } from "@/lib/score/presets";
@@ -49,7 +49,7 @@ import {
   type PlaybackSpeed,
 } from "@/lib/playback-speed";
 import { usePlayback } from "@/components/studio/use-playback";
-import { DEFAULT_TTS_VOICE, normalizeTtsVoice, TTS_VOICES, type TtsVoice } from "@/lib/voices";
+import { DEFAULT_TTS_VOICE, normalizeTtsVoice, type TtsVoice } from "@/lib/voices";
 import { loadExportFontCss } from "@/lib/export/fonts";
 import { renderScoreSvg, type ScoreSvgClip } from "@/lib/export/score-svg";
 import { SAMPLES } from "@/lib/samples";
@@ -191,6 +191,8 @@ export function StudioClient() {
   const [layers, setLayers] = useState<ScoreLayers>(() => layersForPreset("clear"));
   const [view, setView] = useState<"score" | "plain">("score");
   const [rehearsal, setRehearsal] = useState(false);
+  const [layersOpen, setLayersOpen] = useState(false);
+  const [legendOpen, setLegendOpen] = useState(false);
   const [copied, setCopied] = useState<"score" | "original" | null>(null);
   const [hydrated, setHydrated] = useState(false);
   const [printedAt, setPrintedAt] = useState("");
@@ -247,6 +249,21 @@ export function StudioClient() {
   // A current score needs no identical paid request: keep "Score again"
   // disabled until the script or the settings change (then `isStale`).
   const scoreUnchanged = Boolean(score) && !isStale;
+
+  // "Listen" turns into "Rehearse" once a clip has started or the teleprompter
+  // has opened for this score. A new score is a new object, so the mark clears
+  // itself without a reset.
+  const [playedScore, setPlayedScore] = useState<Score | null>(null);
+  useEffect(() => {
+    if (score && (playingGroup || loadingGroup || rehearsal)) setPlayedScore(score);
+  }, [score, playingGroup, loadingGroup, rehearsal]);
+  const step = studioStep({
+    words,
+    scoring: phase === "scoring",
+    hasScore: Boolean(score),
+    played: score !== null && playedScore === score,
+    rehearsing: rehearsal,
+  });
 
   useEffect(() => {
     setPrintedAt(new Date().toLocaleDateString(lang === "zh" ? "zh-CN" : "en-US"));
@@ -607,7 +624,20 @@ export function StudioClient() {
     [streamParagraphs, preset, accent],
   );
   const shownScore = phase === "scoring" ? liveScore : score;
+  const showDemo = !shownScore && phase === "idle" && script.trim().length === 0;
   const unavailableLines = unavailableLinesFor(shownScore);
+  // The key lists the marks this page draws under the current layers, as the
+  // printed sheet does. "Skipped" appears only while a line is marked skipped.
+  // The empty page draws the example score, so its key describes that one.
+  const legendEntries = useMemo(
+    () =>
+      drawnLegendEntries(
+        (showDemo ? DEMO_SCORE : shownScore)?.paragraphs.flatMap((paragraph) => paragraph.groups) ?? [],
+        layers,
+        unavailableLines.size > 0,
+      ),
+    [shownScore, showDemo, layers, unavailableLines],
+  );
   const fullText = useMemo(
     () => shownScore?.paragraphs.map((paragraph) => paragraph.text.trim()).filter(Boolean).join("\n\n") ?? "",
     [shownScore],
@@ -784,7 +814,6 @@ export function StudioClient() {
     setOversizedExport(null);
   }, [oversizedExport, c.printHeader, voice, layers, lang]);
 
-  const showDemo = !shownScore && phase === "idle" && script.trim().length === 0;
   const presetMeta = PRESETS[preset];
 
   return (
@@ -806,6 +835,8 @@ export function StudioClient() {
           </div>
 
         </div>
+
+        <StepBar current={step} />
 
         <div className="studio-layout grid gap-5 lg:grid-cols-[370px_minmax(0,1fr)] xl:grid-cols-[405px_minmax(0,1fr)]">
           <aside className="no-print space-y-4 lg:sticky lg:top-[88px] lg:max-h-[calc(100dvh-7rem)] lg:self-start lg:overflow-y-auto lg:overscroll-contain lg:pb-3 lg:[scrollbar-gutter:stable]">
@@ -837,7 +868,46 @@ export function StudioClient() {
                   {c.tooLong}
                 </p>
               ) : null}
-              <div className="mt-2 flex flex-wrap items-center gap-1.5 border-t border-rule/70 pt-3">
+              <button
+                type="button"
+                onClick={() => void handleScore()}
+                disabled={!canScore || scoreUnchanged}
+                title={scoreUnchanged ? c.scoreAgainHint : undefined}
+                aria-describedby={scoreUnchanged ? "score-again-hint" : undefined}
+                className={buttonClass(scoreUnchanged ? "secondary" : "primary", "lg", "mt-3 w-full justify-between px-5")}
+              >
+                <span className="flex items-center gap-2">
+                  {phase === "scoring" ? <Loader2 size={16} className="animate-spin" /> : <Sparkles size={16} />}
+                  {phase === "scoring" ? c.scoring : score ? c.scoreAgain : c.scoreButton}
+                </span>
+                {phase === "scoring" ? (
+                  <span className="font-mono text-[10px] opacity-70">{partial.size}/{meta.total || "…"}</span>
+                ) : (
+                  <ArrowRight size={16} />
+                )}
+              </button>
+              {scoreUnchanged ? (
+                <p id="score-again-hint" className="mt-1.5 text-[11px] leading-relaxed text-muted">
+                  {c.scoreAgainHint}
+                </p>
+              ) : null}
+              {score ? (
+                <button
+                  type="button"
+                  onClick={() => void handleScore(true)}
+                  className="mt-2 flex min-h-9 w-full items-center justify-center gap-1.5 text-[11px] font-medium text-muted transition hover:text-accent-ink"
+                >
+                  <Shuffle size={11} /> {c.anotherReading}
+                </button>
+              ) : (
+                <p className="mt-2.5 text-center text-[11px] leading-relaxed text-muted">
+                  {c.latency}{" "}
+                  <Link href="/privacy" className="underline decoration-rule underline-offset-2 hover:text-ink">
+                    {c.privacyLink}
+                  </Link>
+                </p>
+              )}
+              <div className="mt-3 flex flex-wrap items-center gap-1.5 border-t border-rule/70 pt-3">
                 {SAMPLES.map((sample) => (
                   <button
                     key={sample.id}
@@ -872,64 +942,9 @@ export function StudioClient() {
                   {lang === "zh" ? presetMeta.nameZh : presetMeta.name}
                 </span>
               </div>
-              <button
-                type="button"
-                onClick={() => void handleScore()}
-                disabled={!canScore || scoreUnchanged}
-                title={scoreUnchanged ? c.scoreAgainHint : undefined}
-                aria-describedby={scoreUnchanged ? "score-again-hint" : undefined}
-                className={cn(
-                  buttonClass("primary", "lg", "mt-4 w-full justify-between px-5"),
-                  (!shownScore || phase === "scoring") && "hidden",
-                )}
-              >
-                <span className="flex items-center gap-2">
-                  {phase === "scoring" ? <Loader2 size={16} className="animate-spin" /> : <Sparkles size={16} />}
-                  {phase === "scoring" ? c.scoring : score ? c.scoreAgain : c.scoreButton}
-                </span>
-                {phase === "scoring" ? (
-                  <span className="font-mono text-[10px] text-paper/60">{partial.size}/{meta.total || "…"}</span>
-                ) : (
-                  <ArrowRight size={16} />
-                )}
-              </button>
-              {scoreUnchanged ? (
-                <p id="score-again-hint" className="mt-1.5 text-[10px] leading-relaxed text-muted">
-                  {c.scoreAgainHint}
-                </p>
-              ) : null}
-
               <div className="mt-3">
                 <PresetPicker value={preset} onChange={handlePresetChange} disabled={phase === "scoring"} />
-                <p className="mt-2 text-[11px] leading-relaxed text-muted">{c.evidenceLegend}</p>
-              </div>
-
-              <div className="mt-3">
-                <div className="flex items-baseline justify-between gap-3">
-                  <p className="text-[12px] font-medium text-ink">{c.voiceModel}</p>
-                  <p className="text-[10px] text-muted">{c.voiceHint}</p>
-                </div>
-                <div
-                  role="group"
-                  aria-label={c.voiceModel}
-                  className="mt-1.5 grid grid-cols-2 gap-0.5 rounded-xl border border-rule p-0.5"
-                >
-                  {TTS_VOICES.map(({ id }) => (
-                    <button
-                      key={id}
-                      type="button"
-                      onClick={() => setVoice(id)}
-                      disabled={phase === "scoring"}
-                      aria-pressed={voice === id}
-                      className={cn(
-                        "min-h-8 rounded-lg px-2 text-[11px] transition",
-                        voice === id ? "bg-ink text-paper" : "text-muted hover:text-ink",
-                      )}
-                    >
-                      {c.voices[id]}
-                    </button>
-                  ))}
-                </div>
+                <PresetBasis />
               </div>
 
               <details className="group mt-3 border-t border-rule/70 pt-3">
@@ -1017,23 +1032,6 @@ export function StudioClient() {
                   </div>
                 </div>
               </details>
-
-              {score ? (
-                <button
-                  type="button"
-                  onClick={() => void handleScore(true)}
-                  className="mt-2 flex w-full items-center justify-center gap-1.5 text-[11px] font-medium text-muted transition hover:text-accent-ink"
-                >
-                  <Shuffle size={11} /> {c.anotherReading}
-                </button>
-              ) : (
-                <p className="mt-2.5 text-center text-[11px] leading-relaxed text-muted">
-                  {c.latency}{" "}
-                  <Link href="/privacy" className="underline decoration-rule underline-offset-2 hover:text-ink">
-                    {c.privacyLink}
-                  </Link>
-                </p>
-              )}
             </section>
 
             {score ? (
@@ -1104,7 +1102,11 @@ export function StudioClient() {
                       onClick={() =>
                       void handlePlayGroup("full", fullText, fullHints, undefined, fullChunks, 0)
                     }
-                      className={buttonClass("secondary", "sm", "h-11 shrink-0 gap-2 whitespace-nowrap")}
+                      className={buttonClass(
+                        step === "listen" ? "primary" : "secondary",
+                        "sm",
+                        "h-12 shrink-0 gap-2 whitespace-nowrap sm:h-11",
+                      )}
                       aria-label={
                         playingGroup === "full"
                           ? paused
@@ -1148,95 +1150,16 @@ export function StudioClient() {
                     >
                       <Gauge size={14} aria-hidden="true" /> {formatPlaybackSpeed(speed)}
                     </button>
+                    <VoiceMenu value={voice} onChange={setVoice} />
                     <button
                       type="button"
                       onClick={() => setRehearsal(true)}
-                      className={buttonClass("secondary", "sm", "h-11 gap-2")}
+                      className={buttonClass(step === "rehearse" ? "primary" : "secondary", "sm", "h-12 gap-2 sm:h-11")}
                     >
                       <MonitorPlay size={14} /> {c.rehearse}
                     </button>
-                    <details
-                      className="relative"
-                      onKeyDown={(event) => {
-                        if (event.key !== "Escape") return;
-                        event.preventDefault();
-                        event.currentTarget.removeAttribute("open");
-                        event.currentTarget.querySelector("summary")?.focus();
-                      }}
-                    >
-                  <summary
-                    className={buttonClass("secondary", "sm", "h-11 cursor-pointer list-none gap-2 whitespace-nowrap disabled:opacity-40")}
-                    aria-label={c.export}
-                    aria-disabled={!shownScore}
-                  >
-                    <Download size={14} /> <span className="hidden sm:inline">{c.export}</span>
-                    <ChevronDown size={11} className="hidden sm:inline" aria-hidden="true" />
-                  </summary>
-                  <div className="absolute right-0 z-20 mt-2 w-48 overflow-hidden rounded-xl border border-rule bg-paper-raise p-1 shadow-lift">
-                    <button
-                      type="button"
-                      onClick={() => window.print()}
-                      disabled={!shownScore}
-                      className="flex min-h-11 w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-[12px] text-ink-soft transition hover:bg-paper disabled:opacity-40"
-                    >
-                      <Printer size={14} /> {c.print}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => void copyOriginal()}
-                      disabled={!shownScore}
-                      className="flex min-h-11 w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-[12px] text-ink-soft transition hover:bg-paper disabled:opacity-40"
-                    >
-                      <Copy size={14} /> {copied === "original" ? c.copied : c.copyOriginal}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => void copyScore()}
-                      disabled={!shownScore}
-                      className="flex min-h-11 w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-[12px] text-ink-soft transition hover:bg-paper disabled:opacity-40"
-                    >
-                      <Copy size={14} /> {copied === "score" ? c.copied : c.copy}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={downloadJson}
-                      disabled={!shownScore}
-                      className="flex min-h-11 w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-[12px] text-ink-soft transition hover:bg-paper disabled:opacity-40"
-                    >
-                      <FileText size={14} /> {c.download}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => void exportSpeakingScore()}
-                      disabled={!shownScore || exportingScore}
-                      className="flex min-h-11 w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-[12px] text-ink-soft transition hover:bg-paper disabled:opacity-40"
-                    >
-                      {exportingScore ? (
-                        <Loader2 size={14} className="shrink-0 animate-spin" />
-                      ) : (
-                        <Volume2 size={14} className="shrink-0" />
-                      )}
-                      <span>
-                        {exportingScore
-                          ? c.speakingPreparing
-                              .replace("{done}", String(exportProgress?.done ?? 0))
-                              .replace("{total}", String(exportProgress?.total ?? "…"))
-                          : c.speakingSvg}
-                      </span>
-                    </button>
-                      </div>
-                    </details>
                   </>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={() => void handleScore()}
-                    disabled={!canScore}
-                    className={buttonClass("primary", "sm", "hidden gap-2 disabled:opacity-50 sm:inline-flex")}
-                  >
-                    <Sparkles size={14} /> {c.scoreButton}
-                  </button>
-                )}
+                ) : null}
               </div>
             </div>
 
@@ -1267,7 +1190,7 @@ export function StudioClient() {
               </div>
             ) : null}
 
-            <div className="print-sheet overflow-hidden rounded-2xl border border-rule bg-paper-raise shadow-paper">
+            <div className="print-sheet rounded-2xl border border-rule bg-paper-raise shadow-paper">
               <div className="print-sheet-header hidden border-b border-rule px-6 py-5 print:block">
                 <p className="print-meta font-mono text-[9px] uppercase tracking-[0.16em] text-muted">
                   {c.printMeta} ·{" "}
@@ -1283,7 +1206,7 @@ export function StudioClient() {
               </div>
 
               {shownScore ? (
-                <div className="no-print grid gap-3 border-b border-rule bg-paper/40 px-4 py-3 sm:flex sm:flex-wrap sm:items-center sm:justify-between">
+                <div className="no-print grid gap-3 rounded-t-2xl border-b border-rule bg-paper/40 px-4 py-3 sm:flex sm:flex-wrap sm:items-center sm:justify-between">
                   <div className="flex items-center gap-3">
                     <div className="flex rounded-full border border-rule bg-paper-raise p-0.5">
                       {(["score", "plain"] as const).map((mode) => (
@@ -1306,7 +1229,7 @@ export function StudioClient() {
                       {formatDuration(shownScore.stats.estimatedSeconds)}
                     </span>
                   </div>
-                  <div className="flex min-w-0 items-center gap-2 sm:justify-end">
+                  <div className="flex min-w-0 flex-wrap items-center gap-2 sm:justify-end">
                     {!layers.weak && !layers.links ? (
                       <button
                         type="button"
@@ -1316,8 +1239,34 @@ export function StudioClient() {
                         {c.addFlow}
                       </button>
                     ) : null}
-                    <LayerToggles value={layers} onChange={setLayers} disabled={view === "plain"} />
+                    <ExportMenu
+                      disabled={!shownScore}
+                      copied={copied}
+                      exportingScore={exportingScore}
+                      exportProgress={exportProgress}
+                      onPrint={() => window.print()}
+                      onCopyOriginal={() => void copyOriginal()}
+                      onCopyScore={() => void copyScore()}
+                      onDownloadJson={downloadJson}
+                      onSpeakingScore={() => void exportSpeakingScore()}
+                    />
+                    {/* Last in the toolbar so Tab goes straight into the panel it opens. */}
+                    <button
+                      type="button"
+                      aria-expanded={layersOpen}
+                      aria-controls="layer-panel"
+                      onClick={() => setLayersOpen((open) => !open)}
+                      className="inline-flex h-11 items-center gap-1.5 rounded-full border border-rule bg-paper-raise px-3.5 text-[12px] font-medium text-ink-soft transition hover:border-ink hover:text-ink"
+                    >
+                      {c.layersButton}
+                      <ChevronDown size={12} className={cn("transition", layersOpen && "rotate-180")} aria-hidden="true" />
+                    </button>
                   </div>
+                </div>
+              ) : null}
+              {shownScore ? (
+                <div id="layer-panel" hidden={!layersOpen} className="no-print border-b border-rule bg-paper/40 px-4 pb-3">
+                  <LayerToggles value={layers} onChange={setLayers} disabled={view === "plain"} />
                 </div>
               ) : null}
 
@@ -1510,7 +1459,7 @@ export function StudioClient() {
               </div>
 
               {shownScore ? (
-                <div className="no-print flex flex-col gap-2 border-t border-rule bg-paper/35 px-5 py-4 sm:px-8">
+                <div className="no-print flex flex-col gap-2 rounded-b-2xl border-t border-rule bg-paper/35 px-5 py-4 sm:px-8">
                   <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                     <div className="flex items-center gap-2 text-[11px] text-muted">
                       <Info size={12} className="shrink-0" />
@@ -1530,23 +1479,35 @@ export function StudioClient() {
               ) : null}
             </div>
 
-            <div className="no-print mt-4 rounded-xl border border-rule/70 bg-paper/50 px-4 py-3">
-              <Legend compact />
-            </div>
+            {(shownScore || showDemo) && legendEntries.length > 0 ? (
+              <div className="no-print mt-4">
+                <button
+                  type="button"
+                  aria-expanded={legendOpen}
+                  aria-controls="legend-panel"
+                  onClick={() => setLegendOpen((open) => !open)}
+                  className="inline-flex min-h-11 items-center gap-1.5 rounded-full px-3 text-[12px] font-medium text-ink-soft transition hover:text-ink"
+                >
+                  {c.legendButton}
+                  <ChevronDown size={12} className={cn("transition", legendOpen && "rotate-180")} aria-hidden="true" />
+                </button>
+                <div id="legend-panel" hidden={!legendOpen} className="mt-1 rounded-xl border border-rule/70 bg-paper/50 px-4 py-3">
+                  <Legend compact entries={legendEntries} />
+                </div>
+              </div>
+            ) : null}
           </section>
         </div>
 
-        {(!shownScore && phase !== "error") || phase === "scoring" ? (
+        {phase === "scoring" ? (
           <div className="no-print fixed inset-x-0 bottom-0 z-30 border-t border-rule bg-paper/95 px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur sm:hidden">
             <button
               type="button"
-              onClick={() => (phase === "scoring" ? stop() : void handleScore())}
-              disabled={phase === "scoring" ? false : !canScore}
+              onClick={stop}
               className={buttonClass("primary", "lg", "w-full gap-2")}
             >
-              {phase === "scoring" ? <Square size={15} /> : <Sparkles size={16} />}
-              {phase === "scoring" ? `${c.stop} · ${partial.size}/${meta.total || "…"}` : c.scoreButton}
-              {phase === "scoring" ? null : <ArrowRight size={16} />}
+              <Square size={15} />
+              {`${c.stop} · ${partial.size}/${meta.total || "…"}`}
             </button>
           </div>
         ) : null}
