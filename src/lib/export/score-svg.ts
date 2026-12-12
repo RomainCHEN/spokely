@@ -4,7 +4,13 @@ import type { Pause, Score, ScoreGroup, ScoreToken, Tone } from "@/lib/score/typ
 
 /**
  * A self-contained prosody score: paper, type, marks and, when clips are
- * given, the reference reading itself. No external fonts, images or scripts.
+ * given, the reference reading itself. No external fonts, images or scripts:
+ * the optional Instrument Serif font arrives inlined as a data URL.
+ *
+ * Instrument Serif is Copyright 2022 The Instrument Serif Project Authors
+ * (https://github.com/Instrument/instrument-serif), licensed under the SIL
+ * Open Font License, Version 1.1 (https://openfontlicense.org). The embedded
+ * font data keeps that copyright and license.
  * The audio is embedded as data URLs and decoded by a small inline script, in
  * the spirit of Qwen-SVG's `<cosine>` + decoder pair.
  */
@@ -36,6 +42,13 @@ export interface ScoreSvgOptions {
   layers?: ScoreLayers;
   lang?: "en" | "zh";
   audio?: ScoreSvgAudio;
+  /**
+   * `@font-face` rules for Instrument Serif with the font files inlined as data
+   * URLs (see `loadExportFontCss`). When given, serif text is set in
+   * Instrument Serif first and falls back to the system serif stack. Without
+   * it the file uses system fonts only.
+   */
+  fontFaceCss?: string;
 }
 
 const PAGE_WIDTH = 820;
@@ -711,9 +724,17 @@ const SCRIPT = `(function () {
   root.setAttribute("data-audio-ready", "true");
 })();`;
 
-function styleBlock(): string {
+function styleBlock(fontFaceCss?: string): string {
+  // `]]>` is the only byte sequence that can close a CDATA section early.
+  const fontRules = fontFaceCss
+    ? `${fontFaceCss.replace(/]]>/g, "]]\\u003e")}
+/* Presentation attributes lose to any CSS rule, so this puts Instrument Serif
+   ahead of the system serif stack set on each serif <text>. */
+text[font-family="${FONT_SERIF}"] { font-family: 'Instrument Serif', ${FONT_SERIF}; }
+`
+    : "";
   return `<style><![CDATA[
-text { white-space: pre; }
+${fontRules}text { white-space: pre; }
 .line-highlight { transition: opacity 140ms ease; }
 .line.is-current .line-highlight { opacity: 0.16; }
 .line.is-current .gutter { stroke: ${COLORS.ink}; stroke-width: 3; }
@@ -808,7 +829,7 @@ export function renderScoreSvg(score: Score, options: ScoreSvgOptions = {}): str
     `<svg xmlns="http://www.w3.org/2000/svg" width="${PAGE_WIDTH}" height="${rounded(footer.height)}" viewBox="0 0 ${PAGE_WIDTH} ${rounded(footer.height)}" style="max-width:100%;height:auto" role="${hasAudio ? "group" : "img"}" aria-labelledby="spokely-title spokely-desc" data-lang="${lang}"${payload ? ' data-audio-ready="false"' : ""}>`,
     `<title id="spokely-title">${escapeXml(title)}</title>`,
     `<desc id="spokely-desc">${escapeXml(descriptionParts.join(". "))}</desc>`,
-    styleBlock(),
+    styleBlock(options.fontFaceCss),
     `<rect width="${PAGE_WIDTH}" height="${rounded(footer.height)}" fill="${COLORS.paper}"/>`,
     `<rect x="0" y="0" width="${PAGE_WIDTH}" height="${rounded(footer.height)}" fill="${COLORS.page}" fill-opacity="0.55"/>`,
     header.svg,
