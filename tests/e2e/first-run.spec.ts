@@ -168,10 +168,12 @@ test("the key is folded, lists only the marks on the page, and follows the layer
   await scoreDemo(page);
   const open = page.getByRole("button", { name: "What do these marks mean?" });
   await expect(open).toHaveAttribute("aria-expanded", "false");
-  await expect(page.locator("#legend-panel")).toHaveCount(0);
+  await expect(page.locator("#legend-panel")).toHaveAttribute("hidden", "");
+  await expect(page.locator("#legend-panel")).toBeHidden();
 
   await open.click();
   const panel = page.locator("#legend-panel");
+  await expect(panel).not.toHaveAttribute("hidden");
   await expect(open).toHaveAttribute("aria-expanded", "true");
   await expect(panel.getByText("Focus", { exact: true })).toBeVisible();
   await expect(panel.getByText("Tone", { exact: true })).toBeVisible();
@@ -186,6 +188,36 @@ test("the key is folded, lists only the marks on the page, and follows the layer
   await expect(panel.getByText("Chunk", { exact: true })).toBeVisible();
   await layers.getByRole("button", { name: /^Weak form$/i }).click();
   await expect(panel.getByText("Weak form", { exact: true })).toHaveCount(0);
+});
+
+test("a folded panel stays in the DOM with `hidden`, so aria-controls always has a target", async ({ page }) => {
+  await scoreDemo(page);
+  for (const name of ["Layers", "What do these marks mean?"]) {
+    const button = page.getByRole("button", { name, exact: true });
+    const id = await button.getAttribute("aria-controls");
+    expect(id, `${name} names the panel it controls`).toBeTruthy();
+    const panel = page.locator(`#${id}`);
+
+    await expect(button).toHaveAttribute("aria-expanded", "false");
+    await expect(panel).toHaveCount(1);
+    await expect(panel).toHaveAttribute("hidden", "");
+
+    await button.click();
+    await expect(button).toHaveAttribute("aria-expanded", "true");
+    await expect(panel).toHaveCount(1);
+    await expect(panel).not.toHaveAttribute("hidden");
+    await expect(panel).toBeVisible();
+
+    await button.click();
+    await expect(panel).toHaveAttribute("hidden", "");
+  }
+  // The layer toggles use aria-pressed, not aria-controls.
+  await page.getByRole("button", { name: "Layers", exact: true }).click();
+  const toggles = page.getByRole("group", { name: "Score layers" }).getByRole("button");
+  for (const toggle of await toggles.all()) {
+    await expect(toggle).toHaveAttribute("aria-pressed", /true|false/);
+    await expect(toggle).not.toHaveAttribute("aria-controls");
+  }
 });
 
 test("the main action of each step is at least 44 px tall at 390 px", async ({ page }) => {
@@ -220,10 +252,13 @@ test("the empty page explains the marks of its example score", async ({ page }) 
   await expect(page.getByText("Example score", { exact: true })).toBeVisible();
   const open = page.getByRole("button", { name: "What do these marks mean?" });
   await expect(open).toHaveAttribute("aria-expanded", "false");
-  await expect(page.locator("#legend-panel")).toHaveCount(0);
+  // The panel is always in the DOM so aria-controls has a target; folded, it carries `hidden`.
+  await expect(page.locator("#legend-panel")).toHaveAttribute("hidden", "");
+  await expect(page.locator("#legend-panel")).toBeHidden();
 
   await open.click();
   const panel = page.locator("#legend-panel");
+  await expect(panel).not.toHaveAttribute("hidden");
   await expect(open).toHaveAttribute("aria-expanded", "true");
   await expect(panel.getByText("Focus", { exact: true })).toBeVisible();
   await expect(panel.getByText("Tone", { exact: true })).toBeVisible();

@@ -1242,8 +1242,8 @@ export function StudioClient() {
                   </div>
                 </div>
               ) : null}
-              {shownScore && layersOpen ? (
-                <div id="layer-panel" className="no-print border-b border-rule bg-paper/40 px-4 pb-3">
+              {shownScore ? (
+                <div id="layer-panel" hidden={!layersOpen} className="no-print border-b border-rule bg-paper/40 px-4 pb-3">
                   <LayerToggles value={layers} onChange={setLayers} disabled={view === "plain"} />
                 </div>
               ) : null}
@@ -1469,11 +1469,9 @@ export function StudioClient() {
                   {c.legendButton}
                   <ChevronDown size={12} className={cn("transition", legendOpen && "rotate-180")} aria-hidden="true" />
                 </button>
-                {legendOpen ? (
-                  <div id="legend-panel" className="mt-1 rounded-xl border border-rule/70 bg-paper/50 px-4 py-3">
-                    <Legend compact entries={legendEntries} />
-                  </div>
-                ) : null}
+                <div id="legend-panel" hidden={!legendOpen} className="mt-1 rounded-xl border border-rule/70 bg-paper/50 px-4 py-3">
+                  <Legend compact entries={legendEntries} />
+                </div>
               </div>
             ) : null}
           </section>
