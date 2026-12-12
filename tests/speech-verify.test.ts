@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { compareTranscript, comparableWords, maxClipSeconds } from "@/lib/speech-verify";
+import { compareTranscript, comparableWords, maxClipSeconds, normalizedWords } from "@/lib/speech-verify";
 
 /**
  * Real MiMo ASR transcripts recorded on 2026-12-01: [id, text sent to TTS,
@@ -128,6 +128,140 @@ describe("compareTranscript", () => {
 
   it("never accepts an empty expected text", () => {
     expect(compareTranscript("", "").ok).toBe(false);
+  });
+});
+
+describe("normalizedWords", () => {
+  const words = (text: string) => normalizedWords(text).map((word) => word.word);
+
+  it("reads a sentence without numbers as comparableWords does", () => {
+    const text = "Hi, I'm gonna meet you at N.Y.U.";
+    expect(normalizedWords(text)).toEqual(comparableWords(text));
+  });
+
+  it("leaves digits as they are written", () => {
+    expect(words("200 3rd 11th 21st 30% 100k")).toEqual(["200", "3rd", "11th", "21st", "30%", "100k"]);
+  });
+
+  it("merges number words by place value", () => {
+    expect(words("zero")).toEqual(["0"]);
+    expect(words("nineteen")).toEqual(["19"]);
+    expect(words("ninety")).toEqual(["90"]);
+    expect(words("twenty one")).toEqual(["21"]);
+    expect(words("two hundred")).toEqual(["200"]);
+    expect(words("two hundred fifty")).toEqual(["250"]);
+    expect(words("one thousand two hundred thirty four")).toEqual(["1234"]);
+    expect(words("three million")).toEqual(["3000000"]);
+  });
+
+  it("writes ordinals as digits with their suffix", () => {
+    expect(words("first")).toEqual(["1st"]);
+    expect(words("second")).toEqual(["2nd"]);
+    expect(words("third")).toEqual(["3rd"]);
+    expect(words("twelfth")).toEqual(["12th"]);
+    expect(words("twentieth")).toEqual(["20th"]);
+    expect(words("twenty first")).toEqual(["21st"]);
+    expect(words("twenty second")).toEqual(["22nd"]);
+    expect(words("twenty third")).toEqual(["23rd"]);
+    expect(words("hundredth")).toEqual(["100th"]);
+    expect(words("one hundred first")).toEqual(["101st"]);
+  });
+
+  it("joins a percent sign or the word percent to the number before it", () => {
+    expect(words("percent")).toEqual(["%"]);
+    expect(words("thirty percent")).toEqual(["30%"]);
+    expect(words("30 percent")).toEqual(["30%"]);
+    expect(words("30 %")).toEqual(["30%"]);
+  });
+
+  it("leaves number-like words it cannot parse as words", () => {
+    expect(normalizedWords("two score and a dozen")).toEqual([
+      { word: "2", strict: true },
+      { word: "score", strict: false },
+      { word: "and", strict: false },
+      { word: "a", strict: false },
+      { word: "dozen", strict: false },
+    ]);
+  });
+
+  it("keeps a sign, a decimal point and a range apart", () => {
+    expect(words("-5")).toEqual(["-5"]);
+    expect(words("−5")).toEqual(["-5"]);
+    expect(words("3.5")).toEqual(["3.5"]);
+    expect(words("5-10")).toEqual(["5", "10"]);
+    expect(words("We met at 3.")).toEqual(["we", "met", "at", "3"]);
+  });
+
+  it("keeps a fraction as two numbers", () => {
+    expect(words("one third")).toEqual(["1", "3rd"]);
+  });
+
+  it("marks every number strict, so it has to match exactly", () => {
+    expect(normalizedWords("200 3rd 30% -5 3.5")).toEqual([
+      { word: "200", strict: true },
+      { word: "3rd", strict: true },
+      { word: "30%", strict: true },
+      { word: "-5", strict: true },
+      { word: "3.5", strict: true },
+    ]);
+  });
+});
+
+describe("compareTranscript with numbers", () => {
+  it("reads an ordinal written as a word", () => {
+    expect(compareTranscript("We met on the 3rd of May.", "We met on the third of May.").ok).toBe(true);
+    expect(compareTranscript("We met on the third of May.", "We met on the 3rd of May.").ok).toBe(true);
+    expect(compareTranscript("We met on the 3rd of May.", "We met on the fourth of May.").ok).toBe(false);
+    expect(compareTranscript("We met on the 11th of May.", "We met on the eleventh of May.").ok).toBe(true);
+    expect(compareTranscript("We met on the 21st of May.", "We met on the twenty first of May.").ok).toBe(true);
+    expect(compareTranscript("We met on the 21st of May.", "We met on the twenty second of May.").ok).toBe(false);
+  });
+
+  it("reads a number written in words", () => {
+    expect(compareTranscript("200", "two hundred").ok).toBe(true);
+    expect(compareTranscript("two hundred", "200").ok).toBe(true);
+    expect(compareTranscript("two hundred", "300").ok).toBe(false);
+  });
+
+  it("reads a percentage written in words", () => {
+    expect(compareTranscript("We cut time by 30%.", "We cut time by thirty percent.").ok).toBe(true);
+    expect(compareTranscript("We cut time by thirty percent.", "We cut time by 30%.").ok).toBe(true);
+    expect(compareTranscript("We cut time by 30 %.", "We cut time by thirty percent.").ok).toBe(true);
+  });
+
+  it("reads a sentence whose numbers are written both ways", () => {
+    const sent = "Sales rose 30% in the 3rd quarter of 2024.";
+    const heard = "Sales rose thirty percent in the third quarter of 2024.";
+    expect(compareTranscript(sent, heard).ok).toBe(true);
+  });
+
+  it("still counts an added word after a number", () => {
+    const result = compareTranscript("We cut time by thirty percent.", "We cut time by thirty percent today.");
+    expect(result.errors).toBe(1);
+    expect(result.ok).toBe(false);
+  });
+
+  it("still counts a dropped word next to a number", () => {
+    expect(compareTranscript("We met on the 3rd of May.", "We met on the third.").ok).toBe(false);
+  });
+
+  it("still rejects a number that differs", () => {
+    expect(compareTranscript("1000", "2000").ok).toBe(false);
+    expect(compareTranscript("21", "twenty two").ok).toBe(false);
+    expect(compareTranscript("3rd", "3").ok).toBe(false);
+    expect(compareTranscript("30%", "13%").ok).toBe(false);
+  });
+
+  it("does not let a sign or a decimal point pass", () => {
+    expect(compareTranscript("-5", "five").ok).toBe(false);
+    expect(compareTranscript("3.5", "three five").ok).toBe(false);
+    expect(compareTranscript("3.5", "35").ok).toBe(false);
+  });
+
+  it("leaves a sentence without numbers as it was", () => {
+    expect(compareTranscript("Most of us can write the words.", "Most of us can write the words.").ok).toBe(true);
+    expect(compareTranscript("We met at noon today.", "We met today.").ok).toBe(false);
+    expect(compareTranscript("Prosody was part of the answer.", "Prossity was part of the answer.").ok).toBe(true);
   });
 });
 
