@@ -138,8 +138,10 @@ Run these checks before a change goes in:
 pnpm lint   # TypeScript
 pnpm test   # Vitest unit tests
 pnpm build  # production build
-pnpm e2e    # Playwright (chromium); starts its own dev server
+pnpm e2e    # Playwright (chromium); own dev server on its own port
 ```
+
+`pnpm e2e` starts a private Next.js dev server on a port derived from the test process and never attaches to an existing server, so parallel runs in separate worktrees do not share one. Set `PLAYWRIGHT_BASE_URL=http://host:port` to run against an existing server instead (nothing is started), or `PLAYWRIGHT_PORT=4400` to pin the port it starts.
 
 The first time, install the browser: `pnpm exec playwright install chromium`. None of these need provider keys; the e2e specs stub the API routes.
 
