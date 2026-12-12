@@ -75,11 +75,13 @@ async function mockStudio(page: import("@playwright/test").Page) {
 
 /**
  * Chromium's fake audio device stalls getUserMedia on this macOS build (fake
- * video works, fake audio never resolves), so this project injects a recordable
- * Web Audio stream instead. MediaRecorder still records a real audio track, so
- * the recording, decoding and comparison path runs end to end. The
- * `chromium-practice` Playwright project keeps the fake-media flags for hosts
- * where they do work.
+ * video works, fake audio never resolves). A timeout-then-fallback was tried
+ * and rejected: while the real request is pending, the audio service stops
+ * feeding a synthetic Web Audio stream, so MediaRecorder emits zero bytes.
+ * The test therefore injects a recordable Web Audio stream directly;
+ * MediaRecorder, decoding, analysis and the timeline still run for real. The
+ * `chromium-practice` project keeps the fake-media flags for hosts where they
+ * work.
  */
 async function installRecordableMic(page: import("@playwright/test").Page) {
   await page.addInitScript(() => {

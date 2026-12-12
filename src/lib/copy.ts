@@ -420,10 +420,10 @@ const en = {
     subtitle:
       "Repetitive synchronous imitation: hear the paragraph once, then speak along with the same clip. It compares timing and pauses, not accent.",
     close: "Close practice",
-    rsi: "RSI: listen once, then shadow the reference in synchrony a few times. Spokely compares timing and pauses, not accent.",
+    rsi: "RSI (repetitive synchronous imitation) is a prosody drill: a short target recording plays in a loop, you join in and speak along with it, and you repeat it several times, aiming to match its timing and intonation.",
     researchTitle: "Why this is here",
     research:
-      "The design constraints — synchrony, repetition, a reference target — follow Huang, Yu, Wu & Chen (2022, IALP) and the LDC CHAINS corpus (LDC2008S09, Cummins et al., 2008). Huang trained 60 non-English majors with listen-and-repeat, RSI, or delayed repetition; all three groups improved English intonation immediately. CHAINS is a speaker-characteristics corpus whose recording styles include imitating a looped target, not a teaching study.",
+      "Foote & McDonough (2017) found eight weeks of shadowing improved comprehensibility and fluency but not accent; Hamada (2016) reported a similar split. Huang, Yu, Wu & Chen (2022) compared listen-and-repeat, repetitive synchronous imitation and delayed repeating with Chinese EFL learners, and intonation improved right after training in all three. The CHAINS corpus (LDC2008S09) uses the same drill: a short target recording is played in a loop and speakers join in to mimic it.",
     headphones: "Headphones recommended — otherwise the reference bleeds into the microphone.",
     localOnly: "Your recording stays in this browser. It is never uploaded or saved.",
     privacy: "Audio stays in the browser; never uploaded or stored.",
@@ -962,10 +962,10 @@ COPY.zh = {
     subtitle:
       "重复同步跟读（RSI）：先听一遍整段，再和同一段示范音一起开口。只比较时间和停顿，不评价口音。",
     close: "关闭跟读练习",
-    rsi: "RSI：先听一遍，再跟着示范音同步跟读几遍。这里只比较时间与停顿，不评价口音。",
+    rsi: "RSI（Repetitive Synchronous Imitation，重复同步跟读）是一种韵律练习：示范音循环播放，你加入进去跟着同步读，重复几遍，尽量贴合它的时间和语调。",
     researchTitle: "研究依据",
     research:
-      "设计约束——同步、重复、以示范音为目标——来自 Huang、Yu、Wu & Chen (2022, IALP) 与 LDC CHAINS 语料（LDC2008S09，Cummins 等，2008）。Huang 让 60 名非英语专业学生分成「听—重复」、RSI、延迟重复三组，三组英语语调都立即改善。CHAINS 是说话人特征语料，录制方式包含模仿循环播放的目标说话人，不是教学研究。",
+      "Foote & McDonough (2017) 发现八周跟读提升了可理解度和流利度，但没有改变口音；Hamada (2016) 的结论相近。Huang、Yu、Wu & Chen (2022) 比较了“听—重复”、重复同步跟读和延迟重复，三组训练后英语语调都立刻改善。CHAINS 语料库（LDC2008S09）用的是同一种练习：把一段示范录音循环播放，说话人加入进去模仿。",
     headphones: "建议戴耳机，否则示范音会漏进麦克风。",
     localOnly: "录音只留在浏览器，不上传、不保存。",
     privacy: "录音只留在浏览器，不上传、不保存。",

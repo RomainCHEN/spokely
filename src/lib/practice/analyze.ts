@@ -1,14 +1,12 @@
 /**
- * PROVISIONAL analysis for the RSI practice panel.
- *
- * This file is a temporary implementation written to the shared interface so
- * the UI can be built and tested now. It will be replaced by the shared
- * analysis module (a separate PR); the UI imports only `analyzePracticeTake`
- * and `mixToMono` from this path.
+ * Client-side analysis for the RSI practice panel. Pure functions over decoded
+ * mono PCM: no DOM, no network, no provider calls.
  *
  * The comparison is deliberately about timing, not accent. It measures how
  * closely the amplitude envelope of the take follows the target and whether
- * the target's pauses reappear in the take at roughly the same places.
+ * the target's pauses reappear in the take at roughly the same places. The UI
+ * imports `analyzePracticeTake` and `mixToMono` (plus the result types) from
+ * this module only.
  */
 
 /** A silent run inside a clip, in seconds from the start of that clip. */
