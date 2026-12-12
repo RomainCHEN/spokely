@@ -2236,6 +2236,11 @@ export function StudioClient() {
         currentLine={currentLine}
         onPlayParagraph={handlePlayParagraph}
         onStopPlayback={cancelPlayback}
+        playbackNotice={ttsError}
+        onDismissNotice={() => {
+          setTtsError(null);
+          setAudioError(false);
+        }}
       />
     </div>
   );

@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
 import {
   FlipHorizontal2,
+  Info,
   Loader2,
   Minus,
   Pause,
@@ -37,6 +38,9 @@ interface TeleprompterProps {
   onPlayParagraph: (paragraph: ParagraphScore) => void;
   /** Stop the reference audio and clear its state in the studio. */
   onStopPlayback: () => void;
+  /** The studio's playback notice (a failed or skipped clip), shown over the stage. */
+  playbackNotice: string | null;
+  onDismissNotice: () => void;
 }
 
 function formatClock(totalSeconds: number): string {
@@ -55,6 +59,8 @@ export function Teleprompter({
   currentLine,
   onPlayParagraph,
   onStopPlayback,
+  playbackNotice,
+  onDismissNotice,
 }: TeleprompterProps) {
   const { t, lang } = useLang();
   const tp = t.teleprompter;
@@ -557,6 +563,27 @@ export function Teleprompter({
             <div className="font-serif text-[28vw] leading-none text-paper/90">{countdown}</div>
           </div>
         ) : null}
+
+        <div
+          role="status"
+          aria-live="polite"
+          className="pointer-events-none absolute inset-x-4 bottom-24 z-20 flex justify-center sm:bottom-6"
+        >
+          {playbackNotice ? (
+            <div className="pointer-events-auto flex max-w-lg items-start gap-3 rounded-xl border border-white/15 bg-[#1d1914] px-4 py-3 text-[13px] text-white/85 shadow-lift">
+              <Info size={15} className="mt-0.5 shrink-0 text-[#ff8a6c]" aria-hidden="true" />
+              <p className="min-w-0 flex-1">{playbackNotice}</p>
+              <button
+                type="button"
+                onClick={onDismissNotice}
+                className="tp-button -my-1.5 -mr-2 h-8 min-w-8 shrink-0"
+                aria-label={t.studio.dismiss}
+              >
+                <X size={14} />
+              </button>
+            </div>
+          ) : null}
+        </div>
 
         <div className="absolute inset-x-0 bottom-0 z-10 border-t border-white/10 bg-[#0f0d0a]/90 px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3 backdrop-blur sm:hidden">
           <button

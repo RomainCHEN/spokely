@@ -478,6 +478,28 @@ test("rehearsal plays the reference voice per paragraph, follows the line, and s
   await expect.poll(lastClipPaused).toBe(true);
 });
 
+test("rehearsal shows the playback failure over the stage", async ({ page }) => {
+  await mockStudio(page);
+  await page.route("**/api/tts", (route) =>
+    route.fulfill({ status: 503, contentType: "application/json", body: JSON.stringify({ error: "down" }) }),
+  );
+  await page.goto("/studio");
+  await page.fill("#script", DEMO_SCRIPT);
+  await page.getByRole("button", { name: /Score this script/i }).click();
+  await page.waitForFunction(() => document.querySelectorAll(".score-line").length > 3);
+  await page.getByRole("button", { name: /Rehearse/i }).click();
+  const stage = page.locator(".teleprompter");
+  await stage.getByRole("button", { name: /Play this paragraph/i }).click();
+
+  // The studio's own message, inside the dialog and in a live region.
+  const notice = stage.getByRole("status").filter({ hasText: COPY.en.studio.ttsUnavailable });
+  await expect(notice).toBeVisible();
+  await expect(stage.getByRole("button", { name: /Play this paragraph/i })).toBeVisible();
+
+  await stage.getByRole("button", { name: COPY.en.studio.dismiss, exact: true }).click();
+  await expect(stage.getByText(COPY.en.studio.ttsUnavailable)).toHaveCount(0);
+});
+
 test("offers full, paragraph, and sentence-group playback", async ({ page }) => {
   await mockStudio(page);
   type TtsBody = { text?: string; hints?: string[]; preset?: string; prosody?: { nucleus?: string[]; tone?: string } };
