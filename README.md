@@ -162,7 +162,7 @@ Keys stay **server-side**. Never prefix them with `NEXT_PUBLIC_`.
 | `DEEPSEEK_BASE_URL` | `https://api.deepseek.com` | annotation endpoint |
 | `ANNOTATION_MODEL` | `deepseek-flash` | annotation model |
 | `MIMO_BASE_URL` | `https://api.xiaomimimo.com/v1` | voice endpoint |
-| `TTS_MODEL` / `TTS_VOICE` | `mimo-v2.5-tts` / `mimo_default` | reference voice |
+| `TTS_MODEL` / `TTS_VOICE` | `mimo-v2.5-tts` / `Mia` | reference voice: `Mia`, `Chloe`, `Milo`, `Dean` |
 | `ASR_MODEL` | `mimo-v2.5-asr` | speech recognition that checks each clip |
 | `DAILY_WORD_BUDGET` | 60,000 | per-instance demo budget, in words |
 | `RATE_LIMIT_REQUESTS_PER_HOUR` | 40 | per-IP annotation requests per hour |
@@ -197,7 +197,7 @@ The honest limits:
 - **Focus and contrast are proposals.** A model can misread a line; the ear has the final say.
 - **Prosody is one channel.** Segmental accuracy matters too (Quamer et al., 2025).
 - **Clarity does not erase bias.** A 2025 meta-analysis finds accent bias persists even when comprehensibility is high (Maindidze & Randall, 2025).
-- **The reference voice is one synthetic General American voice.** It is a reading, not a target accent.
+- **The reference voice is one of four synthetic General American voices** — two female (Mia, Chloe) and two male (Milo, Dean). Each is a reading, not a target accent.
 - **The reference voice can say the wrong word.** It sometimes garbles initialisms (NYU) or swaps an uncommon word (prosody). Each clip is checked against the script by speech recognition before it plays and regenerated if the words don't match. A line that keeps failing is re-read in smaller pieces (a paragraph as its sentence groups, a sentence group as its sentences, a sentence as its breath groups); only the lines that nothing smaller could voice are skipped, and they are marked `!` in the score. A long paragraph is also read in sentence groups from the start rather than as one clip.
 - **Rate limits are per server instance**; the hosted beta caps a score at 1,000 words.
 
@@ -206,7 +206,7 @@ The [research page](https://spokely.z-chen.dev/research) has the counter-evidenc
 ## Privacy
 
 - No account and no server-side script database. The last session lives in `localStorage`; “Clear this session” removes it.
-- The script is sent to DeepSeek for annotation. The text of the passage you play is sent to MiMo to synthesize the reference voice, and the audio is sent back to MiMo for speech recognition. Provider terms apply. Do not paste confidential material.
+- The script is sent to DeepSeek for annotation. The selected voice name and the text of the passage you play are sent to MiMo to synthesize the reference voice, and the audio is sent back to MiMo for speech recognition. Provider terms apply. Do not paste confidential material.
 - The hosted studio is intended for users aged 16 and over. Self-host if you need a local-only deployment.
 
 Read the [live privacy page](https://spokely.z-chen.dev/privacy) for the full disclosure.

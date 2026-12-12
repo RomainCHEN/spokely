@@ -22,7 +22,7 @@ const COPY = {
       },
       {
         title: "What leaves your browser",
-        body: "Scoring sends the text to our annotation API, which forwards it to DeepSeek. Playing a line sends that line to Xiaomi MiMo for reference audio. The providers process text or audio under their own retention and training terms. Do not paste confidential material.",
+        body: "Scoring sends the text to our annotation API, which forwards it to DeepSeek. Playing a line sends that line and the selected voice name to Xiaomi MiMo for reference audio. The providers process text or audio under their own retention and training terms. Do not paste confidential material.",
       },
       {
         title: "What we keep",
@@ -56,7 +56,7 @@ const COPY = {
       },
       {
         title: "什么会离开浏览器",
-        body: "开始标注时，稿子会发到我们的标注 API，再转给 DeepSeek。点某行播放时，这一行会发给小米 MiMo 生成示范音。两家服务商按各自的保留与训练条款处理文本、音频。请不要贴机密材料。",
+        body: "开始标注时，稿子会发到我们的标注 API，再转给 DeepSeek。点某行播放时，这一行和所选音色名会发给小米 MiMo 生成示范音。两家服务商按各自的保留与训练条款处理文本、音频。请不要贴机密材料。",
       },
       {
         title: "我们会保留什么",
