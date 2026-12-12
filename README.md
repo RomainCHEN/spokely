@@ -195,6 +195,7 @@ The honest limits:
 
 - **No listener study yet.** We do not claim the score improves comprehensibility until a within-subject pilot is run.
 - **Focus and contrast are proposals.** A model can misread a line; the ear has the final say.
+- **The syllable tint is deliberately conservative.** Only multisyllabic words can carry it. A tint is left off when the word has one syllable, when the pronunciation dictionary places primary stress on a different syllable, or when the dictionary does not cover the word. On the current test corpus 18 of 58 peaks (about 31%) are dropped and 40 are kept; all three peaks in the shipped demo are kept. The page would rather leave a syllable untinted than mark the wrong one.
 - **Prosody is one channel.** Segmental accuracy matters too (Quamer et al., 2025).
 - **Clarity does not erase bias.** A 2025 meta-analysis finds accent bias persists even when comprehensibility is high (Maindidze & Randall, 2025).
 - **The reference voice is one of four synthetic General American voices** — two female (Mia, Chloe) and two male (Milo, Dean). Each is a reading, not a target accent.

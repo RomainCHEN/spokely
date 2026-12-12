@@ -17,6 +17,7 @@ const BodySchema = z.object({
   voice: z.string().max(80).optional(),
   hints: z.array(z.string().min(1).max(48)).max(8).optional(),
   preset: z.string().optional(),
+  fullLineProsody: z.boolean().optional(),
   prosody: z
     .object({
       nucleus: z.array(z.string().min(1).max(40)).max(6).optional(),
@@ -54,9 +55,10 @@ export async function POST(request: NextRequest) {
       { status: 400 },
     );
   }
+  const fullLineProsody = parsed.data.fullLineProsody ?? false;
   const noProviderCall =
-    hasCachedSpeech(parsed.data.text, voice, parsed.data.hints, preset, prosody) ||
-    hasInflightSpeech(parsed.data.text, voice, parsed.data.hints, preset, prosody);
+    hasCachedSpeech(parsed.data.text, voice, parsed.data.hints, preset, prosody, fullLineProsody) ||
+    hasInflightSpeech(parsed.data.text, voice, parsed.data.hints, preset, prosody, fullLineProsody);
   const ip = clientIp(request.headers);
   // Reserve 1 unit up front so an exhausted budget stops work before it
   // starts; the real charge (every synthesis and recognition call) is
@@ -81,6 +83,7 @@ export async function POST(request: NextRequest) {
       hints: parsed.data.hints,
       preset,
       prosody,
+      fullLineProsody,
       signal: request.signal,
       // Runs only if this request started the provider work, and also when
       // the client disconnects first, so abandoned work is still charged.

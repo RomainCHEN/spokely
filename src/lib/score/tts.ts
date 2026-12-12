@@ -1,4 +1,5 @@
 import { bareWord, isPunctuationToken } from "./lexicon";
+import type { TtsProsody } from "./tts-prosody";
 import type { ScoreGroup } from "./types";
 
 const MAX_HINTS = 8;
@@ -29,4 +30,18 @@ export function ttsLinkHints(groups: ScoreGroup[], limit = MAX_HINTS): string[] 
     }
   }
   return out;
+}
+
+/**
+ * The client-side clip cache key. The text is part of it, so turning the
+ * full-line tag on or off never reuses a clip read from the other text shape.
+ */
+export function ttsCacheKey(
+  chunk: { text: string; hints?: string[]; prosody?: TtsProsody },
+  hints: string[] | undefined,
+  preset: string,
+  voice: string,
+): string {
+  const chunkHints = chunk.hints ?? hints;
+  return `${chunk.text}\u0000${(chunkHints ?? []).join("\u0000")}\u0000${preset}\u0000${voice}\u0000${JSON.stringify(chunk.prosody ?? null)}`;
 }

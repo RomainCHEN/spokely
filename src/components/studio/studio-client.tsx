@@ -24,12 +24,12 @@ import {
 } from "lucide-react";
 import { SiteHeader } from "@/components/site-header";
 import { ScoreView } from "@/components/score/score-view";
-import { ttsLinkHints } from "@/lib/score/tts";
+import { ttsCacheKey, ttsLinkHints } from "@/lib/score/tts";
 import { SILENT_AUDIO, splitSpeechText, TTS_REQUEST_MAX } from "@/lib/speech";
 import { trimSpeechSilence, type SilenceRun } from "@/lib/audio-trim";
 import { estimateLineStarts, groupsForLines, lineIndexAt } from "@/lib/score/line-timing";
 import { DEFAULT_LAYERS, layersForPreset, type ScoreLayers } from "@/lib/score/layers";
-import { printKey } from "@/lib/score/cues";
+import { drawnMarks, printKey } from "@/lib/score/cues";
 import { Legend } from "@/components/score/legend";
 import Link from "next/link";
 import { PresetPicker } from "@/components/studio/preset-picker";
@@ -93,6 +93,15 @@ const CHECKING_NOTICE_MS = 1_200;
 const NO_LINES: ReadonlySet<string> = new Set();
 /** Above this, mail and chat uploads start to reject the file. */
 const MAX_SPEAKABLE_SVG_BYTES = 15 * 1024 * 1024;
+/**
+ * Two clips are fetched at a time. The TTS route is per-request and the
+ * assembled file keeps its input order regardless of which copy lands first.
+ */
+const EXPORT_CONCURRENCY = 2;
+/** A rate-limited clip is retried; the daily budget refusal is not. */
+const EXPORT_MAX_RETRIES = 3;
+const EXPORT_RETRY_BASE_MS = 800;
+const EXPORT_RETRY_MAX_MS = 8_000;
 
 /** The server withheld this clip because it failed verification. */
 class UnverifiedClipError extends Error {}
@@ -123,6 +132,7 @@ interface Session {
   deep: boolean;
   layers: ScoreLayers;
   speed: PlaybackSpeed;
+  fullLineProsody: boolean;
 }
 
 const TONE_GLYPH: Record<string, string> = {
@@ -179,6 +189,10 @@ function downloadBlob(blob: Blob, filename: string) {
   URL.revokeObjectURL(url);
 }
 
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => window.setTimeout(resolve, ms));
+}
+
 export function StudioClient() {
   const { t, lang } = useLang();
   const c = t.studio;
@@ -213,6 +227,7 @@ export function StudioClient() {
   const [printedAt, setPrintedAt] = useState("");
   const [onboarded, setOnboarded] = useState(true);
   const [speed, setSpeed] = useState<PlaybackSpeed>(DEFAULT_PLAYBACK_SPEED);
+  const [fullLineProsody, setFullLineProsody] = useState(false);
   // Lines whose reference audio was skipped, tagged with the score they
   // belong to, so a new or cleared score never shows stale marks.
   const [unavailable, setUnavailable] = useState<{ score: Score | null; lines: ReadonlySet<string> }>({
@@ -223,6 +238,8 @@ export function StudioClient() {
   const [firstAudioWait, setFirstAudioWait] = useState(false);
   const [exportingScore, setExportingScore] = useState(false);
   const [exportProgress, setExportProgress] = useState<{ done: number; total: number } | null>(null);
+  const [oversizedExport, setOversizedExport] = useState<{ score: Score; sizeMb: string } | null>(null);
+  const oversizedActionRef = useRef<HTMLButtonElement>(null);
 
   const abortRef = useRef<AbortController | null>(null);
   const previewRef = useRef<HTMLDivElement>(null);
@@ -276,6 +293,10 @@ export function StudioClient() {
   }, [lang]);
 
   useEffect(() => {
+    if (oversizedExport) oversizedActionRef.current?.focus();
+  }, [oversizedExport]);
+
+  useEffect(() => {
     try {
       const raw = window.localStorage.getItem(STORAGE_KEY);
       if (raw) {
@@ -289,6 +310,7 @@ export function StudioClient() {
         if (typeof data.scoredDeep === "boolean") setScoredDeep(data.scoredDeep);
         if (data.layers) setLayers({ ...DEFAULT_LAYERS, ...data.layers, links: true });
         if (isPlaybackSpeed(data.speed)) setSpeed(data.speed);
+        if (typeof data.fullLineProsody === "boolean") setFullLineProsody(data.fullLineProsody);
         if (data.score && Array.isArray(data.score.paragraphs) && data.score.version === 1) {
           setScore(data.score);
           setScoredScript(typeof data.scoredScript === "string" ? data.scoredScript : data.script ?? "");
@@ -310,14 +332,26 @@ export function StudioClient() {
     if (!hydrated) return;
     const timer = window.setTimeout(() => {
       try {
-        const session: Session = { script, preset, accent, voice, score, scoredScript, scoredDeep, deep, layers, speed };
+        const session: Session = {
+          script,
+          preset,
+          accent,
+          voice,
+          score,
+          scoredScript,
+          scoredDeep,
+          deep,
+          layers,
+          speed,
+          fullLineProsody,
+        };
         window.localStorage.setItem(STORAGE_KEY, JSON.stringify(session));
       } catch {
         // Ignore quota errors.
       }
     }, 450);
     return () => window.clearTimeout(timer);
-  }, [script, preset, accent, voice, score, scoredScript, scoredDeep, deep, layers, speed, hydrated]);
+  }, [script, preset, accent, voice, score, scoredScript, scoredDeep, deep, layers, speed, fullLineProsody, hydrated]);
 
   useEffect(() => {
     speedRef.current = speed;
@@ -444,6 +478,7 @@ export function StudioClient() {
     setView("score");
     cancelPlayback();
     clearPlaybackNotice();
+    setOversizedExport(null);
 
     const collected: ParagraphScore[] = [];
     let sawDone = false;
@@ -612,6 +647,7 @@ export function StudioClient() {
     setPhase("idle");
     cancelPlayback();
     clearPlaybackNotice();
+    setOversizedExport(null);
     try {
       window.localStorage.removeItem(STORAGE_KEY);
     } catch {
@@ -698,10 +734,7 @@ export function StudioClient() {
             ? [{ text, prosody, pause: prosody.pause }]
             : splitSpeechText(text).map((chunk) => ({ text: chunk }));
       lastPlayRef.current = { id, text, chunks, hints };
-      const ttsKey = (chunk: PlaybackChunk) => {
-        const chunkHints = chunk.hints ?? hints;
-        return `${chunk.text}\u0000${(chunkHints ?? []).join("\u0000")}\u0000${preset}\u0000${voice}\u0000${JSON.stringify(chunk.prosody ?? null)}`;
-      };
+      const ttsKey = (chunk: PlaybackChunk) => ttsCacheKey(chunk, hints, preset, voice);
       setPlaybackProgress({ index: 0, total: chunks.length });
       if (!chunks.length) {
         setPlayingGroup(null);
@@ -792,7 +825,14 @@ export function StudioClient() {
           const response = await fetch("/api/tts", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ text: chunk.text, hints: chunk.hints ?? hints, preset, voice, prosody: chunk.prosody }),
+            body: JSON.stringify({
+              text: chunk.text,
+              hints: chunk.hints ?? hints,
+              preset,
+              voice,
+              prosody: chunk.prosody,
+              ...(fullLineProsody ? { fullLineProsody: true } : {}),
+            }),
             // Matches the route's 60 s limit: a clip that fails verification
             // is re-synthesized and re-checked on the server before it returns.
             signal: AbortSignal.any([controller.signal, AbortSignal.timeout(60_000)]),
@@ -842,7 +882,7 @@ export function StudioClient() {
       const piecesFor = (chunk: PlaybackChunk): PlaybackChunk[] => {
         const paragraph = playScore?.paragraphs.find((candidate) => candidate.index === chunk.paragraphIndex);
         if (!paragraph) return [];
-        const pieces = fallbackChunks(chunk, paragraph);
+        const pieces = fallbackChunks(chunk, paragraph, fullLineProsody);
         pieces.forEach((piece) => fallbackPieces.add(piece));
         return pieces;
       };
@@ -1146,6 +1186,7 @@ export function StudioClient() {
       preset,
       voice,
       score,
+      fullLineProsody,
       cancelPlayback,
       t.score.skippedOne,
       t.score.skippedMany,
@@ -1220,30 +1261,43 @@ export function StudioClient() {
 
   const fullChunks = useMemo<PlaybackChunk[]>(
     () =>
-      shownScore?.paragraphs.flatMap((paragraph) => paragraphChunks(paragraph)) ?? [],
-    [shownScore],
+      shownScore?.paragraphs.flatMap((paragraph) => paragraphChunks(paragraph, fullLineProsody)) ?? [],
+    [shownScore, fullLineProsody],
   );
   const fullHints = useMemo(
     () => ttsLinkHints(shownScore?.paragraphs.flatMap((paragraph) => paragraph.groups) ?? []),
     [shownScore],
   );
 
+  // The printed key lists the marks this sheet actually draws, not every
+  // layer that is switched on: a score with no dictionary-validated peak
+  // should not promise a tint that never appears.
+  const printMarks = useMemo(() => {
+    const groups = shownScore?.paragraphs.flatMap((paragraph) => paragraph.groups) ?? [];
+    return groups.length === 0 ? undefined : drawnMarks(groups, layers);
+  }, [shownScore, layers]);
+
   const exportSpeakingScore = useCallback(async () => {
     if (!shownScore || exportingScore) return;
     setExportingScore(true);
     setExportProgress({ done: 0, total: 0 });
+    setOversizedExport(null);
     setTtsError(null);
     setAudioError(false);
+    const controller = new AbortController();
     try {
-      const clips: ScoreSvgClip[] = [];
+      const tasks = shownScore.paragraphs.flatMap((paragraph) =>
+        paragraphChunks(paragraph, fullLineProsody),
+      );
+      const total = tasks.length;
+      const clips: Array<ScoreSvgClip | undefined> = new Array(total);
       const unavailable = new Set<string>();
-      const plans = shownScore.paragraphs.map((paragraph) => paragraphChunks(paragraph));
-      const total = plans.reduce((sum, chunks) => sum + chunks.length, 0);
       let done = 0;
+      let next = 0;
       setExportProgress({ done, total });
 
-      for (const chunks of plans) {
-        for (const chunk of chunks) {
+      const fetchClip = async (chunk: PlaybackChunk): Promise<ScoreSvgClip | "unavailable"> => {
+        for (let attempt = 0; ; attempt += 1) {
           const response = await fetch("/api/tts", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
@@ -1253,58 +1307,97 @@ export function StudioClient() {
               preset,
               voice,
               prosody: chunk.prosody,
+              ...(fullLineProsody ? { fullLineProsody: true } : {}),
             }),
-            signal: AbortSignal.timeout(60_000),
+            signal: AbortSignal.any([controller.signal, AbortSignal.timeout(60_000)]),
           });
-          done += 1;
-          setExportProgress({ done, total });
 
-          if (!response.ok) {
-            const failure = (await response.json().catch(() => null)) as { reason?: unknown } | null;
-            if (failure?.reason === "verification") {
-              // The server refused to vouch for this clip: leave it out, and
-              // mark its lines on the sheet as read from the score alone.
-              for (const lineId of chunk.lineIds ?? []) unavailable.add(lineId);
-              continue;
-            }
-            if (response.status === 429) {
-              throw new Error(failure?.reason === "budget" ? c.ttsBudget : c.ttsLimit);
-            }
-            throw new Error(c.ttsUnavailable);
+          if (response.ok) {
+            const blob = await response.blob();
+            if (!blob.size || !blob.type.startsWith("audio/")) throw new Error(c.audioError);
+            // Same trim as playback, so the embedded clip and its printed
+            // duration match what the studio plays.
+            const trimmed = await trimSpeechSilence(blob).catch(() => {
+              throw new Error(c.audioError);
+            });
+            return {
+              dataUrl: await blobToDataUrl(trimmed.blob),
+              seconds: trimmed.seconds,
+              lineIds: chunk.lineIds ?? [],
+              gapMs: pauseGapMs(chunk.pause),
+            };
           }
 
-          const blob = await response.blob();
-          if (!blob.size || !blob.type.startsWith("audio/")) throw new Error(c.audioError);
-          // Same trim as playback, so the embedded clip and its printed
-          // duration match what the studio plays.
-          const trimmed = await trimSpeechSilence(blob).catch(() => {
-            throw new Error(c.audioError);
-          });
-          clips.push({
-            dataUrl: await blobToDataUrl(trimmed.blob),
-            seconds: trimmed.seconds,
-            lineIds: chunk.lineIds ?? [],
-            gapMs: pauseGapMs(chunk.pause),
-          });
+          const failure = (await response.json().catch(() => null)) as { reason?: unknown } | null;
+          if (failure?.reason === "verification") {
+            // The server refused to vouch for this clip: leave it out, and
+            // mark its lines on the sheet as read from the score alone.
+            return "unavailable";
+          }
+          if (
+            response.status === 429 &&
+            failure?.reason !== "budget" &&
+            attempt < EXPORT_MAX_RETRIES
+          ) {
+            const retryAfter = Number(response.headers.get("Retry-After"));
+            const wait =
+              Number.isFinite(retryAfter) && retryAfter > 0
+                ? Math.min(retryAfter * 1000, EXPORT_RETRY_MAX_MS)
+                : Math.min(EXPORT_RETRY_BASE_MS * 2 ** attempt, EXPORT_RETRY_MAX_MS);
+            await sleep(wait + Math.floor(Math.random() * 200));
+            if (controller.signal.aborted) throw new DOMException("Aborted", "AbortError");
+            continue;
+          }
+          if (response.status === 429) {
+            throw new Error(failure?.reason === "budget" ? c.ttsBudget : c.ttsLimit);
+          }
+          throw new Error(c.ttsUnavailable);
         }
-      }
+      };
 
+      // Two workers take the next unclaimed clip. Results are written by the
+      // clip's original index, so the sheet keeps script order however the
+      // two requests interleave.
+      const worker = async () => {
+        for (;;) {
+          const index = next;
+          next += 1;
+          if (index >= total) return;
+          const chunk = tasks[index];
+          const clip = await fetchClip(chunk);
+          if (clip === "unavailable") {
+            for (const lineId of chunk.lineIds ?? []) unavailable.add(lineId);
+          } else {
+            clips[index] = clip;
+          }
+          done += 1;
+          setExportProgress({ done, total });
+        }
+      };
+      await Promise.all(
+        Array.from({ length: Math.min(EXPORT_CONCURRENCY, total) }, () => worker()),
+      );
+
+      const orderedClips = clips.filter((clip): clip is ScoreSvgClip => Boolean(clip));
       const svg = renderScoreSvg(shownScore, {
         title: c.printHeader,
         voice,
         generatedAt: new Date(),
         layers,
         lang,
-        audio: { clips, unavailableLineIds: [...unavailable] },
+        audio: { clips: orderedClips, unavailableLineIds: [...unavailable] },
       });
       const file = new Blob([svg], { type: "image/svg+xml;charset=utf-8" });
       if (file.size > MAX_SPEAKABLE_SVG_BYTES) {
-        setTtsError(
-          c.speakingTooLarge.replace("{size}", (file.size / 1024 / 1024).toFixed(1)),
-        );
+        setOversizedExport({
+          score: shownScore,
+          sizeMb: (file.size / 1024 / 1024).toFixed(1),
+        });
+        return;
       }
       downloadBlob(file, "spokely-speaking-score.svg");
     } catch (caught) {
+      controller.abort();
       console.error(
         "[spokely] speaking score export failed:",
         caught instanceof Error ? caught.message : caught,
@@ -1317,7 +1410,23 @@ export function StudioClient() {
       setExportingScore(false);
       setExportProgress(null);
     }
-  }, [shownScore, exportingScore, preset, voice, layers, lang, c]);
+  }, [shownScore, exportingScore, preset, voice, fullLineProsody, layers, lang, c]);
+
+  const downloadStaticSpeakingScore = useCallback(() => {
+    if (!oversizedExport) return;
+    const svg = renderScoreSvg(oversizedExport.score, {
+      title: c.printHeader,
+      voice,
+      generatedAt: new Date(),
+      layers,
+      lang,
+    });
+    downloadBlob(
+      new Blob([svg], { type: "image/svg+xml;charset=utf-8" }),
+      "spokely-speaking-score.svg",
+    );
+    setOversizedExport(null);
+  }, [oversizedExport, c.printHeader, voice, layers, lang]);
 
   const showDemo = !shownScore && phase === "idle" && script.trim().length === 0;
   const presetMeta = PRESETS[preset];
@@ -1342,7 +1451,7 @@ export function StudioClient() {
 
         </div>
 
-        <div className="grid gap-5 lg:grid-cols-[370px_minmax(0,1fr)] xl:grid-cols-[405px_minmax(0,1fr)]">
+        <div className="studio-layout grid gap-5 lg:grid-cols-[370px_minmax(0,1fr)] xl:grid-cols-[405px_minmax(0,1fr)]">
           <aside className="no-print space-y-4 lg:sticky lg:top-[88px] lg:max-h-[calc(100dvh-7rem)] lg:self-start lg:overflow-y-auto lg:overscroll-contain lg:pb-3 lg:[scrollbar-gutter:stable]">
             <section className="rounded-2xl border border-rule bg-paper-raise p-4 shadow-paper">
               <div className="flex items-center justify-between">
@@ -1523,6 +1632,31 @@ export function StudioClient() {
                       />
                     </button>
                   </div>
+                  <div className="flex items-center justify-between gap-3">
+                    <div>
+                      <p className="text-[12px] font-medium text-ink">{c.fullLineProsody}</p>
+                      <p className="text-[10px] text-muted">{c.fullLineProsodyHint}</p>
+                    </div>
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-checked={fullLineProsody}
+                      aria-label={c.fullLineProsody}
+                      onClick={() => setFullLineProsody((value) => !value)}
+                      className={cn(
+                        "switch-hit relative h-7 w-12 shrink-0 rounded-full border transition",
+                        fullLineProsody ? "border-ink bg-ink" : "border-rule bg-paper",
+                      )}
+                    >
+                      <span
+                        className={cn(
+                          "absolute left-0.5 top-0.5 h-[22px] w-[22px] rounded-full bg-paper shadow-sm transition-transform",
+                          fullLineProsody ? "translate-x-5" : "translate-x-0",
+                          !fullLineProsody && "bg-muted/40",
+                        )}
+                      />
+                    </button>
+                  </div>
                 </div>
               </details>
 
@@ -1589,7 +1723,7 @@ export function StudioClient() {
                       : t.score.audioPlaying
                     : ""}
             </p>
-            <div className="mb-3 flex flex-wrap items-end justify-between gap-3">
+            <div className="no-print mb-3 flex flex-wrap items-end justify-between gap-3">
               <div>
                 <p className="score-eyebrow eyebrow">{c.scoreEyebrow}</p>
                 <h2 className="mt-1 font-serif text-3xl leading-tight tracking-[-0.02em]">
@@ -1775,9 +1909,9 @@ export function StudioClient() {
               </div>
             ) : null}
 
-            <div className="overflow-hidden rounded-2xl border border-rule bg-paper-raise shadow-paper">
-              <div className="hidden border-b border-rule px-6 py-5 print:block">
-                <p className="font-mono text-[9px] uppercase tracking-[0.16em] text-muted">
+            <div className="print-sheet overflow-hidden rounded-2xl border border-rule bg-paper-raise shadow-paper">
+              <div className="print-sheet-header hidden border-b border-rule px-6 py-5 print:block">
+                <p className="print-meta font-mono text-[9px] uppercase tracking-[0.16em] text-muted">
                   {c.printMeta} ·{" "}
                   {lang === "zh"
                     ? PRESETS[(shownScore?.preset ?? preset) as PresetId]?.nameZh ?? presetMeta.nameZh
@@ -1785,8 +1919,8 @@ export function StudioClient() {
                   · {printedAt}
                 </p>
                 <p className="mt-1 font-serif text-2xl">{c.printHeader}</p>
-                <p className="mt-2 font-mono text-[8px] uppercase tracking-[0.08em] text-muted">
-                  {printKey(c.printKey, layers)}
+                <p className="print-key mt-2 font-mono text-[8px] uppercase tracking-[0.08em] text-muted">
+                  {printKey(c.printKey, layers, printMarks)}
                 </p>
               </div>
 
@@ -1829,7 +1963,7 @@ export function StudioClient() {
                 </div>
               ) : null}
 
-              <div className="px-5 py-6 sm:px-8 sm:py-8 lg:px-10 lg:py-10">
+              <div className="print-sheet-body px-5 py-6 sm:px-8 sm:py-8 lg:px-10 lg:py-10">
                 {isStale && phase !== "scoring" ? (
                   <div className="no-print mb-6 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[#d9b98a] bg-[#f7ecd8] px-3 py-2 text-[11px] text-[#6e4a12]">
                     <span>{c.stale}</span>
@@ -1911,6 +2045,38 @@ export function StudioClient() {
                   </div>
                 ) : null}
 
+                {oversizedExport ? (
+                  <div
+                    role="alertdialog"
+                    aria-labelledby="oversized-export-title"
+                    className="no-print fixed inset-x-4 bottom-4 z-[60] mx-auto flex max-w-lg items-start gap-3 rounded-xl border border-[#d9b98a] bg-[#f7ecd8] px-4 py-3 text-[13px] text-[#6e4a12] shadow-lift"
+                  >
+                    <Info size={15} className="mt-0.5 shrink-0" />
+                    <div className="min-w-0 flex-1">
+                      <p id="oversized-export-title">
+                        {c.speakingTooLarge.replace("{size}", oversizedExport.sizeMb)}
+                      </p>
+                      <div className="mt-3 flex flex-wrap gap-2">
+                        <button
+                          ref={oversizedActionRef}
+                          type="button"
+                          onClick={downloadStaticSpeakingScore}
+                          className="min-h-9 rounded-full bg-[#6e4a12] px-3 py-1.5 text-[11px] font-medium text-paper transition hover:bg-[#54380d]"
+                        >
+                          {c.speakingDownloadStatic}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setOversizedExport(null)}
+                          className="min-h-9 rounded-full border border-[#6e4a12]/35 px-3 py-1.5 text-[11px] font-medium transition hover:border-[#6e4a12]"
+                        >
+                          {c.speakingCancel}
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                ) : null}
+
                 {phase === "scoring" && !shownScore ? (
                   <div className="space-y-5" aria-live="polite">
                     <div className="flex items-center gap-2 text-[12px] text-muted">
@@ -1939,6 +2105,7 @@ export function StudioClient() {
                       activeParagraph={activeParagraph}
                       currentLine={currentLine}
                       unavailableLines={unavailableLines}
+                      fullLineProsody={fullLineProsody}
                       onPlayGroup={handlePlayGroup}
                     />
                     {phase === "scoring" ? (
@@ -1961,13 +2128,13 @@ export function StudioClient() {
 
                 {showDemo ? (
                   <div>
-                    <div className="mb-5 flex flex-wrap items-center gap-2">
+                    <div className="no-print mb-5 flex flex-wrap items-center gap-2">
                       <span className="inline-flex items-center gap-1.5 rounded-full bg-ink px-2.5 py-1 font-mono text-[9px] uppercase tracking-[0.12em] text-paper">
                         <Sparkles size={10} /> {c.demoBadge}
                       </span>
                     </div>
                     <ScoreView score={DEMO_SCORE} layers={layers} size="sm" />
-                    <div className="mt-7 flex flex-wrap items-center gap-3 border-t border-dashed border-rule pt-5">
+                    <div className="no-print mt-7 flex flex-wrap items-center gap-3 border-t border-dashed border-rule pt-5">
                       <button
                         type="button"
                         onClick={() => setScript(DEMO_SCRIPT)}
@@ -1998,7 +2165,7 @@ export function StudioClient() {
               </div>
 
               {shownScore ? (
-                <div className="flex flex-col gap-2 border-t border-rule bg-paper/35 px-5 py-4 sm:px-8">
+                <div className="no-print flex flex-col gap-2 border-t border-rule bg-paper/35 px-5 py-4 sm:px-8">
                   <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                     <div className="flex items-center gap-2 text-[11px] text-muted">
                       <Info size={12} className="shrink-0" />

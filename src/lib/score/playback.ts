@@ -5,6 +5,7 @@ import { splitSpeechText, TTS_REQUEST_MAX } from "@/lib/speech";
 import { comparableWords, maxClipSeconds } from "@/lib/speech-verify";
 import { estimateSeconds, PAUSE_SECONDS } from "./assemble";
 import { endsSentence, sentenceSpans, sentenceUnitSpans } from "./speech-units";
+import { fullLineOverhead, fullLineText } from "./full-line-prosody";
 
 export interface PlaybackChunk {
   text: string;
@@ -55,8 +56,16 @@ function isSalientPause(pause: Pause): boolean {
  * `firstGroupIndex` is the index of `groups[0]` within its paragraph (non-zero
  * for a sentence group), so each chunk's `lineIds` name the right score lines.
  * Line ids are only set when `paragraphIndex` is given.
+ *
+ * `fullLineProsody` adds the B1 inline tag to every non-final group's nucleus;
+ * the tag's characters count toward the request cap.
  */
-export function groupChunks(groups: ScoreGroup[], paragraphIndex?: number, firstGroupIndex = 0): PlaybackChunk[] {
+export function groupChunks(
+  groups: ScoreGroup[],
+  paragraphIndex?: number,
+  firstGroupIndex = 0,
+  fullLineProsody = false,
+): PlaybackChunk[] {
   const chunks: PlaybackChunk[] = [];
   let pending: ScoreGroup[] = [];
   let pendingIds: string[] = [];
@@ -68,7 +77,7 @@ export function groupChunks(groups: ScoreGroup[], paragraphIndex?: number, first
     if (!pending.length) return;
     const last = pending[pending.length - 1];
     chunks.push({
-      text: pending.map(groupText).join(" "),
+      text: fullLineProsody ? fullLineText(pending) : pending.map(groupText).join(" "),
       paragraphIndex,
       prosody: prosodyFromGroup(last),
       pause: last.pause,
@@ -100,7 +109,9 @@ export function groupChunks(groups: ScoreGroup[], paragraphIndex?: number, first
       });
       return;
     }
-    const joinedLength = pending.length ? pendingLength + 1 + text.length : text.length;
+    const joinedLength = pending.length
+      ? pendingLength + 1 + text.length + (fullLineProsody ? fullLineOverhead(pending.length + 1) : 0)
+      : text.length;
     if (pending.length && joinedLength > TTS_REQUEST_MAX) flush();
     pendingLength = pending.length ? pendingLength + 1 + text.length : text.length;
     pending.push(group);
@@ -143,17 +154,28 @@ function endsClause(group: ScoreGroup): boolean {
  * only set when `paragraphIndex` is given. The paragraph button and the full
  * script call this with the same groups for a paragraph, so both produce the
  * same request and share one cached clip.
+ *
+ * `fullLineProsody` adds the B1 inline tag to every non-final group's nucleus.
+ * The characters it adds count toward `TTS_REQUEST_MAX`, so a paragraph may
+ * take one more request than it does with the option off.
  */
-export function passageChunks(groups: ScoreGroup[], paragraphIndex?: number, firstGroupIndex = 0): PlaybackChunk[] {
+export function passageChunks(
+  groups: ScoreGroup[],
+  paragraphIndex?: number,
+  firstGroupIndex = 0,
+  fullLineProsody = false,
+): PlaybackChunk[] {
   const chunks: PlaybackChunk[] = [];
   const texts = groups.map(groupText);
   const length = (from: number, to: number) =>
-    texts.slice(from, to).reduce((sum, text) => sum + text.length, 0) + Math.max(0, to - from - 1);
+    texts.slice(from, to).reduce((sum, text) => sum + text.length, 0) +
+    Math.max(0, to - from - 1) +
+    (fullLineProsody ? fullLineOverhead(to - from) : 0);
   const build = (from: number, to: number): PlaybackChunk => {
     const slice = groups.slice(from, to);
     const last = slice[slice.length - 1];
     return {
-      text: texts.slice(from, to).join(" "),
+      text: fullLineProsody ? fullLineText(slice) : texts.slice(from, to).join(" "),
       paragraphIndex,
       prosody: prosodyFromGroup(last),
       pause: last.pause,
@@ -183,7 +205,12 @@ export function passageChunks(groups: ScoreGroup[], paragraphIndex?: number, fir
       if (length(sentenceStart, sentenceEnd) > TTS_REQUEST_MAX) {
         flush(sentenceStart);
         chunks.push(
-          ...groupChunks(groups.slice(sentenceStart, sentenceEnd), paragraphIndex, firstGroupIndex + sentenceStart),
+          ...groupChunks(
+            groups.slice(sentenceStart, sentenceEnd),
+            paragraphIndex,
+            firstGroupIndex + sentenceStart,
+            fullLineProsody,
+          ),
         );
         chunkStart = sentenceEnd;
       } else if (length(chunkStart, sentenceEnd) > TTS_REQUEST_MAX) {
@@ -224,6 +251,7 @@ export function sentenceGroupChunks(
   groups: ScoreGroup[],
   paragraphIndex?: number,
   firstGroupIndex = 0,
+  fullLineProsody = false,
 ): PlaybackChunk[] {
   const sentences = sentenceSpans({ index: paragraphIndex ?? 0, groups });
   return sentenceUnitSpans(sentences).flatMap((unit) =>
@@ -231,6 +259,7 @@ export function sentenceGroupChunks(
       groups.slice(unit.startGroup, unit.endGroup + 1),
       paragraphIndex,
       firstGroupIndex + unit.startGroup,
+      fullLineProsody,
     ),
   );
 }
@@ -243,9 +272,15 @@ export function sentenceChunks(
   groups: ScoreGroup[],
   paragraphIndex?: number,
   firstGroupIndex = 0,
+  fullLineProsody = false,
 ): PlaybackChunk[] {
   return sentenceSpans({ index: paragraphIndex ?? 0, groups }).flatMap((span) =>
-    passageChunks(groups.slice(span.start, span.end + 1), paragraphIndex, firstGroupIndex + span.start),
+    passageChunks(
+      groups.slice(span.start, span.end + 1),
+      paragraphIndex,
+      firstGroupIndex + span.start,
+      fullLineProsody,
+    ),
   );
 }
 
@@ -279,14 +314,14 @@ export function sentenceChunks(
  * (the 71-word paragraph goes from 1 request to 4) and a clip boundary at
  * every second sentence, where the score's own pause is inserted.
  */
-export function paragraphChunks(paragraph: ParagraphScore): PlaybackChunk[] {
+export function paragraphChunks(paragraph: ParagraphScore, fullLineProsody = false): PlaybackChunk[] {
   const groups = paragraph.groups;
   const words = comparableWords(groups.map(groupText).join(" ")).length;
   const estimated = estimateSeconds(groups);
   if (words < PASSAGE_MIN_WORDS || estimated < PASSAGE_CAP_SHARE * maxClipSeconds(words)) {
-    return passageChunks(groups, paragraph.index);
+    return passageChunks(groups, paragraph.index, 0, fullLineProsody);
   }
-  return sentenceGroupChunks(groups, paragraph.index);
+  return sentenceGroupChunks(groups, paragraph.index, 0, fullLineProsody);
 }
 
 /**
@@ -300,7 +335,11 @@ export function paragraphChunks(paragraph: ParagraphScore): PlaybackChunk[] {
  * score stored before sentence ends were promoted to `breath`, or one built by
  * hand, may give a two-sentence group no salient pause to cut at.
  */
-export function fallbackChunks(chunk: PlaybackChunk, paragraph: ParagraphScore): PlaybackChunk[] {
+export function fallbackChunks(
+  chunk: PlaybackChunk,
+  paragraph: ParagraphScore,
+  fullLineProsody = false,
+): PlaybackChunk[] {
   const lineIds = chunk.lineIds ?? [];
   if (lineIds.length < 2 || chunk.paragraphIndex !== paragraph.index) return [];
   const groupIndex = (id: string) => Number(id.slice(id.indexOf("-") + 1));
@@ -310,14 +349,14 @@ export function fallbackChunks(chunk: PlaybackChunk, paragraph: ParagraphScore):
   if (last >= paragraph.groups.length) return [];
   const groups = paragraph.groups.slice(first, last + 1);
 
-  const byUnit = sentenceGroupChunks(groups, paragraph.index, first);
-  const bySentence = sentenceChunks(groups, paragraph.index, first);
+  const byUnit = sentenceGroupChunks(groups, paragraph.index, first, fullLineProsody);
+  const bySentence = sentenceChunks(groups, paragraph.index, first, fullLineProsody);
   const pieces =
     byUnit.length > 1
       ? byUnit
       : bySentence.length > 1
         ? bySentence
-        : groupChunks(groups, paragraph.index, first);
+        : groupChunks(groups, paragraph.index, first, fullLineProsody);
   const smaller = pieces.filter((piece) => piece.text !== chunk.text);
   return smaller.length > 1 ? smaller : [];
 }

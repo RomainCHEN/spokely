@@ -29,6 +29,8 @@ interface ScoreViewProps {
   currentLine?: string | null;
   /** Line ids whose audio was withheld by verification during playback. */
   unavailableLines?: ReadonlySet<string>;
+  /** Tag each non-final group's nucleus in the TTS text (B1, default off). */
+  fullLineProsody?: boolean;
   onPlayGroup?: (
     id: string,
     text: string,
@@ -304,6 +306,7 @@ export function ScoreView({
   activeParagraph = null,
   currentLine = null,
   unavailableLines,
+  fullLineProsody = false,
   onPlayGroup,
   className,
 }: ScoreViewProps) {
@@ -346,7 +349,7 @@ export function ScoreView({
                   loading={loadingGroup === `para-${paragraph.index}`}
                   paused={paused}
                   hints={ttsLinkHints(paragraph.groups)}
-                  chunks={paragraphChunks(paragraph)}
+                  chunks={paragraphChunks(paragraph, fullLineProsody)}
                   onPlay={onPlayGroup}
                 />
                 {units.length > 1
@@ -373,6 +376,7 @@ export function ScoreView({
                           paragraph.groups.slice(unit.startGroup, unit.endGroup + 1),
                           paragraph.index,
                           unit.startGroup,
+                          fullLineProsody,
                         )}
                         onPlay={onPlayGroup}
                       />
