@@ -233,7 +233,7 @@ const en = {
     pill: "Public beta",
     features: [
       "Up to 1,000 words per score",
-      "Four presets with visible evidence labels — one evidence-based, one theory-based, two experimental",
+      "Four presets, each with a note on what it rests on — one backed by controlled studies, one by linguistic theory, two our own design ideas",
       "US / UK prompt variants",
       "Line-by-line reference audio",
       "Teleprompter + print/PDF + JSON export + speaking score",
@@ -749,7 +749,7 @@ COPY.zh = {
     pill: "公测中",
     features: [
       "每次最多 1,000 词",
-      "四个预设，都标了证据等级：一个有对照研究支持，一个有理论依据，两个是设计假设",
+      "四个预设，每个都写明依据：一个有对照研究支持，一个有语言学理论依据，两个是我们自己的设计设想",
       "美音 / 英音两套标注规则",
       "逐行示范音",
       "提词器、打印 / PDF、JSON 导出、会说话的谱",
