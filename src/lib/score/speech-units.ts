@@ -31,8 +31,8 @@ export function endsSentence(group: ScoreGroup): boolean {
   return stem.length === 0 || !isAbbreviation(stem);
 }
 
-/** Split a scored paragraph into complete sentences using the token punctuation. */
-export function sentenceSpans(paragraph: ParagraphScore): SentenceSpan[] {
+/** Split a run of scored groups into complete sentences using the token punctuation. */
+export function sentenceSpans(paragraph: Pick<ParagraphScore, "index" | "groups">): SentenceSpan[] {
   const spans: SentenceSpan[] = [];
   let start = 0;
   paragraph.groups.forEach((group, index) => {
@@ -79,15 +79,37 @@ export function speechUnits(paragraph: ParagraphScore): SpeechUnit[] {
       : [];
   }
 
-  const units: SpeechUnit[] = [];
+  return sentenceUnitSpans(sentences).map((unit, index) => ({
+    id: `unit-${paragraph.index}-${index}`,
+    text: sentences
+      .slice(unit.firstSentence, unit.lastSentence + 1)
+      .map((sentence) => sentence.text)
+      .join(" "),
+    sentenceCount: unit.lastSentence - unit.firstSentence + 1,
+    ...unit,
+  }));
+}
+
+export interface SentenceUnitSpan {
+  /** Index of the unit's first and last sentence in the sentences packed. */
+  firstSentence: number;
+  lastSentence: number;
+  /** Index of the unit's first and last group in the groups the sentences were found in. */
+  startGroup: number;
+  endGroup: number;
+}
+
+/**
+ * Packs sentences into playable units: up to two adjacent sentences, or
+ * roughly 240 characters. A single sentence is one unit.
+ */
+export function sentenceUnitSpans(sentences: SentenceSpan[]): SentenceUnitSpan[] {
+  const units: SentenceUnitSpan[] = [];
   let current: SentenceSpan[] = [];
 
   const flush = () => {
     if (!current.length) return;
     units.push({
-      id: `unit-${paragraph.index}-${units.length}`,
-      text: current.map((sentence) => sentence.text).join(" "),
-      sentenceCount: current.length,
       firstSentence: sentences.indexOf(current[0]),
       lastSentence: sentences.indexOf(current[current.length - 1]),
       startGroup: current[0].start,

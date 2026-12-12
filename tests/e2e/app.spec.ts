@@ -3,8 +3,10 @@ import path from "node:path";
 import { test, expect } from "@playwright/test";
 import { DEMO_SCORE, DEMO_SCRIPT } from "../../src/lib/demo";
 import { buildScore } from "../../src/lib/score/assemble";
-import { passageChunks, pauseGapMs } from "../../src/lib/score/playback";
-import type { Score } from "../../src/lib/score/types";
+import { fallbackGroups } from "../../src/lib/score/fallback";
+import { groupChunks, paragraphChunks, passageChunks, pauseGapMs } from "../../src/lib/score/playback";
+import { tokenizeScript } from "../../src/lib/score/tokenize";
+import type { Score, ScoreGroup } from "../../src/lib/score/types";
 
 const LONG_SCORE = buildScore(
   Array.from({ length: 8 }, (_, copy) =>
@@ -39,6 +41,22 @@ const PASSAGE_SCORE = buildScore(
   "natural",
   "us",
 );
+
+/** A script scored as the one paragraph it is, by the offline annotator. */
+function singleParagraph(script: string): Score {
+  const tokens = tokenizeScript(script).chunks.flatMap((chunk) => chunk.tokens);
+  return buildScore([{ index: 0, paragraph: 0, text: script, groups: fallbackGroups(tokens), source: "ai" }], "clear", "us");
+}
+
+/** The 71-word single paragraph whose full-script playback failed on 2026-12-12. */
+const LONG_PARAGRAPH =
+  "Hi, I'm Lin. I work in product design, and I've been building mobile apps for about six years. Most of my work is about making complex things feel simple. When I started, I was afraid of speaking in meetings. My manager told me to pick one idea and say it slowly. That advice changed everything for me. What do you think makes a good designer? I'd love to hear your thoughts.";
+const LONG_PARAGRAPH_SCORE = singleParagraph(LONG_PARAGRAPH);
+
+/** One short paragraph: four one-line sentences, far from the clip-length cap. */
+const SHORT_PARAGRAPH =
+  "Most of us can write the words. The hard part is the delivery. We are here to shape the line. Then we rehearse it aloud.";
+const SHORT_PARAGRAPH_SCORE = singleParagraph(SHORT_PARAGRAPH);
 
 function clock(seconds: number): string {
   const rounded = Math.max(0, Math.round(seconds));
@@ -779,12 +797,19 @@ test("a clip withheld by verification says so instead of reporting an outage", a
   await page.waitForFunction(() => document.querySelectorAll(".score-line").length > 3);
   await page.getByRole("button", { name: /Read the full script/i }).click();
 
-  await expect(page.getByText(/couldn't confirm this reference audio said your words correctly/i)).toBeVisible();
+  // Every clip was withheld, so nothing played: the notice says that rather
+  // than reporting a finished read or an outage.
+  await expect(
+    page.getByText(
+      "Nothing played: the reference voice couldn't confirm any of these lines. Try again, or play one line at a time.",
+    ),
+  ).toBeVisible();
   await expect(page.getByText(/reference voice is unavailable/i)).toHaveCount(0);
+  await expect(page.getByText(/^Finished\./)).toHaveCount(0);
   // The failed read must not leave a stale progress bar behind.
   await expect(page.getByRole("progressbar")).toHaveCount(0);
-  // Every clip was withheld: playback skipped the first two, then stopped at
-  // the third in a row instead of skipping through the whole script.
+  // Playback stopped at the third skip in a row instead of reading through
+  // the whole script.
   await expect(page.getByRole("button", { name: /Read the full script/i })).toBeVisible();
   const callsAtFailure = ttsCalls;
   await page.waitForTimeout(500);
@@ -891,14 +916,17 @@ test("skips withheld clips at the start and the end of a continuous read", async
   expect(marked).toEqual([0, 1, 4, 5]);
 });
 
-test("a withheld paragraph clip marks every line of that paragraph and counts them all", async ({ page }) => {
+test("a withheld paragraph clip is re-read as its sentence groups inside the full script", async ({ page }) => {
   await mockStudio(page);
   await page.addInitScript(COUNT_PLAYED);
   const chunks = DEMO_SCORE.paragraphs.flatMap((paragraph) => passageChunks(paragraph.groups, paragraph.index));
   expect(chunks.map((chunk) => chunk.lineIds)).toEqual([["0-0", "0-1"], ["1-0", "1-1", "1-2", "1-3"]]);
+  const withheldText = chunks[1].text;
+  const requested: string[] = [];
   await page.route("**/api/tts", async (route) => {
     const text = ((await route.request().postDataJSON()) as { text: string }).text;
-    if (text === chunks[1].text) return route.fulfill(WITHHELD);
+    requested.push(text);
+    if (text === withheldText) return route.fulfill(WITHHELD);
     return route.fulfill({ status: 200, contentType: "audio/wav", body: silentWav(0.5) });
   });
   await page.goto("/studio");
@@ -907,12 +935,230 @@ test("a withheld paragraph clip marks every line of that paragraph and counts th
   await page.waitForFunction(() => document.querySelectorAll(".score-line").length > 3);
   await page.getByRole("button", { name: /Read the full script/i }).click();
 
-  await expect(page.getByText("Finished. 4 lines couldn't be confirmed, so they were skipped. They're marked ! in the score.")).toBeVisible({ timeout: 15_000 });
-  expect(await page.evaluate(() => new Set((window as unknown as { __played: string[] }).__played).size)).toBe(1);
+  // The withheld paragraph was asked for once, then its two sentence groups.
+  await expect.poll(() => requested.length, { timeout: 15_000 }).toBe(4);
+  expect(requested.filter((text) => text === withheldText)).toHaveLength(1);
+  expect(new Set(requested)).toEqual(
+    new Set([
+      chunks[0].text,
+      withheldText,
+      "Most of us can write the words. The hard part is the delivery.",
+      "We're not here to erase your accent; we're here to shape the line.",
+    ]),
+  );
+
+  // Nothing was skipped: three clips played, in order, and no line is marked.
+  await expect(page.getByRole("button", { name: /Read the full script/i })).toBeVisible({ timeout: 15_000 });
+  expect(await page.evaluate(() => new Set((window as unknown as { __played: string[] }).__played).size)).toBe(3);
+  await expect(page.getByText(/Finished\./)).toHaveCount(0);
+  await expect(page.locator(".score-unavailable")).toHaveCount(0);
+});
+
+test("a long single paragraph is read as its sentence groups from the start", async ({ page }) => {
+  await mockStudio(page, LONG_PARAGRAPH_SCORE);
+  await page.addInitScript(COUNT_PLAYED);
+  const expected = paragraphChunks(LONG_PARAGRAPH_SCORE.paragraphs[0]);
+  expect(expected).toHaveLength(4);
+  const requested: string[] = [];
+  await page.route("**/api/tts", async (route) => {
+    requested.push(((await route.request().postDataJSON()) as { text: string }).text);
+    await route.fulfill({ status: 200, contentType: "audio/wav", body: silentWav(0.5) });
+  });
+  await page.goto("/studio");
+  await page.fill("#script", LONG_PARAGRAPH);
+  await page.getByRole("button", { name: /Score this script/i }).click();
+  await page.waitForFunction(() => document.querySelectorAll(".score-line").length > 3);
+  await page.getByRole("button", { name: /Read the full script/i }).click();
+
+  // The whole 71-word paragraph is never sent as one clip.
+  await expect.poll(() => requested.length, { timeout: 15_000 }).toBe(4);
+  expect(requested).toEqual(expected.map((chunk) => chunk.text));
+  expect(requested).not.toContain(LONG_PARAGRAPH);
+  expect(expected.every((chunk) => chunk.text.length < LONG_PARAGRAPH.length)).toBe(true);
+
+  await expect(page.getByRole("button", { name: /Read the full script/i })).toBeVisible({ timeout: 15_000 });
+  expect(await page.evaluate(() => new Set((window as unknown as { __played: string[] }).__played).size)).toBe(4);
+  await expect(page.locator(".score-unavailable")).toHaveCount(0);
+
+  // The paragraph button reads the same clips, so it costs no new request.
+  await page.getByRole("button", { name: /Read this paragraph/i }).first().click();
+  await expect(page.getByRole("button", { name: /Read this paragraph/i }).first()).toBeVisible({ timeout: 10_000 });
+  await page.waitForTimeout(500);
+  expect(requested).toHaveLength(4);
+});
+
+test("a single paragraph withheld as a whole is re-read as its sentence groups", async ({ page }) => {
+  await mockStudio(page, SHORT_PARAGRAPH_SCORE);
+  await page.addInitScript(COUNT_PLAYED);
+  const [whole] = paragraphChunks(SHORT_PARAGRAPH_SCORE.paragraphs[0]);
+  expect(whole.text).toBe(SHORT_PARAGRAPH);
+  const groupTexts = [
+    "Most of us can write the words. The hard part is the delivery.",
+    "We are here to shape the line. Then we rehearse it aloud.",
+  ];
+  const requested: string[] = [];
+  await page.route("**/api/tts", async (route) => {
+    const text = ((await route.request().postDataJSON()) as { text: string }).text;
+    requested.push(text);
+    // The whole paragraph fails verification; the sentence groups pass.
+    if (text === whole.text) return route.fulfill(WITHHELD);
+    return route.fulfill({ status: 200, contentType: "audio/wav", body: silentWav(0.5) });
+  });
+  await page.goto("/studio");
+  await page.fill("#script", SHORT_PARAGRAPH);
+  await page.getByRole("button", { name: /Score this script/i }).click();
+  await page.waitForFunction(() => document.querySelectorAll(".score-line").length > 3);
+  await page.getByRole("button", { name: /Read the full script/i }).click();
+
+  await expect.poll(() => requested.length, { timeout: 15_000 }).toBe(3);
+  expect(requested).toEqual([whole.text, ...groupTexts]);
+
+  // Both sentence groups played, so the read ends without a skip.
+  await expect(page.getByRole("button", { name: /Read the full script/i })).toBeVisible({ timeout: 15_000 });
+  expect(await page.evaluate(() => new Set((window as unknown as { __played: string[] }).__played).size)).toBe(2);
+  await expect(page.getByText(/Finished\./)).toHaveCount(0);
+  await expect(page.locator(".score-unavailable")).toHaveCount(0);
+});
+
+test("a read in which every clip is withheld does not report that it finished", async ({ page }) => {
+  await mockStudio(page, SHORT_PARAGRAPH_SCORE);
+  await page.addInitScript(COUNT_PLAYED);
+  let ttsCalls = 0;
+  await page.route("**/api/tts", (route) => {
+    ttsCalls += 1;
+    return route.fulfill(WITHHELD);
+  });
+  await page.goto("/studio");
+  await page.fill("#script", SHORT_PARAGRAPH);
+  await page.getByRole("button", { name: /Score this script/i }).click();
+  await page.waitForFunction(() => document.querySelectorAll(".score-line").length > 3);
+  await page.getByRole("button", { name: /Read the full script/i }).click();
+
+  // Nothing played, so the notice says so; it never claims a finished read.
+  await expect(
+    page.getByText(
+      "Nothing played: the reference voice couldn't confirm any of these lines. Try again, or play one line at a time.",
+    ),
+  ).toBeVisible();
+  await expect(page.getByText(/Finished\./)).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Try again", exact: true })).toBeVisible();
+  expect(await page.evaluate(() => (window as unknown as { __played: string[] }).__played)).toEqual([]);
+  // The whole paragraph, its two sentence groups, then each group's lines:
+  // the read stops at the third line skipped in a row.
+  expect(ttsCalls).toBe(7);
+  await expect(page.locator(".score-unavailable")).toHaveCount(3);
+  const callsAtFailure = ttsCalls;
+  await page.waitForTimeout(500);
+  expect(ttsCalls).toBe(callsAtFailure);
+});
+
+test("a two-sentence paragraph whose every clip is withheld stops instead of reporting a finished read", async ({ page }) => {
+  const script = "The hard part is the delivery. Then we rehearse it aloud.";
+  await mockStudio(page, singleParagraph(script));
+  await page.addInitScript(COUNT_PLAYED);
+  let ttsCalls = 0;
+  await page.route("**/api/tts", (route) => {
+    ttsCalls += 1;
+    return route.fulfill(WITHHELD);
+  });
+  await page.goto("/studio");
+  await page.fill("#script", script);
+  await page.getByRole("button", { name: /Score this script/i }).click();
+  await page.waitForFunction(() => document.querySelectorAll(".score-line").length > 1);
+  await page.getByRole("button", { name: /Read the full script/i }).click();
+
+  // The whole paragraph, then its two lines: only two clips are skipped in a
+  // row, so the read runs to its end with nothing played, and the notice says
+  // that rather than claiming it finished.
+  await expect(
+    page.getByText(
+      "Nothing played: the reference voice couldn't confirm any of these lines. Try again, or play one line at a time.",
+    ),
+  ).toBeVisible();
+  await expect(page.getByText(/Finished\./)).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Try again", exact: true })).toBeVisible();
+  expect(ttsCalls).toBe(3);
+  expect(await page.evaluate(() => (window as unknown as { __played: string[] }).__played)).toEqual([]);
+  await expect(page.locator(".score-unavailable")).toHaveCount(2);
+});
+
+test("a withheld sentence group is re-read as its sentences, and only the lines nothing can voice are marked", async ({ page }) => {
+  await mockStudio(page, LONG_PARAGRAPH_SCORE);
+  await page.addInitScript(COUNT_PLAYED);
+  const paragraph = LONG_PARAGRAPH_SCORE.paragraphs[0];
+  // The stub tells a sentence group or a long sentence from a short one by length.
+  expect(paragraphChunks(paragraph)).toHaveLength(4);
+  expect(paragraphChunks(paragraph).every((chunk) => chunk.text.split(" ").length > 10)).toBe(true);
+  expect(paragraph.groups.every((group) => group.tokens.length <= 10)).toBe(true);
+  const requested: string[] = [];
+  await page.route("**/api/tts", async (route) => {
+    const text = ((await route.request().postDataJSON()) as { text: string }).text;
+    requested.push(text);
+    if (text.split(" ").length > 10) return route.fulfill(WITHHELD);
+    return route.fulfill({ status: 200, contentType: "audio/wav", body: silentWav(0.2) });
+  });
+  await page.goto("/studio");
+  await page.fill("#script", LONG_PARAGRAPH);
+  await page.getByRole("button", { name: /Score this script/i }).click();
+  await page.waitForFunction(() => document.querySelectorAll(".score-line").length > 3);
+  await page.getByRole("button", { name: /Read the full script/i }).click();
+
+  // Four sentence groups, then their eight sentences. Five sentences play;
+  // three run to several lines that share a micro pause or none, so one
+  // breath group already reads them and they are skipped as they are.
+  await expect(
+    page.getByText("Finished. 9 lines couldn't be confirmed, so they were skipped. They're marked ! in the score."),
+  ).toBeVisible({ timeout: 30_000 });
+  expect(requested).toHaveLength(12);
+  expect(await page.evaluate(() => new Set((window as unknown as { __played: string[] }).__played).size)).toBe(5);
   const marked = await page
     .locator(".score-line")
     .evaluateAll((nodes) => nodes.map((node, index) => (node.querySelector(".score-unavailable") ? index : -1)).filter((index) => index >= 0));
-  expect(marked).toEqual([2, 3, 4, 5]);
+  expect(marked).toEqual([1, 2, 3, 4, 5, 6, 7, 10, 11]);
+});
+
+test("a read spends at most twelve requests re-reading withheld clips", async ({ page }) => {
+  // One paragraph of 24 distinct one-line sentences: 12 sentence groups of
+  // two sentences each, so every withheld group is re-read as two lines.
+  // The lines differ, so none of them is served from an earlier clip.
+  const script = Array.from({ length: 24 }, (_, index) => `Line ${index} ends.`).join(" ");
+  const score = singleParagraph(script);
+  expect(paragraphChunks(score.paragraphs[0])).toHaveLength(12);
+  expect(score.paragraphs[0].groups).toHaveLength(24);
+
+  await mockStudio(page, score);
+  await page.addInitScript(COUNT_PLAYED);
+  let groupCalls = 0;
+  let lineCalls = 0;
+  await page.route("**/api/tts", async (route) => {
+    const text = ((await route.request().postDataJSON()) as { text: string }).text;
+    if (text.split(" ").length > 3) {
+      groupCalls += 1;
+      return route.fulfill(WITHHELD);
+    }
+    lineCalls += 1;
+    // Every other line passes, so a line is never skipped twice in a row.
+    if (lineCalls % 2 === 1) return route.fulfill(WITHHELD);
+    return route.fulfill({ status: 200, contentType: "audio/wav", body: silentWav(0.2) });
+  });
+  await page.goto("/studio");
+  await page.fill("#script", script);
+  await page.getByRole("button", { name: /Score this script/i }).click();
+  await page.waitForFunction(() => document.querySelectorAll(".score-line").length > 3);
+  await page.getByRole("button", { name: /Read the full script/i }).click();
+
+  // The first six groups are re-read as twelve lines, six of which play. That
+  // spends the twelve requests, so the lines of the last six groups are
+  // marked and skipped without a request of their own, and the read runs on
+  // to its end: a line nothing was asked for is not a sign the voice is down.
+  await expect(
+    page.getByText("Finished. 18 lines couldn't be confirmed, so they were skipped. They're marked ! in the score."),
+  ).toBeVisible({ timeout: 30_000 });
+  expect(lineCalls).toBe(12);
+  expect(groupCalls).toBe(12);
+  expect(await page.evaluate(() => new Set((window as unknown as { __played: string[] }).__played).size)).toBe(6);
+  // Six lines that were withheld, then the twelve lines never re-read.
+  await expect(page.locator(".score-unavailable")).toHaveCount(18);
 });
 
 test("a wait past the scheduled pause says the next line is being checked", async ({ page }) => {

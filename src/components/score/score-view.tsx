@@ -9,7 +9,7 @@ import { isUncertain, tokenCues } from "@/lib/score/cues";
 import { speechUnits } from "@/lib/score/speech-units";
 import { ttsLinkHints } from "@/lib/score/tts";
 import { prosodyFromGroup, type TtsProsody } from "@/lib/score/tts-prosody";
-import { passageChunks, type PlaybackChunk } from "@/lib/score/playback";
+import { paragraphChunks, passageChunks, type PlaybackChunk } from "@/lib/score/playback";
 import type { ScoreLayers } from "@/lib/score/layers";
 import { DEFAULT_LAYERS } from "@/lib/score/layers";
 import { useLang } from "@/lib/i18n";
@@ -346,7 +346,7 @@ export function ScoreView({
                   loading={loadingGroup === `para-${paragraph.index}`}
                   paused={paused}
                   hints={ttsLinkHints(paragraph.groups)}
-                  chunks={passageChunks(paragraph.groups, paragraph.index)}
+                  chunks={paragraphChunks(paragraph)}
                   onPlay={onPlayGroup}
                 />
                 {units.length > 1
