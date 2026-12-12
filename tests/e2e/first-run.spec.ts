@@ -1,4 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
+import AxeBuilder from "@axe-core/playwright";
 import { DEMO_SCORE, DEMO_SCRIPT } from "../../src/lib/demo";
 import type { Score } from "../../src/lib/score/types";
 
@@ -213,3 +214,30 @@ test("the Mark up button is on the first screen at 390 px once there is a script
   expect(box!.height).toBeGreaterThanOrEqual(44);
   expect(box!.y + box!.height).toBeLessThanOrEqual(844);
 });
+
+for (const viewport of [
+  { name: "desktop", width: 1440, height: 900 },
+  { name: "mobile", width: 390, height: 844 },
+]) {
+  test(`axe: every folded panel is clean once opened at ${viewport.name}`, async ({ page }) => {
+    test.setTimeout(60_000);
+    await page.setViewportSize(viewport);
+    await scoreDemo(page);
+    await page.getByText("What each reading is based on", { exact: true }).click();
+    await page.getByText("Fine print", { exact: true }).click();
+    await page.getByRole("button", { name: "Layers", exact: true }).click();
+    await page.getByRole("button", { name: "What do these marks mean?" }).click();
+    await page.locator('summary[aria-label="Export"]').click();
+    await page.evaluate(() => document.fonts.ready);
+    await page.waitForFunction(() =>
+      document.getAnimations().every((animation) => {
+        const endTime = animation.effect?.getComputedTiming().endTime;
+        return animation.playState !== "running" || endTime === Infinity;
+      }),
+    );
+    const results = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
+    expect(
+      results.violations.map((violation) => `${violation.id}: ${violation.nodes.map((node) => node.target.join(" ")).join(" | ")}`),
+    ).toEqual([]);
+  });
+}
