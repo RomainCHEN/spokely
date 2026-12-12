@@ -29,6 +29,8 @@ import { trimSpeechSilence } from "@/lib/audio-trim";
 import { DEFAULT_LAYERS, layersForPreset, type ScoreLayers } from "@/lib/score/layers";
 import { drawnMarks, printKey } from "@/lib/score/cues";
 import { Legend } from "@/components/score/legend";
+import { StepBar } from "@/components/studio/step-bar";
+import { studioStep } from "@/lib/studio-steps";
 import Link from "next/link";
 import { PresetPicker } from "@/components/studio/preset-picker";
 import { LayerToggles } from "@/components/studio/layer-toggles";
@@ -229,6 +231,21 @@ export function StudioClient() {
   // A current score needs no identical paid request: keep "Score again"
   // disabled until the script or the settings change (then `isStale`).
   const scoreUnchanged = Boolean(score) && !isStale;
+
+  // "Listen" turns into "Rehearse" once a clip has started or the teleprompter
+  // has opened for this score. A new score is a new object, so the mark clears
+  // itself without a reset.
+  const [playedScore, setPlayedScore] = useState<Score | null>(null);
+  useEffect(() => {
+    if (score && (playingGroup || loadingGroup || rehearsal)) setPlayedScore(score);
+  }, [score, playingGroup, loadingGroup, rehearsal]);
+  const step = studioStep({
+    words,
+    scoring: phase === "scoring",
+    hasScore: Boolean(score),
+    played: score !== null && playedScore === score,
+    rehearsing: rehearsal,
+  });
 
   useEffect(() => {
     setPrintedAt(new Date().toLocaleDateString(lang === "zh" ? "zh-CN" : "en-US"));
@@ -784,6 +801,8 @@ export function StudioClient() {
           </div>
 
         </div>
+
+        <StepBar current={step} />
 
         <div className="studio-layout grid gap-5 lg:grid-cols-[370px_minmax(0,1fr)] xl:grid-cols-[405px_minmax(0,1fr)]">
           <aside className="no-print space-y-4 lg:sticky lg:top-[88px] lg:max-h-[calc(100dvh-7rem)] lg:self-start lg:overflow-y-auto lg:overscroll-contain lg:pb-3 lg:[scrollbar-gutter:stable]">

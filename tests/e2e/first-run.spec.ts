@@ -1,0 +1,107 @@
+import { test, expect, type Page } from "@playwright/test";
+import { DEMO_SCORE, DEMO_SCRIPT } from "../../src/lib/demo";
+import type { Score } from "../../src/lib/score/types";
+
+function annotationStream(score: Score): string {
+  return (
+    [
+      { type: "start", chunks: score.paragraphs.length, words: score.stats.words, paragraphs: score.paragraphs.length, preset: "clear", accent: "us" },
+      ...score.paragraphs.map((paragraph, index) => ({
+        type: "paragraph",
+        index,
+        text: paragraph.text,
+        groups: paragraph.groups,
+        source: "ai",
+        total: score.paragraphs.length,
+      })),
+      { type: "done", stats: score.stats, fallbacks: 0, elapsedMs: 10 },
+    ]
+      .map((event) => JSON.stringify(event))
+      .join("\n") + "\n"
+  );
+}
+
+function silentWav(seconds = 1): Buffer {
+  const rate = 8000;
+  const samples = rate * seconds;
+  const buffer = Buffer.alloc(44 + samples * 2);
+  buffer.write("RIFF", 0);
+  buffer.writeUInt32LE(36 + samples * 2, 4);
+  buffer.write("WAVE", 8);
+  buffer.write("fmt ", 12);
+  buffer.writeUInt32LE(16, 16);
+  buffer.writeUInt16LE(1, 20);
+  buffer.writeUInt16LE(1, 22);
+  buffer.writeUInt32LE(rate, 24);
+  buffer.writeUInt32LE(rate * 2, 28);
+  buffer.writeUInt16LE(2, 32);
+  buffer.writeUInt16LE(16, 34);
+  buffer.write("data", 36);
+  buffer.writeUInt32LE(samples * 2, 40);
+  return buffer;
+}
+
+async function mockStudio(page: Page) {
+  await page.route("**/api/annotate", (route) =>
+    route.fulfill({ status: 200, contentType: "application/x-ndjson", body: annotationStream(DEMO_SCORE) }),
+  );
+  await page.route("**/api/tts", (route) =>
+    route.fulfill({ status: 200, contentType: "audio/wav", body: silentWav(3) }),
+  );
+}
+
+const steps = (page: Page) => page.getByRole("list", { name: "Your progress" });
+const current = (page: Page) => steps(page).locator('[aria-current="step"]');
+
+test("the step bar follows the session: paste, mark up, listen, rehearse", async ({ page }) => {
+  await mockStudio(page);
+  await page.goto("/studio");
+
+  await expect(steps(page).getByRole("listitem")).toHaveText(["1Paste", "2Mark up", "3Listen", "4Rehearse"]);
+  await expect(current(page)).toHaveCount(1);
+  await expect(current(page)).toContainText("Paste");
+
+  await page.fill("#script", "Hello world");
+  await expect(current(page)).toContainText("Paste");
+
+  await page.fill("#script", DEMO_SCRIPT);
+  await expect(current(page)).toContainText("Mark up");
+
+  await page.getByRole("button", { name: /Score this script/i }).click();
+  await page.waitForFunction(() => document.querySelectorAll(".score-line").length > 3);
+  await expect(current(page)).toContainText("Listen");
+
+  await page.getByRole("button", { name: /Read the full script/i }).click();
+  await expect(current(page)).toContainText("Rehearse");
+});
+
+test("opening the teleprompter lights the rehearse step", async ({ page }) => {
+  await mockStudio(page);
+  await page.goto("/studio");
+  await page.fill("#script", DEMO_SCRIPT);
+  await page.getByRole("button", { name: /Score this script/i }).click();
+  await page.waitForFunction(() => document.querySelectorAll(".score-line").length > 3);
+  await expect(current(page)).toContainText("Listen");
+
+  await page.getByRole("button", { name: /Rehearse/i }).click();
+  await expect(page.locator(".teleprompter")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(current(page)).toContainText("Rehearse");
+});
+
+test("the step bar stays one row without horizontal scroll at 390 px", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/studio");
+  const items = steps(page).getByRole("listitem");
+  const boxes = await items.evaluateAll((nodes) =>
+    nodes.map((node) => {
+      const box = node.getBoundingClientRect();
+      return { top: Math.round(box.top), right: box.right, left: box.left };
+    }),
+  );
+  expect(new Set(boxes.map((box) => box.top)).size).toBe(1);
+  expect(Math.max(...boxes.map((box) => box.right))).toBeLessThanOrEqual(390);
+  expect(Math.min(...boxes.map((box) => box.left))).toBeGreaterThanOrEqual(0);
+  const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+  expect(overflow).toBeLessThanOrEqual(0);
+});
