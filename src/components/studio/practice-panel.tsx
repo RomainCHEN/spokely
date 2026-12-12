@@ -401,6 +401,7 @@ export function PracticePanel({ score, preset, initialParagraph, onClose }: Prac
       }
     };
     recorder.onstop = () => {
+      detachEnded();
       clearTail();
       active.stream.getTracks().forEach((track) => track.stop());
       if (streamRef.current === active.stream) streamRef.current = null;
