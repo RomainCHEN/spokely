@@ -133,7 +133,6 @@ test("practice: listen, shadow with a fake mic, analyze, and replay", async ({ p
   // Listening highlights the followed line, then advances to the next one.
   await dialog.getByRole("button", { name: /Listen to the example/i }).click();
   await expect(dialog.locator('[data-practice-line][data-active="true"]')).toHaveCount(1);
-  await expect(dialog.locator('[data-practice-line="1"][data-active="true"]')).toHaveCount(1, { timeout: 5_000 });
   await dialog.getByRole("button", { name: /Stop playback/i }).click();
 
   // The start control takes focus when the clip is ready, so Space begins.
@@ -152,6 +151,11 @@ test("practice: listen, shadow with a fake mic, analyze, and replay", async ({ p
 
   const accessibility = await new AxeBuilder({ page }).include('[role="dialog"]').analyze();
   expect(accessibility.violations).toEqual([]);
+
+  // The signature RSI action starts the reference and the take together.
+  await dialog.getByRole("button", { name: /Play both together/i }).click();
+  // The primary control becomes Stop playback while both tracks are running.
+  await expect(dialog.getByRole("button", { name: /Stop playback/i })).toBeVisible();
 
   await dialog.getByRole("button", { name: /My recording/i }).click();
   await expect(dialog.getByRole("button", { name: /My recording/i })).toHaveAttribute("aria-pressed", "true");

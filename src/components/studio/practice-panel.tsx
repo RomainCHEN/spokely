@@ -533,35 +533,37 @@ export function PracticePanel({ score, preset, initialParagraph, onClose }: Prac
     const players: HTMLAudioElement[] = [];
     if (mode === "target" || mode === "mix") players.push(target!);
     if (mode === "take" || mode === "mix") players.push(take!);
-    players.forEach((player) => {
-      player.currentTime = 0;
-    });
     if (mode === "target" && stage === "ready") {
       setListening(true);
       setActiveLine(0);
     }
-    void Promise.all(players.map((player) => player.play()))
-      .then(() => {
-        if (cancelledRef.current) return;
-        setReplayMode(mode);
-        const takeFull = takeSamples ? takeSamples.length / PRACTICE_SAMPLE_RATE : 0;
-        const longest =
-          mode === "target" ? targetDuration : mode === "take" ? takeFull : Math.max(targetDuration, takeFull);
-        clearReplayTimer();
-        replayTimerRef.current = window.setTimeout(() => {
-          replayTimerRef.current = null;
-          setReplayMode(null);
-          if (stage === "ready") {
-            setListening(false);
-            setActiveLine(null);
-            setProgress(0);
-          }
-        }, longest * 1000 + 400);
-      })
-      .catch(() => {
-        stopPlayback();
-        setNotice("playUnavailable");
-      });
+    // Mark the mode immediately so the control responds without waiting for
+    // the media element to finish loading; a blocked play rolls it back.
+    setReplayMode(mode);
+    const takeFull = takeSamples ? takeSamples.length / PRACTICE_SAMPLE_RATE : 0;
+    const longest =
+      mode === "target" ? targetDuration : mode === "take" ? takeFull : Math.max(targetDuration, takeFull);
+    clearReplayTimer();
+    replayTimerRef.current = window.setTimeout(() => {
+      replayTimerRef.current = null;
+      setReplayMode(null);
+      if (stage === "ready") {
+        setListening(false);
+        setActiveLine(null);
+        setProgress(0);
+      }
+    }, longest * 1000 + 400);
+    players.forEach((player) => {
+      try {
+        player.currentTime = 0;
+      } catch {
+        // A media element without metadata cannot seek yet; play() still starts it.
+      }
+    });
+    void Promise.all(players.map((player) => player.play())).catch(() => {
+      stopPlayback();
+      setNotice("playUnavailable");
+    });
   };
 
   const retry = () => {
