@@ -127,6 +127,10 @@ export function usePlayback({ score, preset, voice, speed, fullLineProsody }: Pl
         window.clearTimeout(gapTimerRef.current);
         gapTimerRef.current = null;
       }
+      if (checkingTimerRef.current !== null) {
+        window.clearTimeout(checkingTimerRef.current);
+        checkingTimerRef.current = null;
+      }
       ttsAbortRef.current?.abort();
       stopFollowRef.current?.();
       audioRef.current?.pause();
