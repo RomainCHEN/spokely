@@ -76,6 +76,39 @@ test("the step bar follows the session: paste, mark up, listen, rehearse", async
   await expect(current(page)).toContainText("Rehearse");
 });
 
+test("a failed reference voice leaves the step bar on Listen", async ({ page }) => {
+  await mockStudio(page);
+  await page.route("**/api/tts", (route) =>
+    route.fulfill({
+      status: 429,
+      contentType: "application/json",
+      headers: { "Retry-After": "60" },
+      body: JSON.stringify({ error: "Too many voice previews.", reason: "rate" }),
+    }),
+  );
+  await page.goto("/studio");
+  await page.fill("#script", DEMO_SCRIPT);
+  await page.getByRole("button", { name: /Score this script/i }).click();
+  await page.waitForFunction(() => document.querySelectorAll(".score-line").length > 3);
+
+  await page.getByRole("button", { name: /Read the full script/i }).click();
+  await expect(page.getByRole("status").filter({ hasText: "Too many voice previews" })).toBeVisible();
+  await expect(current(page)).toContainText("Listen");
+});
+
+test("a reference voice that starts playing moves the step bar to Rehearse", async ({ page }) => {
+  await mockStudio(page);
+  await page.goto("/studio");
+  await page.fill("#script", DEMO_SCRIPT);
+  await page.getByRole("button", { name: /Score this script/i }).click();
+  await page.waitForFunction(() => document.querySelectorAll(".score-line").length > 3);
+  await expect(current(page)).toContainText("Listen");
+
+  await page.getByRole("button", { name: /Read the full script/i }).click();
+  await expect(page.getByRole("button", { name: /^Pause/i }).first()).toBeVisible();
+  await expect(current(page)).toContainText("Rehearse");
+});
+
 test("opening the teleprompter lights the rehearse step", async ({ page }) => {
   await mockStudio(page);
   await page.goto("/studio");

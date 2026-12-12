@@ -250,13 +250,16 @@ export function StudioClient() {
   // disabled until the script or the settings change (then `isStale`).
   const scoreUnchanged = Boolean(score) && !isStale;
 
-  // "Listen" turns into "Rehearse" once a clip has started or the teleprompter
-  // has opened for this score. A new score is a new object, so the mark clears
-  // itself without a reset.
+  // "Listen" turns into "Rehearse" once a clip is audibly playing (a playing
+  // block that is neither loading nor paused: `started` follows `play()`
+  // resolving) or the teleprompter has opened for this score. A clip that is
+  // still loading, or fails, stays on Listen. A new score is a new object, so
+  // the mark clears itself without a reset.
   const [playedScore, setPlayedScore] = useState<Score | null>(null);
+  const audible = Boolean(playingGroup) && !loadingGroup && !paused;
   useEffect(() => {
-    if (score && (playingGroup || loadingGroup || rehearsal)) setPlayedScore(score);
-  }, [score, playingGroup, loadingGroup, rehearsal]);
+    if (score && (audible || rehearsal)) setPlayedScore(score);
+  }, [score, audible, rehearsal]);
   const step = studioStep({
     words,
     scoring: phase === "scoring",
