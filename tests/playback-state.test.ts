@@ -1,10 +1,20 @@
 import { describe, expect, it } from "vitest";
 import {
+  finishNotice,
   IDLE_PLAYBACK,
+  markUnavailable,
+  MAX_CONSECUTIVE_SKIPS,
+  NO_SKIPS,
+  NO_UNAVAILABLE,
   playbackReducer,
+  tallyPlayed,
+  tallySkipped,
+  tooManySkips,
+  unavailableIn,
   type PlaybackAction,
   type PlaybackState,
 } from "@/lib/score/playback-state";
+import type { Score } from "@/lib/score/types";
 
 function run(actions: PlaybackAction[], from: PlaybackState = IDLE_PLAYBACK): PlaybackState {
   return actions.reduce(playbackReducer, from);
@@ -238,5 +248,124 @@ describe("the notice", () => {
   it("is dismissed together with Try again", () => {
     const failed = run([{ type: "fail", message: "down" }], PLAYING);
     expect(run([{ type: "clearNotice" }], failed)).toMatchObject({ notice: null, retryable: false });
+  });
+});
+
+const COPY = {
+  skippedOne: "Finished. 1 line skipped.",
+  skippedMany: "Finished. {count} lines skipped.",
+  skippedAll: "Nothing played.",
+};
+
+describe("counting skipped clips", () => {
+  it("counts a paragraph once, however many of its pieces are refused", () => {
+    let tally = NO_SKIPS;
+    tally = tallySkipped(tally, { index: 0, lines: 2, paragraph: 0, refused: true });
+    tally = tallySkipped(tally, { index: 1, lines: 3, paragraph: 0, refused: true });
+    tally = tallySkipped(tally, { index: 2, lines: 1, paragraph: 0, refused: true });
+    expect(tally.inARow).toBe(1);
+    expect(tally.lines).toBe(6);
+    expect(tooManySkips(tally)).toBe(false);
+  });
+
+  it("stops after three paragraphs in a row are refused", () => {
+    let tally = NO_SKIPS;
+    for (const paragraph of [0, 1]) tally = tallySkipped(tally, { index: paragraph, lines: 1, paragraph, refused: true });
+    expect(tooManySkips(tally)).toBe(false);
+    tally = tallySkipped(tally, { index: 2, lines: 1, paragraph: 2, refused: true });
+    expect(MAX_CONSECUTIVE_SKIPS).toBe(3);
+    expect(tooManySkips(tally)).toBe(true);
+  });
+
+  it("counts every refused clip outside a paragraph", () => {
+    let tally = NO_SKIPS;
+    for (const index of [0, 1, 2]) tally = tallySkipped(tally, { index, lines: 1, refused: true });
+    expect(tally.inARow).toBe(3);
+    expect(tooManySkips(tally)).toBe(true);
+  });
+
+  it("starts the count again once a clip plays", () => {
+    let tally = NO_SKIPS;
+    tally = tallySkipped(tally, { index: 0, lines: 1, paragraph: 0, refused: true });
+    tally = tallySkipped(tally, { index: 1, lines: 1, paragraph: 1, refused: true });
+    tally = tallyPlayed(tally);
+    expect(tally).toMatchObject({ inARow: 0, runStart: null, playedAny: true, lines: 2 });
+    expect(tally.counted.size).toBe(0);
+    // A paragraph counted before the clip played counts again.
+    tally = tallySkipped(tally, { index: 3, lines: 1, paragraph: 1, refused: true });
+    expect(tally.inARow).toBe(1);
+  });
+
+  it("does not count a piece the read could no longer afford to request", () => {
+    let tally = NO_SKIPS;
+    for (const index of [0, 1, 2, 3]) tally = tallySkipped(tally, { index, lines: 2, paragraph: index, refused: false });
+    expect(tally).toMatchObject({ inARow: 0, lines: 8, runStart: 0 });
+    expect(tooManySkips(tally)).toBe(false);
+  });
+
+  it("keeps the first clip of a run of skips for Try again", () => {
+    let tally = tallyPlayed(NO_SKIPS);
+    tally = tallySkipped(tally, { index: 4, lines: 1, paragraph: 2, refused: false });
+    tally = tallySkipped(tally, { index: 5, lines: 1, paragraph: 3, refused: true });
+    tally = tallySkipped(tally, { index: 6, lines: 1, paragraph: 4, refused: true });
+    expect(tally.runStart).toBe(4);
+    expect(tallyPlayed(tally).runStart).toBeNull();
+  });
+});
+
+describe("the notice at the end of a read", () => {
+  it("is absent when nothing was skipped", () => {
+    expect(finishNotice(tallyPlayed(NO_SKIPS), COPY)).toBeUndefined();
+  });
+
+  it("sums up skipped lines when something played", () => {
+    const one = tallySkipped(tallyPlayed(NO_SKIPS), { index: 1, lines: 1, paragraph: 1, refused: true });
+    expect(finishNotice(one, COPY)).toEqual({ message: "Finished. 1 line skipped.", retryable: false });
+    const four = tallySkipped(one, { index: 2, lines: 3, paragraph: 2, refused: true });
+    expect(finishNotice(four, COPY)).toEqual({ message: "Finished. 4 lines skipped.", retryable: false });
+  });
+
+  it("says nothing played, with Try again, when every clip was skipped", () => {
+    const tally = tallySkipped(NO_SKIPS, { index: 0, lines: 4, paragraph: 0, refused: true });
+    expect(finishNotice(tally, COPY)).toEqual({ message: "Nothing played.", retryable: true });
+  });
+});
+
+describe("lines marked as skipped", () => {
+  const scoreA = { version: 1 } as unknown as Score;
+  const scoreB = { version: 1 } as unknown as Score;
+
+  it("marks skipped lines and clears a line once its audio plays", () => {
+    const marked = markUnavailable(NO_UNAVAILABLE, scoreA, ["0-0", "0-1"], true);
+    expect([...unavailableIn(marked, scoreA)]).toEqual(["0-0", "0-1"]);
+    const cleared = markUnavailable(marked, scoreA, ["0-1"], false);
+    expect([...unavailableIn(cleared, scoreA)]).toEqual(["0-0"]);
+  });
+
+  it("returns the same marks when nothing changes", () => {
+    const marked = markUnavailable(NO_UNAVAILABLE, scoreA, ["0-0"], true);
+    expect(markUnavailable(marked, scoreA, ["0-0"], true)).toBe(marked);
+    expect(markUnavailable(marked, scoreA, ["1-0"], false)).toBe(marked);
+    expect(markUnavailable(marked, scoreA, [], true)).toBe(marked);
+  });
+
+  it("shows no marks on a new or cleared score", () => {
+    const marked = markUnavailable(NO_UNAVAILABLE, scoreA, ["0-0"], true);
+    expect(unavailableIn(marked, scoreB).size).toBe(0);
+    expect(unavailableIn(marked, null).size).toBe(0);
+  });
+
+  it("drops the old score's marks when a read of a new score marks a line", () => {
+    const old = markUnavailable(NO_UNAVAILABLE, scoreA, ["0-0", "0-1"], true);
+    const fresh = markUnavailable(old, scoreB, ["1-0"], true);
+    expect(fresh.score).toBe(scoreB);
+    expect([...unavailableIn(fresh, scoreB)]).toEqual(["1-0"]);
+  });
+
+  it("starts clean when a read of a new score clears a line", () => {
+    const old = markUnavailable(NO_UNAVAILABLE, scoreA, ["0-0"], true);
+    const fresh = markUnavailable(old, scoreB, ["0-0"], false);
+    expect(fresh).toEqual({ score: scoreB, lines: new Set() });
+    expect(unavailableIn(fresh, scoreA).size).toBe(0);
   });
 });

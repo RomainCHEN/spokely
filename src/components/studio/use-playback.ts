@@ -7,7 +7,18 @@ import { trimSpeechSilence, type SilenceRun } from "@/lib/audio-trim";
 import { estimateLineStarts, groupsForLines, lineIndexAt } from "@/lib/score/line-timing";
 import { fallbackChunks, paragraphChunks, pauseGapMs, type PlaybackChunk } from "@/lib/score/playback";
 import { scaledGapMs, type PlaybackSpeed } from "@/lib/playback-speed";
-import type { PlaybackState } from "@/lib/score/playback-state";
+import {
+  finishNotice,
+  markUnavailable,
+  NO_SKIPS,
+  NO_UNAVAILABLE,
+  tallyPlayed,
+  tallySkipped,
+  tooManySkips,
+  unavailableIn,
+  type PlaybackState,
+  type UnavailableLines,
+} from "@/lib/score/playback-state";
 import type { PresetId } from "@/lib/score/presets";
 import type { TtsProsody } from "@/lib/score/tts-prosody";
 import type { ParagraphScore, Score } from "@/lib/score/types";
@@ -16,14 +27,6 @@ import { useLang } from "@/lib/i18n";
 
 /** Chunks requested ahead of the one playing during continuous playback. */
 const PREFETCH_AHEAD = 2;
-/**
- * Continuous playback skips a clip the server withheld, but stops after this
- * many paragraphs in a row lost every piece they were re-read as: recognition
- * being down also withholds every clip, and skipping on would spend budget on
- * every remaining line while nothing plays. A paragraph counts once however
- * many clips it took; any clip that plays resets the count.
- */
-const MAX_CONSECUTIVE_SKIPS = 3;
 /**
  * TTS requests one read may spend re-reading clips the server withheld, in
  * place of those clips. A withheld clip is replaced by its sentence groups,
@@ -43,7 +46,6 @@ const MAX_FALLBACK_REQUESTS = 12;
  * 2026-12-01 were 1.4 s and 3.9 s.
  */
 const CHECKING_NOTICE_MS = 1_200;
-const NO_LINES: ReadonlySet<string> = new Set();
 
 /** The server withheld this clip because it failed verification. */
 class UnverifiedClipError extends Error {}
@@ -90,10 +92,7 @@ export function usePlayback({ score, preset, voice, speed, fullLineProsody }: Pl
   const [audioError, setAudioError] = useState(false);
   // Lines whose reference audio was skipped, tagged with the score they
   // belong to, so a new or cleared score never shows stale marks.
-  const [unavailable, setUnavailable] = useState<{ score: Score | null; lines: ReadonlySet<string> }>({
-    score: null,
-    lines: NO_LINES,
-  });
+  const [unavailable, setUnavailable] = useState<UnavailableLines>(NO_UNAVAILABLE);
   const [checkingAudio, setCheckingAudio] = useState(false);
   const [firstAudioWait, setFirstAudioWait] = useState(false);
 
@@ -266,30 +265,20 @@ export function usePlayback({ score, preset, voice, speed, fullLineProsody }: Pl
       const tasks = new Map<PlaybackChunk, Promise<string>>();
       let playIndex = startAt;
       let nextToPrefetch = startAt;
-      let skipped = 0;
-      let consecutiveSkips = 0;
-      let playedAny = false;
-      let fallbackRequests = 0;
-      const fallbackPieces = new Set<PlaybackChunk>();
       // A paragraph and every piece it was re-read as count once toward
       // MAX_CONSECUTIVE_SKIPS: a long paragraph whose sentence groups all fail
       // is one skipped paragraph, not three, so the rest of the script still
       // reads. A piece that plays clears the count.
-      const countedParagraphs = new Set<number>();
-      let skipRunStart: number | null = null;
+      let skips = NO_SKIPS;
+      let fallbackRequests = 0;
+      const fallbackPieces = new Set<PlaybackChunk>();
       const playScore = score;
 
       // Marks or clears score lines whose audio was withheld. A mark stays
       // until that line's audio is verified again or the score changes.
       const markLines = (lineIds: string[], unavailableNow: boolean) => {
         if (!lineIds.length) return;
-        setUnavailable((previous) => {
-          const base = previous.score === playScore ? previous.lines : NO_LINES;
-          const next = new Set(base);
-          lineIds.forEach((lineId) => (unavailableNow ? next.add(lineId) : next.delete(lineId)));
-          if (previous.score === playScore && next.size === base.size) return previous;
-          return { score: playScore, lines: next };
-        });
+        setUnavailable((previous) => markUnavailable(previous, playScore, lineIds, unavailableNow));
       };
 
       const clearCheckingTimer = () => {
@@ -475,19 +464,13 @@ export function usePlayback({ score, preset, voice, speed, fullLineProsody }: Pl
           setPaused(false);
           setPlaybackProgress(null);
           setActiveParagraph(null);
-          if (skipped > 0) {
-            if (playedAny) {
-              setAudioError(false);
-              setTtsError(
-                skipped === 1 ? t.score.skippedOne : t.score.skippedMany.replace("{count}", String(skipped)),
-              );
-            } else {
-              // Every clip in this read was withheld, so nothing played. A
-              // "Finished." summary would describe a read that never happened.
-              setAudioError(true);
-              if (lastPlayRef.current?.id === id) lastPlayRef.current.failedAt = startAt;
-              setTtsError(t.score.skippedAll);
-            }
+          const summary = finishNotice(skips, t.score);
+          if (summary) {
+            // Every clip in this read was withheld, so nothing played: Try
+            // again starts the read over.
+            if (summary.retryable && lastPlayRef.current?.id === id) lastPlayRef.current.failedAt = startAt;
+            setAudioError(summary.retryable);
+            setTtsError(summary.message);
           }
           return;
         }
@@ -515,10 +498,7 @@ export function usePlayback({ score, preset, voice, speed, fullLineProsody }: Pl
           .then((url) => {
             settled();
             if (token !== playToken.current || controller.signal.aborted) return;
-            consecutiveSkips = 0;
-            countedParagraphs.clear();
-            skipRunStart = null;
-            playedAny = true;
+            skips = tallyPlayed(skips);
             markLines(chunks[index]?.lineIds ?? [id], false);
             const audio = unlockRef.current ?? new Audio();
             unlockRef.current = null;
@@ -641,12 +621,11 @@ export function usePlayback({ score, preset, voice, speed, fullLineProsody }: Pl
               // The read has spent its fallback requests, so this piece is
               // marked and skipped without one. It does not count toward
               // MAX_CONSECUTIVE_SKIPS: nothing was asked of the voice for it.
-              stopFollowing();
-              markLines(lineIds, true);
-              skipped += lineIds.length;
               // Try again resumes at the first skipped line, whether it was
               // skipped for a refusal or for the spent budget.
-              if (skipRunStart === null) skipRunStart = index;
+              stopFollowing();
+              markLines(lineIds, true);
+              skips = tallySkipped(skips, { index, lines: lineIds.length, paragraph: chunk?.paragraphIndex, refused: false });
               playFrom(index + 1);
               return;
             }
@@ -667,17 +646,10 @@ export function usePlayback({ score, preset, voice, speed, fullLineProsody }: Pl
               // The previous clip's current line must not linger on a skipped one.
               stopFollowing();
               markLines(lineIds, true);
-              // Count score lines, not clips, to match the "!" marks a user sees.
-              skipped += lineIds.length;
-              if (skipRunStart === null) skipRunStart = index;
               // One skip per paragraph, however many clips or pieces of it
-              // were withheld; see countedParagraphs.
-              const paragraphIndex = chunk.paragraphIndex;
-              if (paragraphIndex === undefined || !countedParagraphs.has(paragraphIndex)) {
-                if (paragraphIndex !== undefined) countedParagraphs.add(paragraphIndex);
-                consecutiveSkips += 1;
-              }
-              if (consecutiveSkips < MAX_CONSECUTIVE_SKIPS) {
+              // were withheld; see `tallySkipped`.
+              skips = tallySkipped(skips, { index, lines: lineIds.length, paragraph: chunk.paragraphIndex, refused: true });
+              if (!tooManySkips(skips)) {
                 playFrom(index + 1);
                 return;
               }
@@ -685,7 +657,7 @@ export function usePlayback({ score, preset, voice, speed, fullLineProsody }: Pl
               // first clip of this run of skips. When nothing in this read has
               // played, say so: a failed verification message would suggest
               // the voice answered at all.
-              fail(playedAny ? caught.message : t.score.skippedAll, skipRunStart ?? index);
+              fail(skips.playedAny ? caught.message : t.score.skippedAll, skips.runStart ?? index);
               return;
             }
             const rawMessage = caught instanceof Error ? caught.message : c.ttsUnavailable;
@@ -762,8 +734,7 @@ export function usePlayback({ score, preset, voice, speed, fullLineProsody }: Pl
    * Lines skipped in `shown`, the score on screen. A mark belongs to the
    * score its read started from, so a new or cleared score shows none.
    */
-  const unavailableLinesFor = (shown: Score | null): ReadonlySet<string> =>
-    shown && unavailable.score === shown ? unavailable.lines : NO_LINES;
+  const unavailableLinesFor = (shown: Score | null): ReadonlySet<string> => unavailableIn(unavailable, shown);
 
   const state: PlaybackState = {
     playingGroup,

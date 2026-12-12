@@ -183,3 +183,116 @@ export function playbackReducer(state: PlaybackState, action: PlaybackAction): P
       return patch(state, { notice: null, retryable: false });
   }
 }
+
+/**
+ * Continuous playback skips a clip the server withheld, but stops after this
+ * many paragraphs in a row lost every piece they were re-read as: recognition
+ * being down also withholds every clip, and skipping on would spend budget on
+ * every remaining line while nothing plays. A paragraph counts once however
+ * many clips it took; any clip that plays resets the count.
+ */
+export const MAX_CONSECUTIVE_SKIPS = 3;
+
+/** What one read has skipped so far. */
+export interface SkipTally {
+  /** Score lines skipped, to match the "!" marks a user sees. */
+  lines: number;
+  /** Paragraphs in a row that lost a clip since the last clip played. */
+  inARow: number;
+  /** Paragraphs already counted in `inARow`. */
+  counted: ReadonlySet<number>;
+  /** First clip of the current run of skips: where Try again resumes. */
+  runStart: number | null;
+  /** A clip of this read has played. */
+  playedAny: boolean;
+}
+
+export const NO_SKIPS: SkipTally = {
+  lines: 0,
+  inARow: 0,
+  counted: new Set(),
+  runStart: null,
+  playedAny: false,
+};
+
+/** A clip played: the run of skips ends. */
+export function tallyPlayed(tally: SkipTally): SkipTally {
+  return { ...tally, inARow: 0, counted: new Set(), runStart: null, playedAny: true };
+}
+
+/**
+ * Clip `index`, which reads `lines` score lines, was skipped. A clip the
+ * server refused counts toward `inARow` once per paragraph, however many
+ * clips or pieces of that paragraph were refused; a piece skipped because
+ * the read had spent its fallback requests does not count, since nothing
+ * was asked of the voice for it.
+ */
+export function tallySkipped(
+  tally: SkipTally,
+  skip: { index: number; lines: number; paragraph?: number; refused: boolean },
+): SkipTally {
+  const next = { ...tally, lines: tally.lines + skip.lines, runStart: tally.runStart ?? skip.index };
+  if (!skip.refused || (skip.paragraph !== undefined && tally.counted.has(skip.paragraph))) return next;
+  return {
+    ...next,
+    inARow: tally.inARow + 1,
+    counted: skip.paragraph === undefined ? tally.counted : new Set(tally.counted).add(skip.paragraph),
+  };
+}
+
+/** Too many paragraphs in a row were refused: the read stops. */
+export function tooManySkips(tally: SkipTally): boolean {
+  return tally.inARow >= MAX_CONSECUTIVE_SKIPS;
+}
+
+/**
+ * The notice of a read that reached its end. When clips were skipped and
+ * others played, a summary without Try again; when every clip was skipped,
+ * a "nothing played" notice with Try again, since a "Finished." summary
+ * would describe a read that never happened.
+ */
+export function finishNotice(
+  tally: SkipTally,
+  copy: { skippedOne: string; skippedMany: string; skippedAll: string },
+): { message: string; retryable: boolean } | undefined {
+  if (tally.lines === 0) return undefined;
+  if (!tally.playedAny) return { message: copy.skippedAll, retryable: true };
+  return {
+    message: tally.lines === 1 ? copy.skippedOne : copy.skippedMany.replace("{count}", String(tally.lines)),
+    retryable: false,
+  };
+}
+
+/** Score lines whose reference audio was skipped, with the score they belong to. */
+export interface UnavailableLines {
+  score: Score | null;
+  lines: ReadonlySet<string>;
+}
+
+const NO_LINES: ReadonlySet<string> = new Set();
+
+export const NO_UNAVAILABLE: UnavailableLines = { score: null, lines: NO_LINES };
+
+/**
+ * Marks `lineIds` of `score` as skipped, or clears them once their audio is
+ * verified. Marks of another score are dropped, so a new score starts with
+ * none. Returns `marks` itself when nothing changes.
+ */
+export function markUnavailable(
+  marks: UnavailableLines,
+  score: Score | null,
+  lineIds: string[],
+  unavailable: boolean,
+): UnavailableLines {
+  if (!lineIds.length) return marks;
+  const base = marks.score === score ? marks.lines : NO_LINES;
+  const next = new Set(base);
+  lineIds.forEach((lineId) => (unavailable ? next.add(lineId) : next.delete(lineId)));
+  if (marks.score === score && next.size === base.size) return marks;
+  return { score, lines: next };
+}
+
+/** The marks to show on `shown`: none on a score other than the one they belong to. */
+export function unavailableIn(marks: UnavailableLines, shown: Score | null): ReadonlySet<string> {
+  return shown && marks.score === shown ? marks.lines : NO_LINES;
+}
