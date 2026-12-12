@@ -186,3 +186,30 @@ test("the key is folded, lists only the marks on the page, and follows the layer
   await layers.getByRole("button", { name: /^Weak form$/i }).click();
   await expect(panel.getByText("Weak form", { exact: true })).toHaveCount(0);
 });
+
+test("the main action of each step is at least 44 px tall at 390 px", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await scoreDemo(page);
+  const heights = async (name: RegExp) => {
+    const box = await page.getByRole("button", { name }).first().boundingBox();
+    expect(box).not.toBeNull();
+    return box!.height;
+  };
+  expect(await heights(/Read the full script|Read all/i)).toBeGreaterThanOrEqual(44);
+  expect(await heights(/Rehearse/i)).toBeGreaterThanOrEqual(44);
+  expect(await heights(/^Score again$/i)).toBeGreaterThanOrEqual(44);
+  const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+  expect(overflow).toBeLessThanOrEqual(0);
+});
+
+test("the Mark up button is on the first screen at 390 px once there is a script", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/studio");
+  await page.fill("#script", DEMO_SCRIPT);
+  const action = page.getByRole("button", { name: /Score this script/i });
+  await expect(action).toBeEnabled();
+  const box = await action.boundingBox();
+  expect(box).not.toBeNull();
+  expect(box!.height).toBeGreaterThanOrEqual(44);
+  expect(box!.y + box!.height).toBeLessThanOrEqual(844);
+});

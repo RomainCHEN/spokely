@@ -1108,7 +1108,7 @@ export function StudioClient() {
                       className={buttonClass(
                         step === "listen" ? "primary" : "secondary",
                         "sm",
-                        "h-11 shrink-0 gap-2 whitespace-nowrap",
+                        "h-12 shrink-0 gap-2 whitespace-nowrap sm:h-11",
                       )}
                       aria-label={
                         playingGroup === "full"
@@ -1156,7 +1156,7 @@ export function StudioClient() {
                     <button
                       type="button"
                       onClick={() => setRehearsal(true)}
-                      className={buttonClass(step === "rehearse" ? "primary" : "secondary", "sm", "h-11 gap-2")}
+                      className={buttonClass(step === "rehearse" ? "primary" : "secondary", "sm", "h-12 gap-2 sm:h-11")}
                     >
                       <MonitorPlay size={14} /> {c.rehearse}
                     </button>

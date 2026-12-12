@@ -24,7 +24,7 @@ export function StepBar({ current }: { current: StudioStep }) {
               key={step}
               aria-current={active ? "step" : undefined}
               className={cn(
-                "flex min-h-12 min-w-0 items-center gap-2 rounded-xl border px-2 py-2 transition sm:px-3",
+                "flex min-h-14 min-w-0 flex-col items-center justify-center gap-1 rounded-xl border px-1 py-2 text-center transition sm:min-h-12 sm:flex-row sm:justify-start sm:gap-2 sm:px-3 sm:text-left",
                 active
                   ? "border-ink bg-ink text-paper"
                   : done
@@ -41,7 +41,7 @@ export function StepBar({ current }: { current: StudioStep }) {
               >
                 {done ? <Check size={11} strokeWidth={3} /> : index + 1}
               </span>
-              <span className="min-w-0 truncate text-[12px] font-medium sm:text-[13px]">{c.steps[step]}</span>
+              <span className="min-w-0 text-[12px] font-medium leading-tight sm:truncate sm:text-[13px]">{c.steps[step]}</span>
               {done ? <span className="sr-only">{c.stepDone}</span> : null}
             </li>
           );
