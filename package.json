@@ -13,6 +13,8 @@
     "e2e": "playwright test"
   },
   "dependencies": {
+    "@fontsource-variable/geist": "5.2.9",
+    "@fontsource-variable/geist-mono": "5.2.8",
     "audiobuffer-to-wav": "1.0.0",
     "clsx": "^2.1.1",
     "cmu-pronouncing-dictionary": "3.0.0",
