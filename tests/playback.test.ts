@@ -65,7 +65,12 @@ describe("pause-aligned playback chunks", () => {
 
     expect(chunks.length).toBeGreaterThan(1);
     expect(chunks.every((chunk) => chunk.text.length <= TTS_REQUEST_MAX)).toBe(true);
-    expect(chunks.map((chunk) => chunk.text).join(" ")).toBe(groups.map(groupText).join(" "));
+    // Two groups fit in a request (139 + 1 + 1 + 139), three do not. The comma
+    // after the first group is voice-facing; the second group ends the request.
+    expect(chunks.map((chunk) => chunk.text)).toEqual([
+      `${groupText(groups[0])}, ${groupText(groups[1])}`,
+      `${groupText(groups[2])}, ${groupText(groups[3])}`,
+    ]);
     expect(chunks[chunks.length - 1].pause).toBe("breath");
   });
 
@@ -106,8 +111,14 @@ function filler(count: number, ending = ""): string[] {
   return Array.from({ length: count }, (_, i) => (i === count - 1 ? `abcdefghi${ending}` : "abcdefghi"));
 }
 
+/**
+ * The requests carry every word of the page and nothing else. A voice-facing
+ * comma is the one addition the requests may make, so the comparison drops
+ * commas; the rules that decide where one is added have their own tests.
+ */
 function expectLossless(chunks: PlaybackChunk[], groups: ScoreGroup[]) {
-  expect(chunks.map((chunk) => chunk.text).join(" ")).toBe(groups.map(groupText).join(" "));
+  const words = (text: string) => text.replace(/,/g, "");
+  expect(words(chunks.map((chunk) => chunk.text).join(" "))).toBe(words(groups.map(groupText).join(" ")));
 }
 
 describe("passage playback chunks", () => {
@@ -132,7 +143,8 @@ describe("passage playback chunks", () => {
 
   it("packs whole sentences greedily when the paragraph is over the cap", () => {
     // Each sentence is two groups and 190 characters (99 + 1 + 90), so two fit
-    // in a request (381) and a third (572) does not.
+    // in a request (382 with the comma after the first group) and a third (574)
+    // does not.
     const sentence = () => [group(filler(10), "micro"), group(filler(9, "."), "breath")];
     const sentences = Array.from({ length: 5 }, sentence);
     const groups = sentences.flat();
@@ -219,16 +231,20 @@ describe("passage playback chunks", () => {
   });
 
   it("does not treat an abbreviation as a sentence end", () => {
-    // The first sentence is 380 characters. "I met Dr." would fit beside it
-    // (390), but "I met Dr. Smith today." does not (403): "Dr." must not let
-    // the second sentence be cut in two.
+    // The first sentence is 380 characters, 381 with the voice-facing comma
+    // after its first group. "I met Dr." would fit beside it (390), but
+    // "I met Dr. Smith today." does not (404): "Dr." must not let the second
+    // sentence be cut in two.
     const first = [group(filler(19), "micro"), group(filler(19, "."), "breath")];
     const second = [group(["I", "met", "Dr."], "micro"), group(["Smith", "today."], "breath")];
     const groups = [...first, ...second];
     const chunks = passageChunks(groups, 0);
 
     expect(first.map(groupText).join(" ").length).toBe(380);
-    expect(chunks.map((chunk) => chunk.text)).toEqual([first.map(groupText).join(" "), "I met Dr. Smith today."]);
+    expect(chunks.map((chunk) => chunk.text)).toEqual([
+      `${groupText(first[0])}, ${groupText(first[1])}`,
+      "I met Dr. Smith today.",
+    ]);
     expect(chunks.map((chunk) => chunk.lineIds)).toEqual([["0-0", "0-1"], ["0-2", "0-3"]]);
     expectLossless(chunks, groups);
   });
@@ -269,5 +285,127 @@ describe("passage playback chunks", () => {
       fullScript,
       DEMO_SCORE.paragraphs.flatMap((paragraph) => paragraph.groups),
     );
+  });
+});
+
+describe("voice-facing commas", () => {
+  const texts = (chunks: PlaybackChunk[]) => chunks.map((chunk) => chunk.text);
+  const pageText = (groups: ScoreGroup[]) => groups.map(groupText).join(" ");
+
+  it("adds a comma where the score pauses and the script has no punctuation", () => {
+    const groups = [group(["kind", "of", "work"], "micro"), group(["at", "a", "larger", "scale."], "breath")];
+
+    expect(texts(passageChunks(groups, 3))).toEqual(["kind of work, at a larger scale."]);
+    expect(texts(groupChunks(groups, 3))).toEqual(["kind of work, at a larger scale."]);
+
+    const breaths = [group(["the", "delivery"], "breath"), group(["was", "one", "thing."], "breath")];
+    expect(texts(passageChunks(breaths, 0))).toEqual(["the delivery, was one thing."]);
+  });
+
+  it("leaves the page's tokens untouched", () => {
+    const groups = [group(["kind", "of", "work"], "micro"), group(["at", "a", "larger", "scale."], "breath")];
+    const before = structuredClone(groups);
+    const chunks = [...passageChunks(groups, 0), ...groupChunks(groups, 0)];
+
+    expect(groups).toEqual(before);
+    expect(pageText(groups)).toBe("kind of work at a larger scale.");
+    expect(chunks.map((chunk) => chunk.text.replace(/,/g, ""))).toEqual([pageText(groups), pageText(groups)]);
+
+    const demo = structuredClone(DEMO_SCORE.paragraphs.flatMap((paragraph) => paragraph.groups));
+    DEMO_SCORE.paragraphs.forEach((paragraph) => passageChunks(paragraph.groups, paragraph.index));
+    expect(DEMO_SCORE.paragraphs.flatMap((paragraph) => paragraph.groups)).toEqual(demo);
+  });
+
+  it("adds none where the script already ends on punctuation", () => {
+    for (const ending of [",", ".", ";", ":", "!", "?", "…", "—", "–", "-", ".”", ",”", "…)"]) {
+      const groups = [group(["one", `two${ending}`], "micro"), group(["three", "four."], "breath")];
+      expect(texts(passageChunks(groups, 0))).toEqual([`one two${ending} three four.`]);
+      expect(texts(groupChunks(groups, 0))).toEqual([`one two${ending} three four.`]);
+    }
+  });
+
+  it("adds none where the next group opens with the punctuation of the pause", () => {
+    // The dash belongs to the next group, so the boundary is already punctuated.
+    for (const opening of ["—", "–", "-", "…", ")", "”"]) {
+      const groups = [
+        group(["Prosody", "was", "part", "of", "the", "answer"], "micro"),
+        group([opening, "not", "the", "whole", "answer."], "breath"),
+      ];
+      expect(texts(passageChunks(groups, 0))).toEqual([`Prosody was part of the answer ${opening} not the whole answer.`]);
+    }
+
+    // An opening quote does not mark a pause.
+    const quoted = [group(["he", "said"], "micro"), group(["“hello”", "and", "left."], "breath")];
+    expect(texts(passageChunks(quoted, 0))).toEqual(["he said, “hello” and left."]);
+  });
+
+  it("adds none after a none or a beat pause", () => {
+    const groups = [
+      group(["one"], "none"),
+      group(["two"], "beat"),
+      group(["three"], "micro"),
+      group(["four."], "breath"),
+    ];
+    expect(texts(passageChunks(groups, 0))).toEqual(["one two three, four."]);
+    // A beat after a bare word ends the breath-group chunk without a comma.
+    expect(texts(groupChunks(groups, 0))).toEqual(["one two", "three, four."]);
+  });
+
+  it("adds none after an abbreviation", () => {
+    for (const abbreviation of ["Dr", "Dr.", "Mr", "Ms.", "St", "etc", "vs", "e.g"]) {
+      const groups = [group(["I", "met", abbreviation], "micro"), group(["Smith", "today."], "breath")];
+      expect(texts(passageChunks(groups, 0))).toEqual([`I met ${abbreviation} Smith today.`]);
+    }
+  });
+
+  it("adds one after a possessive apostrophe and after a closing quote", () => {
+    const possessive = [group(["the", "clients’"], "micro"), group(["feedback", "matters."], "breath")];
+    expect(texts(passageChunks(possessive, 0))).toEqual(["the clients’, feedback matters."]);
+
+    const quoted = [group(["he", "said", "“hello”"], "breath"), group(["and", "left."], "breath")];
+    expect(texts(passageChunks(quoted, 0))).toEqual(["he said “hello”, and left."]);
+  });
+
+  it("adds none at the end of a request", () => {
+    // The only group, the last group of a passage, the group before a beat
+    // split and the group before a cut at the request cap all end a request.
+    expect(texts(passageChunks([group(["one", "two"], "micro")], 0))).toEqual(["one two"]);
+    expect(texts(passageChunks([group(["one", "two"], "micro"), group(["three", "four"], "breath")], 0))).toEqual([
+      "one two, three four",
+    ]);
+    expect(texts(passageChunks([group(["Wait", "for", "it,"], "beat"), group(["then", "go"], "micro")], 0))).toEqual([
+      "Wait for it,",
+      "then go",
+    ]);
+    expect(texts(groupChunks([group(["one", "two"], "breath"), group(["three", "four"], "micro")], 0))).toEqual([
+      "one two",
+      "three four",
+    ]);
+
+    // A 198-character group, a 200-character group and a 7-character sentence:
+    // the first sentence is exactly 400 with its comma, so the cut falls before
+    // the last sentence and not inside the first one.
+    const capped = [
+      group([...filler(19), "abcdefgh"], "micro"),
+      group(filler(20, "."), "breath"),
+      group(["Bye", "now"], "micro"),
+    ];
+    expect(texts(passageChunks(capped, 0))).toEqual([`${groupText(capped[0])}, ${groupText(capped[1])}`, "Bye now"]);
+  });
+
+  it("counts the comma against the request cap", () => {
+    const groups = [group([...filler(19), "abcdefgh"], "micro"), group(filler(20, "."), "breath")];
+    // 399 characters on the page, 400 with the comma: one request, at the cap.
+    expect(pageText(groups)).toHaveLength(TTS_REQUEST_MAX - 1);
+    expect(texts(passageChunks(groups, 0))).toEqual([`${groupText(groups[0])}, ${groupText(groups[1])}`]);
+    expect(texts(groupChunks(groups, 0))).toEqual([`${groupText(groups[0])}, ${groupText(groups[1])}`]);
+
+    // One character more and the comma takes the request over the cap.
+    const longer = [group(filler(20), "micro"), group(filler(20, "."), "breath")];
+    expect(pageText(longer)).toHaveLength(TTS_REQUEST_MAX);
+    for (const chunks of [passageChunks(longer, 0), groupChunks(longer, 0)]) {
+      expect(texts(chunks)).toEqual([groupText(longer[0]), groupText(longer[1])]);
+      expect(chunks.every((chunk) => chunk.text.length <= TTS_REQUEST_MAX)).toBe(true);
+    }
   });
 });

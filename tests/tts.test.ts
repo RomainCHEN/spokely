@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { normalizeTtsText, splitSpeechText, PLAY_CHUNK_CHARS } from "@/lib/speech";
+import { comparableWords, compareTranscript } from "@/lib/speech-verify";
+import { passageChunks } from "@/lib/score/playback";
 import { sentenceSpans, speechUnits } from "@/lib/score/speech-units";
 import { ttsLinkHints } from "@/lib/score/tts";
 import type { ParagraphScore, ScoreGroup } from "@/lib/score/types";
@@ -139,5 +141,28 @@ describe("ttsLinkHints", () => {
   it("does not invent a hint for an unmarked pair", () => {
     const g = group("Reword", "and", "rehearse.");
     expect(ttsLinkHints([g])).toEqual([]);
+  });
+});
+
+describe("a voice-facing comma in the request", () => {
+  const page = "kind of work at a larger scale.";
+  const request = "kind of work, at a larger scale.";
+
+  it("does not change the words the returned clip is checked against", () => {
+    expect(comparableWords(request)).toEqual(comparableWords(page));
+    expect(compareTranscript(request, page)).toMatchObject({ errors: 0, ok: true });
+    expect(compareTranscript(page, request)).toMatchObject({ errors: 0, ok: true });
+  });
+
+  it("is what a passage request carries, and still verifies against the page", () => {
+    const groups = [group("kind", "of", "work"), { ...group("at", "a", "larger", "scale."), pause: "micro" as const }];
+    const [chunk] = passageChunks(groups, 0);
+
+    expect(chunk.text).toBe(request);
+    expect(compareTranscript(chunk.text, page).ok).toBe(true);
+  });
+
+  it("survives the audio-only normalization after a possessive initialism", () => {
+    expect(normalizeTtsText("NYU's campus, and the rest.")).toBe("N.Y.U.'s campus, and the rest.");
   });
 });

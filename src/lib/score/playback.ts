@@ -1,4 +1,5 @@
 import type { Pause, ScoreGroup } from "./types";
+import { ABBREVIATIONS, bareWord } from "./lexicon";
 import { prosodyFromGroup, type TtsProsody } from "./tts-prosody";
 import { ttsLinkHints } from "./tts";
 import { splitSpeechText, TTS_REQUEST_MAX } from "@/lib/speech";
@@ -47,9 +48,10 @@ function isSalientPause(pause: Pause): boolean {
  * groups' word-level stress is not encoded in one instruction. Link hints are
  * computed across every group in the chunk, since they apply to its whole text.
  *
- * `TTS_REQUEST_MAX` is a hard cap: a chunk that would exceed it ends early at
- * the last group boundary, and a single group that alone exceeds it is split as
- * a defensive fallback (prosody on its first piece, pause on its last).
+ * `TTS_REQUEST_MAX` is a hard cap on the text the request sends, voice-facing
+ * commas included: a chunk that would exceed it ends early at the last group
+ * boundary, and a single group that alone exceeds it is split as a defensive
+ * fallback (prosody on its first piece, pause on its last).
  *
  * `firstGroupIndex` is the index of `groups[0]` within its paragraph (non-zero
  * for a sentence group), so each chunk's `lineIds` name the right score lines.
@@ -59,7 +61,6 @@ export function groupChunks(groups: ScoreGroup[], paragraphIndex?: number, first
   const chunks: PlaybackChunk[] = [];
   let pending: ScoreGroup[] = [];
   let pendingIds: string[] = [];
-  let pendingLength = 0;
   const lineId = (offset: number) =>
     paragraphIndex === undefined ? [] : [`${paragraphIndex}-${firstGroupIndex + offset}`];
 
@@ -67,7 +68,7 @@ export function groupChunks(groups: ScoreGroup[], paragraphIndex?: number, first
     if (!pending.length) return;
     const last = pending[pending.length - 1];
     chunks.push({
-      text: pending.map(groupText).join(" "),
+      text: requestText(pending),
       paragraphIndex,
       prosody: prosodyFromGroup(last),
       pause: last.pause,
@@ -76,7 +77,6 @@ export function groupChunks(groups: ScoreGroup[], paragraphIndex?: number, first
     });
     pending = [];
     pendingIds = [];
-    pendingLength = 0;
   };
 
   groups.forEach((group, offset) => {
@@ -99,9 +99,7 @@ export function groupChunks(groups: ScoreGroup[], paragraphIndex?: number, first
       });
       return;
     }
-    const joinedLength = pending.length ? pendingLength + 1 + text.length : text.length;
-    if (pending.length && joinedLength > TTS_REQUEST_MAX) flush();
-    pendingLength = pending.length ? pendingLength + 1 + text.length : text.length;
+    if (pending.length && requestText([...pending, group]).length > TTS_REQUEST_MAX) flush();
     pending.push(group);
     pendingIds.push(...lineId(offset));
     if (isSalientPause(group.pause)) flush();
@@ -116,26 +114,77 @@ function endsClause(group: ScoreGroup): boolean {
   return /[,;:—.!?…]$/u.test(last.replace(/[”"’')\]]+$/u, ""));
 }
 
+/** Any punctuation the voice can pause at that ends a group, closing quotes included. */
+function endsWithPunctuation(group: ScoreGroup): boolean {
+  const last = group.tokens[group.tokens.length - 1]?.text ?? "";
+  return /[,.;:!?…—–-]["'”’)\]]*$/u.test(last);
+}
+
+/**
+ * Punctuation that opens the next group and already marks the pause there: a
+ * dash, an ellipsis, a closing quote or bracket, or a mark standing alone. An
+ * opening quote or bracket does not mark a pause.
+ */
+const PAUSE_MARK_FIRST = /^[,.;:!?…—–)\]}”’-]/u;
+
+/**
+ * Whether the voice is given a comma of its own after `group`, which is
+ * followed by `next` in the same request. The score pauses here (micro or
+ * breath) and the script has no punctuation at the boundary for the voice to
+ * pause at, so the request gets one. A boundary the script punctuates on
+ * either side gets nothing, and so does an abbreviation ("Dr", "etc"): a comma
+ * after a title reads as a break inside a name. A `none` pause is not a pause,
+ * and a `beat` is never left to the voice.
+ */
+function needsVoiceComma(group: ScoreGroup, next: ScoreGroup): boolean {
+  if (group.pause !== "micro" && group.pause !== "breath") return false;
+  if (endsWithPunctuation(group)) return false;
+  const last = group.tokens[group.tokens.length - 1]?.text ?? "";
+  if (ABBREVIATIONS.has(bareWord(last))) return false;
+  return !PAUSE_MARK_FIRST.test(next.tokens[0]?.text ?? "");
+}
+
+/**
+ * The text one request sends for `groups`: every group's words, with a comma
+ * after each group `needsVoiceComma` accepts, except the last one. The last
+ * group ends the request and the gap after it is inserted at playback time
+ * (`pauseGapMs`), so it needs no comma.
+ *
+ * Voice-facing only. The page renders `group.tokens`, which are never touched,
+ * and the check on the returned clip compares words (`comparableWords` in
+ * `speech-verify.ts` ignores punctuation), so neither is affected.
+ */
+function requestText(groups: ScoreGroup[]): string {
+  return groups
+    .map((group, index) =>
+      index < groups.length - 1 && needsVoiceComma(group, groups[index + 1]) ? `${groupText(group)},` : groupText(group),
+    )
+    .join(" ");
+}
+
 /**
  * Passage chunks: the request shape playback uses. A passage (a paragraph, or
  * a run of sentences inside one) is one TTS request, so the voice reads it as
  * continuous speech and puts its own pauses at the punctuation. Measured against
  * one request per breath group, this sounded more natural and ran shorter.
  *
- * A chunk carries the text of all its groups, link hints across all of them,
- * the prosody of its LAST group (tone is clause-final, and word-level stress is
- * a best-effort nudge anyway) and that group's pause, which `pauseGapMs` turns
- * into the gap after the clip. Inside a chunk, `micro` and `breath` pauses are
- * left to the voice; only the gap after the chunk is deterministic.
+ * A chunk carries the text of all its groups (`requestText`: a voice-facing
+ * comma where the score pauses and the script has no punctuation), link hints
+ * across all of them, the prosody of its LAST group (tone is clause-final, and
+ * word-level stress is a best-effort nudge anyway) and that group's pause,
+ * which `pauseGapMs` turns into the gap after the clip. Inside a chunk, `micro`
+ * and `breath` pauses are left to the voice; only the gap after the chunk is
+ * deterministic.
  *
  * A chunk ends earlier than the end of the passage in two cases:
  * - A `beat` pause (the score's deliberate dramatic pause, which the voice
  *   never makes on its own) after a group whose last token ends in sentence or
  *   clause punctuation. The next clip then starts at a clause boundary; clips
  *   that start mid-phrase get misread. A beat after a bare word does not split.
- * - The text would exceed `TTS_REQUEST_MAX`. The cut falls only at a sentence
- *   end (`endsSentence`, which knows "Dr."), packing whole sentences greedily.
- *   A single sentence longer than the cap falls back to `groupChunks`.
+ * - The text would exceed `TTS_REQUEST_MAX`, voice-facing commas included. The
+ *   cut falls only at a sentence end (`endsSentence`, which knows "Dr."),
+ *   packing whole sentences greedily. A single sentence longer than the cap
+ *   falls back to `groupChunks`.
  *
  * `firstGroupIndex` is the index of `groups[0]` within its paragraph (non-zero
  * for a sentence unit), so `lineIds` name the right score lines. Line ids are
@@ -145,14 +194,12 @@ function endsClause(group: ScoreGroup): boolean {
  */
 export function passageChunks(groups: ScoreGroup[], paragraphIndex?: number, firstGroupIndex = 0): PlaybackChunk[] {
   const chunks: PlaybackChunk[] = [];
-  const texts = groups.map(groupText);
-  const length = (from: number, to: number) =>
-    texts.slice(from, to).reduce((sum, text) => sum + text.length, 0) + Math.max(0, to - from - 1);
+  const length = (from: number, to: number) => requestText(groups.slice(from, to)).length;
   const build = (from: number, to: number): PlaybackChunk => {
     const slice = groups.slice(from, to);
     const last = slice[slice.length - 1];
     return {
-      text: texts.slice(from, to).join(" "),
+      text: requestText(slice),
       paragraphIndex,
       prosody: prosodyFromGroup(last),
       pause: last.pause,
