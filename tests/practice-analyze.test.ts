@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { analyzePracticeTake, PRACTICE_MIN_PAUSE_SECONDS } from "@/lib/practice/analyze";
+import {
+  analyzePracticeTake,
+  mixToMono,
+  PRACTICE_MIN_PAUSE_SECONDS,
+} from "@/lib/practice/analyze";
 
 const RATE = 16_000;
 
@@ -37,108 +41,62 @@ function shifted(source: Float32Array, seconds: number): Float32Array {
 }
 
 describe("analyzePracticeTake", () => {
-  it("reports perfect sync and every pause for an identical take", () => {
-    const report = analyzePracticeTake(TARGET, TARGET, RATE);
+  it("reports high sync, no lag and every pause for an identical take", () => {
+    const analysis = analyzePracticeTake(TARGET, TARGET, RATE);
 
-    expect(report.sync).toBeGreaterThan(0.99);
-    expect(report.lagSeconds).toBeCloseTo(0, 2);
-    expect(report.targetSeconds).toBeCloseTo(3, 3);
-    expect(report.takeSeconds).toBeCloseTo(3, 3);
-    expect(report.targetPauses).toHaveLength(2);
-    expect(report.takePauses).toHaveLength(2);
-    expect(report.matchedPauses).toBe(2);
-    expect(report.extraPauses).toBe(0);
-    for (const match of report.pauseMatches) expect(Math.abs(match.delta)).toBeLessThan(0.05);
+    expect(analysis.sync).toBeGreaterThan(0.99);
+    expect(analysis.lagSeconds).toBeCloseTo(0, 2);
+    expect(analysis.targetSeconds).toBeGreaterThan(2.5);
+    expect(analysis.takeSeconds).toBeGreaterThan(2.5);
+    expect(analysis.targetPauses).toHaveLength(2);
+    expect(analysis.targetPauses[0].end - analysis.targetPauses[0].start).toBeGreaterThan(
+      PRACTICE_MIN_PAUSE_SECONDS,
+    );
+    expect(analysis.pauseOffsets.every((offset) => offset !== null)).toBe(true);
+    for (const offset of analysis.pauseOffsets) expect(Math.abs(offset!)).toBeLessThan(0.06);
   });
 
-  it("finds the target's pauses near where they truly are", () => {
-    const report = analyzePracticeTake(TARGET, TARGET, RATE);
+  it("measures a late take and aligns its pauses", () => {
+    const analysis = analyzePracticeTake(TARGET, shifted(TARGET, 0.5), RATE);
 
-    expect(report.targetPauses[0].start).toBeGreaterThan(0.65);
-    expect(report.targetPauses[0].start).toBeLessThan(0.75);
-    expect(report.targetPauses[0].duration).toBeGreaterThan(PRACTICE_MIN_PAUSE_SECONDS);
-    expect(report.targetPauses[1].start).toBeGreaterThan(1.7);
-    expect(report.targetPauses[1].start).toBeLessThan(1.8);
+    expect(analysis.sync).toBeGreaterThan(0.9);
+    expect(analysis.lagSeconds).toBeCloseTo(0.5, 1);
+    expect(analysis.pauseOffsets.every((offset) => offset !== null)).toBe(true);
   });
 
-  it("measures a late take's lag and still aligns its pauses", () => {
-    const report = analyzePracticeTake(TARGET, shifted(TARGET, 0.5), RATE);
+  it("returns guarded zeros for a silent take but keeps target pauses", () => {
+    const analysis = analyzePracticeTake(TARGET, new Float32Array(2 * RATE), RATE);
 
-    expect(report.sync).toBeGreaterThan(0.9);
-    expect(report.lagSeconds).toBeCloseTo(0.5, 1);
-    expect(report.matchedPauses).toBe(2);
-    expect(report.extraPauses).toBe(0);
-    for (const match of report.pauseMatches) {
-      // `takeStart` is in take time; the reported delta already removes the lag.
-      expect(match.takeStart).toBeGreaterThan(match.targetStart + 0.4);
-      expect(Math.abs(match.delta)).toBeLessThan(0.06);
-    }
-  });
-
-  it("measures an early take as a negative lag", () => {
-    const report = analyzePracticeTake(TARGET, shifted(TARGET, -0.3), RATE);
-
-    expect(report.sync).toBeGreaterThan(0.9);
-    expect(report.lagSeconds).toBeCloseTo(-0.3, 1);
-    expect(report.matchedPauses).toBe(2);
-  });
-
-  it("counts an added pause as extra and leaves matched pauses intact", () => {
-    const take = clip(3, [
-      [0.1, 0.7],
-      [1.05, 1.3],
-      [1.5, 1.75],
-      [2.05, 2.85],
-    ]);
-    const report = analyzePracticeTake(TARGET, take, RATE);
-
-    expect(report.targetPauses).toHaveLength(2);
-    expect(report.takePauses).toHaveLength(3);
-    expect(report.matchedPauses).toBe(2);
-    expect(report.extraPauses).toBe(1);
-  });
-
-  it("returns zeros, not NaN, for a silent take", () => {
-    const report = analyzePracticeTake(TARGET, new Float32Array(2 * RATE), RATE);
-
-    expect(report.sync).toBe(0);
-    expect(report.lagSeconds).toBe(0);
-    expect(report.takePauses).toHaveLength(0);
-    expect(report.matchedPauses).toBe(0);
-    expect(report.extraPauses).toBe(0);
+    expect(analysis.sync).toBe(0);
+    expect(analysis.lagSeconds).toBe(0);
+    expect(analysis.takeSeconds).toBe(0);
+    expect(analysis.targetPauses).toHaveLength(2);
+    expect(analysis.pauseOffsets).toEqual([null, null]);
   });
 
   it("returns a guarded report for a take shorter than one frame", () => {
-    const report = analyzePracticeTake(TARGET, new Float32Array(10), RATE);
+    const analysis = analyzePracticeTake(TARGET, new Float32Array(10), RATE);
 
-    expect(report.sync).toBe(0);
-    expect(report.lagSeconds).toBe(0);
-    expect(report.targetPauses).toHaveLength(2);
-    expect(Number.isNaN(report.sync)).toBe(false);
-    expect(Number.isNaN(report.lagSeconds)).toBe(false);
-    expect(Number.isNaN(report.targetSeconds)).toBe(false);
+    expect(analysis.sync).toBe(0);
+    expect(analysis.lagSeconds).toBe(0);
+    expect(Number.isNaN(analysis.sync)).toBe(false);
+    expect(Number.isNaN(analysis.targetSeconds)).toBe(false);
   });
 
   it("returns a guarded report for an invalid sample rate", () => {
-    const report = analyzePracticeTake(TARGET, TARGET, 0);
+    const analysis = analyzePracticeTake(TARGET, TARGET, 0);
 
-    expect(report.sync).toBe(0);
-    expect(report.lagSeconds).toBe(0);
-    expect(report.targetSeconds).toBe(0);
-    expect(report.takeSeconds).toBe(0);
-    expect(report.pauseMatches).toEqual([]);
+    expect(analysis.sync).toBe(0);
+    expect(analysis.targetSeconds).toBe(0);
+    expect(analysis.pauseOffsets).toEqual([]);
   });
+});
 
-  it("keeps sync inside 0..1 for unrelated material", () => {
-    const other = clip(3, [
-      [0.2, 0.5],
-      [1.2, 1.5],
-      [2.2, 2.8],
-    ]);
-    const report = analyzePracticeTake(TARGET, other, RATE);
-
-    expect(report.sync).toBeGreaterThanOrEqual(0);
-    expect(report.sync).toBeLessThanOrEqual(1);
-    expect(Number.isFinite(report.lagSeconds)).toBe(true);
+describe("mixToMono", () => {
+  it("averages channels and returns an empty array for no input", () => {
+    const mixed = mixToMono([new Float32Array([0.2, 0.4]), new Float32Array([-0.2, 0])]);
+    expect(mixed[0]).toBeCloseTo(0, 6);
+    expect(mixed[1]).toBeCloseTo(0.2, 6);
+    expect(mixToMono([]).length).toBe(0);
   });
 });

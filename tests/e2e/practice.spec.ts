@@ -1,4 +1,5 @@
 import { test, expect } from "@playwright/test";
+import AxeBuilder from "@axe-core/playwright";
 import { DEMO_SCORE, DEMO_SCRIPT } from "../../src/lib/demo";
 import type { Score } from "../../src/lib/score/types";
 
@@ -129,17 +130,31 @@ test("practice: listen, shadow with a fake mic, analyze, and replay", async ({ p
   await expect(dialog.getByText(/Headphones recommended/i)).toBeVisible();
   await expect(dialog.getByText(/stays in this browser/i)).toBeVisible();
 
-  await dialog.getByRole("button", { name: /Start shadowing/i }).click();
+  // Listening highlights the followed line, then advances to the next one.
+  await dialog.getByRole("button", { name: /Listen to the example/i }).click();
+  await expect(dialog.locator('[data-practice-line][data-active="true"]')).toHaveCount(1);
+  await expect(dialog.locator('[data-practice-line="1"][data-active="true"]')).toHaveCount(1, { timeout: 5_000 });
+  await dialog.getByRole("button", { name: /Stop playback/i }).click();
+
+  // The start control takes focus when the clip is ready, so Space begins.
+  await expect(dialog.getByRole("button", { name: /Start shadowing/i })).toBeFocused();
+  await page.keyboard.press("Space");
 
   await expect(dialog.getByText("This take", { exact: true }).first()).toBeVisible({ timeout: 20_000 });
   await expect(dialog.getByText("Timing match", { exact: true })).toBeVisible();
   await expect(dialog.getByText(/^\d+%$/)).toBeVisible();
+  await expect(dialog.getByText("Timeline", { exact: true })).toBeVisible();
+  await expect(dialog.locator("svg[role=img]")).toHaveCount(2);
+  await expect(dialog.getByRole("button", { name: /Play both together/i })).toBeVisible();
   await expect(dialog.getByRole("button", { name: /My recording/i })).toBeVisible();
-  await expect(dialog.getByRole("button", { name: /Mixed/i })).toBeVisible();
   await expect(dialog.getByText(/Attempt 1/)).toBeVisible();
   await expect(dialog.getByText(/Why this is here/i)).toBeVisible();
 
+  const accessibility = await new AxeBuilder({ page }).include('[role="dialog"]').analyze();
+  expect(accessibility.violations).toEqual([]);
+
   await dialog.getByRole("button", { name: /My recording/i }).click();
+  await expect(dialog.getByRole("button", { name: /My recording/i })).toHaveAttribute("aria-pressed", "true");
   await page.keyboard.press("Escape");
   await expect(page.getByRole("dialog")).toHaveCount(0);
 });
@@ -156,5 +171,27 @@ test("practice: a denied microphone shows a recoverable message", async ({ page 
   const dialog = await scoreAndOpenPractice(page);
   await dialog.getByRole("button", { name: /Start shadowing/i }).click();
   await expect(dialog.getByText(/Microphone access was blocked/i)).toBeVisible();
-  await expect(dialog.getByRole("button", { name: /Shadow again/i })).toBeVisible();
+  await expect(dialog.getByRole("button", { name: /Try again/i })).toBeVisible();
+});
+
+test("practice: the result fits a 390px phone without sideways scroll", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await installRecordableMic(page);
+  const dialog = await scoreAndOpenPractice(page);
+  await dialog.getByRole("button", { name: /Start shadowing/i }).click();
+  await expect(dialog.getByText("This take", { exact: true }).first()).toBeVisible({ timeout: 20_000 });
+
+  const metrics = await page.evaluate(() => {
+    const buttons = Array.from(document.querySelectorAll<HTMLElement>('[role="dialog"] button'));
+    return {
+      viewport: window.innerWidth,
+      scrollWidth: document.documentElement.scrollWidth,
+      buttons: buttons.map((button) => ({
+        height: button.getBoundingClientRect().height,
+        text: (button.textContent ?? "").replace(/\s+/g, " ").trim().slice(0, 40),
+      })),
+    };
+  });
+  expect(metrics.scrollWidth).toBeLessThanOrEqual(metrics.viewport);
+  for (const button of metrics.buttons) expect(button.height, button.text).toBeGreaterThanOrEqual(43.5);
 });

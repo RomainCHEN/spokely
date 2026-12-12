@@ -1,82 +1,76 @@
 /**
- * Client-side comparison of one RSI (repetitive synchronous imitation) take
- * with the reference clip. Pure functions over decoded mono PCM: no DOM, no
- * network, no provider calls, so Vitest can drive it with synthetic signals.
+ * PROVISIONAL analysis for the RSI practice panel.
+ *
+ * This file is a temporary implementation written to the shared interface so
+ * the UI can be built and tested now. It will be replaced by the shared
+ * analysis module (a separate PR); the UI imports only `analyzePracticeTake`
+ * and `mixToMono` from this path.
  *
  * The comparison is deliberately about timing, not accent. It measures how
- * closely the amplitude envelope of the take follows the target (a normalized
- * cross-correlation peak) and whether the target's pauses reappear in the take
- * at roughly the same places. It never scores pronunciation or "native-ness".
+ * closely the amplitude envelope of the take follows the target and whether
+ * the target's pauses reappear in the take at roughly the same places.
  */
 
 /** A silent run inside a clip, in seconds from the start of that clip. */
 export interface PracticePause {
   start: number;
   end: number;
-  duration: number;
 }
 
-export interface PracticePauseMatch {
-  /** Start of the target pause, in target seconds. */
-  targetStart: number;
-  /** Start of the take pause, in take seconds (not yet shifted by the lag). */
-  takeStart: number;
-  /** `(takeStart - lagSeconds) - targetStart`: 0 means perfectly aligned. */
-  delta: number;
-}
-
-export interface PracticeReport {
-  /** 0..1 normalized envelope cross-correlation peak. */
+export interface PracticeTakeAnalysis {
+  /** 0..1 envelope cross-correlation peak. */
   sync: number;
-  /** Take offset vs target at the best lag, in seconds. Positive: take is late. */
+  /** Take first sound vs target first sound, in seconds. Negative: take is earlier. */
   lagSeconds: number;
+  /** Target first sound to last sound, in seconds. */
   targetSeconds: number;
+  /** Take first sound to last sound, in seconds. */
   takeSeconds: number;
   targetPauses: PracticePause[];
   takePauses: PracticePause[];
-  /** Number of target pauses that found a take pause within the match window. */
-  matchedPauses: number;
-  /** Take pauses left without a target pause. */
-  extraPauses: number;
-  pauseMatches: PracticePauseMatch[];
+  /**
+   * For each target pause, the start difference to the nearest take pause
+   * after aligning by `lagSeconds`, or null when the nearest is over 0.6 s
+   * away.
+   */
+  pauseOffsets: Array<number | null>;
+  /**
+   * Optional. True when the take looks like it captured the reference from a
+   * speaker instead of the learner; the sync value is then not trustworthy.
+   */
+  leakSuspected?: boolean;
 }
 
 /** RMS envelope frame length, in seconds. */
 export const PRACTICE_FRAME_SECONDS = 0.02;
 /** RMS envelope hop, in seconds. */
 export const PRACTICE_HOP_SECONDS = 0.01;
-/**
- * A frame is silent when it sits this far below the clip's own speech level
- * (the 90th percentile of frame RMS). -42 dB is inside the suggested -40..-45
- * dB band and forgiving of room tone from a laptop microphone.
- */
+/** A frame is silent this far below the clip's own speech level (90th percentile). */
 export const PRACTICE_SILENCE_DB = -42;
 /** Shortest run counted as a pause. */
-export const PRACTICE_MIN_PAUSE_SECONDS = 0.15;
+export const PRACTICE_MIN_PAUSE_SECONDS = 0.2;
 /** Pauses starting or ending this close to a clip edge are edge silence, not pauses. */
 export const PRACTICE_EDGE_IGNORE_SECONDS = 0.2;
-/** A target pause matches a take pause when their midpoints are this close after alignment. */
-export const PRACTICE_PAUSE_MATCH_SECONDS = 0.35;
-/** Widest lag searched. Also capped at one target length, so a short clip cannot drift forever. */
+/** A target pause matches a take pause when starts are this close after alignment. */
+export const PRACTICE_PAUSE_MATCH_SECONDS = 0.6;
+/** Widest lag searched. Also capped at one target length. */
 export const PRACTICE_MAX_LAG_SECONDS = 2.5;
 /** Quantile of frame RMS treated as the clip's speech level. */
 export const PRACTICE_SPEECH_QUANTILE = 0.9;
-/**
- * The correlation search must see at least this much overlapping audio, so a
- * huge lag cannot "match" a couple of frames by chance.
- */
+/** The correlation search must see at least this much overlapping audio. */
 export const PRACTICE_MIN_OVERLAP_SECONDS = 0.1;
 
 interface Envelope {
   values: Float64Array;
-  frameSamples: number;
-  hopSamples: number;
-  sampleRate: number;
-  /** Whole-clip length in seconds, including any frames omitted from the tail. */
-  seconds: number;
+  audioSeconds: number;
 }
 
-function emptyReport(targetSeconds: number, takeSeconds: number): PracticeReport {
+interface Bounds {
+  start: number;
+  end: number;
+}
+
+function emptyAnalysis(targetSeconds = 0, takeSeconds = 0): PracticeTakeAnalysis {
   return {
     sync: 0,
     lagSeconds: 0,
@@ -84,15 +78,24 @@ function emptyReport(targetSeconds: number, takeSeconds: number): PracticeReport
     takeSeconds,
     targetPauses: [],
     takePauses: [],
-    matchedPauses: 0,
-    extraPauses: 0,
-    pauseMatches: [],
+    pauseOffsets: [],
   };
 }
 
-function secondsOf(signal: Float32Array, sampleRate: number): number {
-  if (!(sampleRate > 0) || !Number.isFinite(sampleRate)) return 0;
-  return signal.length / sampleRate;
+/** Average channels into one mono signal. Returns an empty array for no input. */
+export function mixToMono(channels: Float32Array[]): Float32Array {
+  if (!channels.length) return new Float32Array(0);
+  let length = 0;
+  for (const channel of channels) length = Math.max(length, channel.length);
+  const out = new Float32Array(length);
+  for (const channel of channels) {
+    for (let i = 0; i < channel.length; i += 1) {
+      const sample = channel[i];
+      if (Number.isFinite(sample)) out[i] += sample;
+    }
+  }
+  for (let i = 0; i < out.length; i += 1) out[i] /= channels.length;
+  return out;
 }
 
 /** Root-mean-square amplitude of fixed frames, 10 ms apart. */
@@ -102,7 +105,8 @@ function rmsEnvelope(signal: Float32Array, sampleRate: number): Envelope | null 
   if (signal.length < frameSamples) return null;
   const count = Math.floor((signal.length - frameSamples) / hopSamples) + 1;
   if (count < 2) return null;
-
+  const hopSeconds = hopSamples / sampleRate;
+  const frameSeconds = frameSamples / sampleRate;
   const values = new Float64Array(count);
   for (let frame = 0; frame < count; frame += 1) {
     const from = frame * hopSamples;
@@ -114,7 +118,7 @@ function rmsEnvelope(signal: Float32Array, sampleRate: number): Envelope | null 
     }
     values[frame] = Math.sqrt(sum / (to - from));
   }
-  return { values, frameSamples, hopSamples, sampleRate, seconds: signal.length / sampleRate };
+  return { values, audioSeconds: (count - 1) * hopSeconds + frameSeconds };
 }
 
 function quantile(values: Float64Array, q: number): number {
@@ -124,30 +128,52 @@ function quantile(values: Float64Array, q: number): number {
   return sorted[index];
 }
 
+function silenceThreshold(values: Float64Array): number {
+  const level = quantile(values, PRACTICE_SPEECH_QUANTILE);
+  // A clip with no audible speech has no meaningful pause structure.
+  if (!(level > 1e-6) || !Number.isFinite(level)) return 0;
+  return level * 10 ** (PRACTICE_SILENCE_DB / 20);
+}
+
+/** First and last audible frames, in seconds from the start of the clip. */
+function speechBounds(values: Float64Array, threshold: number): Bounds | null {
+  if (!(threshold > 0)) return null;
+  const hopSeconds = PRACTICE_HOP_SECONDS;
+  const frameSeconds = PRACTICE_FRAME_SECONDS;
+  let first = -1;
+  let last = -1;
+  for (let frame = 0; frame < values.length; frame += 1) {
+    if (values[frame] <= threshold) continue;
+    if (first < 0) first = frame;
+    last = frame;
+  }
+  if (first < 0) return null;
+  return {
+    start: first * hopSeconds,
+    end: last * hopSeconds + frameSeconds,
+  };
+}
+
 /** Silence runs in seconds, relative to the clip's own speech level. */
 function findPauses(envelope: Envelope): PracticePause[] {
-  const level = quantile(envelope.values, PRACTICE_SPEECH_QUANTILE);
-  // A clip with no audible speech has no meaningful pause structure.
-  if (!(level > 1e-6) || !Number.isFinite(level)) return [];
-  const threshold = level * 10 ** (PRACTICE_SILENCE_DB / 20);
-  const { values, hopSamples, frameSamples, sampleRate, seconds } = envelope;
-
+  const threshold = silenceThreshold(envelope.values);
+  if (!(threshold > 0)) return [];
+  const { values, audioSeconds } = envelope;
+  const hopSeconds = PRACTICE_HOP_SECONDS;
+  const frameSeconds = PRACTICE_FRAME_SECONDS;
   const pauses: PracticePause[] = [];
   let runStart = -1;
   const flush = (endFrameExclusive: number) => {
     if (runStart < 0) return;
-    const start = (runStart * hopSamples) / sampleRate;
-    // A run of frames ends where its last frame's window ends.
-    const end = ((endFrameExclusive - 1) * hopSamples + frameSamples) / sampleRate;
-    const duration = end - start;
+    const start = runStart * hopSeconds;
+    const end = (endFrameExclusive - 1) * hopSeconds + frameSeconds;
     runStart = -1;
-    if (duration < PRACTICE_MIN_PAUSE_SECONDS) return;
+    if (end - start < PRACTICE_MIN_PAUSE_SECONDS) return;
     // Edge silence is the clip's own boundary, not a pause the learner made.
     if (start < PRACTICE_EDGE_IGNORE_SECONDS) return;
-    if (end > seconds - PRACTICE_EDGE_IGNORE_SECONDS) return;
-    pauses.push({ start, end, duration });
+    if (end > audioSeconds - PRACTICE_EDGE_IGNORE_SECONDS) return;
+    pauses.push({ start, end });
   };
-
   for (let frame = 0; frame < values.length; frame += 1) {
     if (values[frame] <= threshold) {
       if (runStart < 0) runStart = frame;
@@ -159,7 +185,7 @@ function findPauses(envelope: Envelope): PracticePause[] {
   return pauses;
 }
 
-/** Zero-mean Pearson correlation over the given aligned windows. */
+/** Zero-mean Pearson correlation of the target and take envelopes at `shift`. */
 function correlation(target: Float64Array, take: Float64Array, start: number, end: number, shift: number): number {
   const count = end - start;
   if (count < 2) return 0;
@@ -186,116 +212,82 @@ function correlation(target: Float64Array, take: Float64Array, start: number, en
   return Number.isFinite(value) ? value : 0;
 }
 
-/**
- * Best normalized envelope correlation and the lag that produces it.
- * `shift` is in frames: take frame `i + shift` is compared with target frame
- * `i`, so a positive shift means the take is late.
- */
-function bestLag(target: Envelope, take: Envelope): { sync: number; lagSeconds: number } {
-  const hopSeconds = target.hopSamples / target.sampleRate;
-  const targetSeconds = target.seconds;
-  const maxLagSeconds = Math.min(PRACTICE_MAX_LAG_SECONDS, Math.max(0.25, targetSeconds));
-  const maxShift = Math.floor(maxLagSeconds / hopSeconds);
-  const minOverlapFrames = Math.max(4, Math.ceil(PRACTICE_MIN_OVERLAP_SECONDS / hopSeconds));
-  // Overlap-only correlation can peak on a few matching frames at an extreme
-  // lag, so lag selection is weighted by how much of the longer clip overlaps.
-  // `sync` below still reports the plain normalized correlation at that lag.
-  const longer = Math.max(target.values.length, take.values.length);
+/** Peak normalized envelope correlation over a plausible lag range. */
+function syncPeak(target: Envelope, take: Envelope): number {
+  const targetFrames = target.values.length;
+  const takeFrames = take.values.length;
+  const maxLagSeconds = Math.min(PRACTICE_MAX_LAG_SECONDS, Math.max(0.25, target.audioSeconds));
+  const maxShift = Math.floor(maxLagSeconds / PRACTICE_HOP_SECONDS);
+  const minOverlapFrames = Math.max(4, Math.ceil(PRACTICE_MIN_OVERLAP_SECONDS / PRACTICE_HOP_SECONDS));
+  const longer = Math.max(targetFrames, takeFrames);
 
-  let best = { sync: 0, shift: 0, score: 0 };
+  let best = { sync: 0, score: 0 };
   for (let shift = -maxShift; shift <= maxShift; shift += 1) {
     const start = Math.max(0, -shift);
-    const end = Math.min(target.values.length, take.values.length - shift);
+    const end = Math.min(targetFrames, takeFrames - shift);
     const overlap = end - start;
     if (overlap < minOverlapFrames) continue;
     const value = correlation(target.values, take.values, start, end, shift);
+    // Weight by overlap so a few matching frames at an extreme lag cannot win.
     const score = value * (overlap / longer);
-    if (score > best.score) best = { sync: value, shift, score };
+    if (score > best.score) best = { sync: value, score };
   }
-  const sync = Math.max(0, Math.min(1, best.sync));
-  return { sync, lagSeconds: best.shift * hopSeconds };
+  return Math.max(0, Math.min(1, best.sync));
 }
 
 /**
  * Compare one take with the target clip.
  *
  * - `sync` is the peak of a zero-mean normalized cross-correlation of the two
- *   RMS envelopes, searched over ±min(2.5 s, target length), and clamped to
- *   0..1. Silence-only or too-short input yields 0, never NaN.
- * - `lagSeconds` is the take offset at that peak (positive: take is late).
- * - Pauses are silent runs at least 150 ms long, at least 42 dB below the
- *   clip's own speech level, ignoring the first and last 200 ms.
- * - A target pause matches a take pause when their midpoints are within
- *   350 ms after shifting the take by `lagSeconds`; matching is one-to-one.
+ *   RMS envelopes over ±min(2.5 s, target length), clamped 0..1.
+ * - `lagSeconds` is the take's first audible sound minus the target's first
+ *   audible sound.
+ * - Pauses are silent runs at least 200 ms long and 42 dB below the clip's own
+ *   speech level, ignoring the first and last 200 ms.
+ * - `pauseOffsets` walks the target pauses and reports the start difference to
+ *   the nearest take pause after aligning by `lagSeconds`; over 0.6 s is null.
  */
 export function analyzePracticeTake(
   target: Float32Array,
   take: Float32Array,
   sampleRate: number,
-): PracticeReport {
-  const targetSeconds = secondsOf(target, sampleRate);
-  const takeSeconds = secondsOf(take, sampleRate);
-  if (!(sampleRate > 0) || !Number.isFinite(sampleRate)) return emptyReport(targetSeconds, takeSeconds);
+): PracticeTakeAnalysis {
+  if (!(sampleRate > 0) || !Number.isFinite(sampleRate)) return emptyAnalysis();
 
   const targetEnvelope = rmsEnvelope(target, sampleRate);
-  if (!targetEnvelope) return emptyReport(targetSeconds, takeSeconds);
-  const targetPauses = findPauses(targetEnvelope);
-
   const takeEnvelope = rmsEnvelope(take, sampleRate);
-  // A take too short to frame has nothing to correlate, but the target's own
-  // pauses are still useful to the caller.
-  if (!takeEnvelope) return { ...emptyReport(targetSeconds, takeSeconds), targetPauses };
+  if (!targetEnvelope) return emptyAnalysis();
+
+  const targetPauses = findPauses(targetEnvelope);
+  if (!takeEnvelope) {
+    return { ...emptyAnalysis(), targetPauses, pauseOffsets: targetPauses.map(() => null) };
+  }
+
+  const targetThreshold = silenceThreshold(targetEnvelope.values);
+  const takeThreshold = silenceThreshold(takeEnvelope.values);
+  const targetBounds = speechBounds(targetEnvelope.values, targetThreshold);
+  const takeBounds = speechBounds(takeEnvelope.values, takeThreshold);
+  const targetSeconds = targetBounds ? targetBounds.end - targetBounds.start : 0;
+  const takeSeconds = takeBounds ? takeBounds.end - takeBounds.start : 0;
+  const lagSeconds = targetBounds && takeBounds ? takeBounds.start - targetBounds.start : 0;
 
   const takePauses = findPauses(takeEnvelope);
-  const { sync, lagSeconds } = bestLag(targetEnvelope, takeEnvelope);
-
-  interface Candidate {
-    targetIndex: number;
-    takeIndex: number;
-    match: PracticePauseMatch;
-    distance: number;
-  }
-  const candidates: Candidate[] = [];
-  targetPauses.forEach((targetPause, targetIndex) => {
-    const targetMid = (targetPause.start + targetPause.end) / 2;
-    takePauses.forEach((takePause, takeIndex) => {
-      const alignedMid = (takePause.start + takePause.end) / 2 - lagSeconds;
-      const distance = Math.abs(alignedMid - targetMid);
-      if (distance > PRACTICE_PAUSE_MATCH_SECONDS) return;
-      candidates.push({
-        targetIndex,
-        takeIndex,
-        distance,
-        match: {
-          targetStart: targetPause.start,
-          takeStart: takePause.start,
-          delta: takePause.start - lagSeconds - targetPause.start,
-        },
-      });
-    });
+  const pauseOffsets = targetPauses.map((targetPause) => {
+    let nearest: number | null = null;
+    for (const takePause of takePauses) {
+      const difference = takePause.start - lagSeconds - targetPause.start;
+      if (nearest === null || Math.abs(difference) < Math.abs(nearest)) nearest = difference;
+    }
+    return nearest !== null && Math.abs(nearest) <= PRACTICE_PAUSE_MATCH_SECONDS ? nearest : null;
   });
 
-  candidates.sort((a, b) => a.distance - b.distance);
-  const usedTargets = new Set<number>();
-  const usedTakes = new Set<number>();
-  const pauseMatches: PracticePauseMatch[] = [];
-  for (const candidate of candidates) {
-    if (usedTargets.has(candidate.targetIndex) || usedTakes.has(candidate.takeIndex)) continue;
-    usedTargets.add(candidate.targetIndex);
-    usedTakes.add(candidate.takeIndex);
-    pauseMatches.push(candidate.match);
-  }
-  pauseMatches.sort((a, b) => a.targetStart - b.targetStart);
-
   return {
-    sync,
+    sync: syncPeak(targetEnvelope, takeEnvelope),
     lagSeconds,
     targetSeconds,
     takeSeconds,
     targetPauses,
     takePauses,
-    matchedPauses: pauseMatches.length,
-    extraPauses: takePauses.length - pauseMatches.length,
-    pauseMatches,
+    pauseOffsets,
   };
 }
