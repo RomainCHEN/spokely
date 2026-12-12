@@ -4,6 +4,7 @@ import { mp3Seconds } from "@/lib/audio-duration";
 import { normalizeTtsText } from "@/lib/speech";
 import { comparableWords, compareTranscript, maxClipSeconds } from "@/lib/speech-verify";
 import { isPresetId, type PresetId } from "@/lib/score/presets";
+import { stripFullLineTags } from "@/lib/score/full-line-prosody";
 import { buildProsodyClause, type TtsProsody } from "@/lib/score/tts-prosody";
 import { DEFAULT_TTS_VOICE, normalizeTtsVoice, TTS_VOICE_IDS, type TtsVoice } from "@/lib/voices";
 
@@ -17,6 +18,13 @@ export interface TtsOptions {
   hints?: string[];
   preset?: string;
   prosody?: TtsProsody;
+  /**
+   * `text` carries the B1 inline tag `(emphasized)` before non-final groups'
+   * nuclei. The tags direct the voice but are removed before the transcript
+   * check and the length cap, which compare the words the listener should
+   * hear. Off by default.
+   */
+  fullLineProsody?: boolean;
   signal?: AbortSignal;
   /**
    * Called once with the number of provider requests (synthesis + speech
@@ -241,7 +249,7 @@ function speechKey(text: string, voice: string, style: string, model: string, va
   return createHash("sha256").update(`${model}|${voice}|${style}|${variant}|${text}`).digest("hex");
 }
 
-function prosodyKey(preset?: string, prosody?: TtsProsody): string {
+function prosodyKey(preset?: string, prosody?: TtsProsody, fullLineProsody = false): string {
   return JSON.stringify({
     preset: isPresetId(preset) ? preset : "natural",
     nucleus: prosody?.nucleus ?? [],
@@ -249,17 +257,25 @@ function prosodyKey(preset?: string, prosody?: TtsProsody): string {
     weak: prosody?.weak ?? [],
     tone: prosody?.tone ?? null,
     pause: prosody?.pause ?? null,
+    fullLineProsody,
   });
 }
 
-function cacheKeyFor(text: string, voice?: string, hints?: string[], preset?: string, prosody?: TtsProsody): string {
+function cacheKeyFor(
+  text: string,
+  voice?: string,
+  hints?: string[],
+  preset?: string,
+  prosody?: TtsProsody,
+  fullLineProsody = false,
+): string {
   const model = process.env.TTS_MODEL || "mimo-v2.5-tts";
   return speechKey(
     normalizeTtsText(text),
     voiceForRequest(voice),
     styleForRequest(hints, preset, prosody),
     model,
-    prosodyKey(preset, prosody),
+    prosodyKey(preset, prosody, fullLineProsody),
   );
 }
 
@@ -270,8 +286,9 @@ export function hasCachedSpeech(
   hints?: string[],
   preset?: string,
   prosody?: TtsProsody,
+  fullLineProsody = false,
 ): boolean {
-  return cache.has(cacheKeyFor(text, voice, hints, preset, prosody));
+  return cache.has(cacheKeyFor(text, voice, hints, preset, prosody, fullLineProsody));
 }
 
 /**
@@ -284,8 +301,9 @@ export function hasInflightSpeech(
   hints?: string[],
   preset?: string,
   prosody?: TtsProsody,
+  fullLineProsody = false,
 ): boolean {
-  return inflight.has(cacheKeyFor(text, voice, hints, preset, prosody));
+  return inflight.has(cacheKeyFor(text, voice, hints, preset, prosody, fullLineProsody));
 }
 
 const UPSTREAM_TIMEOUT_MS = 20_000;
@@ -325,8 +343,10 @@ interface UpstreamOptions {
   model: string;
   voice: string;
   style: string;
-  /** The normalized text sent to the voice; the transcript is checked against it. */
+  /** The normalized text sent to the voice, including any inline tags. */
   text: string;
+  /** The same text without inline tags; the transcript is checked against it. */
+  verifyText: string;
 }
 
 /**
@@ -388,7 +408,7 @@ async function synthesizeUpstream(options: UpstreamOptions): Promise<VerifiedSpe
   let providerCalls = 0;
   let lastSynthesisError: unknown;
   let slowestAttemptMs = 0;
-  const maxSeconds = maxClipSeconds(comparableWords(options.text).length);
+  const maxSeconds = maxClipSeconds(comparableWords(options.verifyText).length);
 
   for (let attempt = 0; attempt < MAX_SYNTHESIS_ATTEMPTS; attempt += 1) {
     if (attempt > 0 && !canStartAttempt(Date.now() - started, slowestAttemptMs)) break;
@@ -432,7 +452,7 @@ async function synthesizeUpstream(options: UpstreamOptions): Promise<VerifiedSpe
     }
     finishAttempt();
 
-    const match = compareTranscript(options.text, heard);
+    const match = compareTranscript(options.verifyText, heard);
     if (match.ok) {
       attempts.push({ outcome: "verified", errors: match.errors, similarity: match.similarity, heard });
       remember(options.keyHash, speech.audio, speech.contentType);
@@ -453,15 +473,16 @@ export async function synthesizeSpeech(options: TtsOptions): Promise<TtsResult> 
   const voice = voiceForRequest(options.voice);
   const style = options.style || styleForRequest(options.hints, options.preset, options.prosody);
   const text = normalizeTtsText(options.text);
+  const verifyText = options.fullLineProsody ? stripFullLineTags(text) : text;
   // A clip with no words to compare could never pass verification.
-  if (!text || comparableWords(text).length === 0) throw new Error("Nothing to say");
+  if (!verifyText || comparableWords(verifyText).length === 0) throw new Error("Nothing to say");
 
   const keyHash = speechKey(
     text,
     voice,
     style,
     model,
-    prosodyKey(options.preset, options.prosody),
+    prosodyKey(options.preset, options.prosody, options.fullLineProsody),
   );
   const hit = cache.get(keyHash);
   if (hit) {
@@ -477,7 +498,7 @@ export async function synthesizeSpeech(options: TtsOptions): Promise<TtsResult> 
   if (existing) {
     shared = existing;
   } else {
-    shared = synthesizeUpstream({ keyHash, apiKey, base, model, voice, style, text });
+    shared = synthesizeUpstream({ keyHash, apiKey, base, model, voice, style, text, verifyText });
     inflight.set(keyHash, shared);
     const report = options.onProviderCalls;
     shared
