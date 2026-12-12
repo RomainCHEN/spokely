@@ -1,7 +1,20 @@
 import { describe, expect, it } from "vitest";
-import { groupChunks, groupText, passageChunks, pauseGapMs, type PlaybackChunk } from "@/lib/score/playback";
-import type { Pause, ScoreGroup } from "@/lib/score/types";
-import { PAUSE_SECONDS } from "@/lib/score/assemble";
+import {
+  fallbackChunks,
+  groupChunks,
+  groupText,
+  paragraphChunks,
+  passageChunks,
+  pauseGapMs,
+  sentenceGroupChunks,
+  type PlaybackChunk,
+} from "@/lib/score/playback";
+import type { ParagraphScore, Pause, ScoreGroup } from "@/lib/score/types";
+import { estimateSeconds, PAUSE_SECONDS } from "@/lib/score/assemble";
+import { fallbackGroups } from "@/lib/score/fallback";
+import { speechUnits } from "@/lib/score/speech-units";
+import { tokenizeScript } from "@/lib/score/tokenize";
+import { comparableWords, maxClipSeconds } from "@/lib/speech-verify";
 import { DEMO_SCORE } from "@/lib/demo";
 import { prosodyFromGroup } from "@/lib/score/tts-prosody";
 import { ttsLinkHints } from "@/lib/score/tts";
@@ -269,5 +282,231 @@ describe("passage playback chunks", () => {
       fullScript,
       DEMO_SCORE.paragraphs.flatMap((paragraph) => paragraph.groups),
     );
+  });
+});
+
+/** The 71-word single paragraph whose full-script playback failed on 2026-12-12. */
+const LONG_SCRIPT =
+  "Hi, I'm Lin. I work in product design, and I've been building mobile apps for about six years. Most of my work is about making complex things feel simple. When I started, I was afraid of speaking in meetings. My manager told me to pick one idea and say it slowly. That advice changed everything for me. What do you think makes a good designer? I'd love to hear your thoughts.";
+
+function longParagraph(): ParagraphScore {
+  const tokens = tokenizeScript(LONG_SCRIPT).chunks.flatMap((chunk) => chunk.tokens);
+  return { index: 0, paragraph: 0, text: LONG_SCRIPT, groups: fallbackGroups(tokens), source: "ai" };
+}
+
+/** The chunks the page's "Sentences 1–2" buttons request, built the way ScoreView builds them. */
+function unitButtonChunks(paragraph: ParagraphScore): PlaybackChunk[] {
+  return speechUnits(paragraph).flatMap((unit) =>
+    passageChunks(paragraph.groups.slice(unit.startGroup, unit.endGroup + 1), paragraph.index, unit.startGroup),
+  );
+}
+
+const capShare = (groups: ScoreGroup[]) =>
+  estimateSeconds(groups) / maxClipSeconds(comparableWords(groups.map(groupText).join(" ")).length);
+
+describe("paragraph playback chunks", () => {
+  it("leaves a paragraph well under the clip-length cap as one request", () => {
+    for (const paragraph of DEMO_SCORE.paragraphs) {
+      expect(capShare(paragraph.groups)).toBeLessThan(0.85);
+      expect(paragraphChunks(paragraph)).toEqual(passageChunks(paragraph.groups, paragraph.index));
+      expect(paragraphChunks(paragraph)).toHaveLength(1);
+    }
+  });
+
+  it("reads a paragraph near the cap as the same sentence groups the page's buttons play", () => {
+    const paragraph = longParagraph();
+    const chunks = paragraphChunks(paragraph);
+
+    expect(capShare(paragraph.groups)).toBeGreaterThanOrEqual(0.85);
+    expect(chunks).toEqual(unitButtonChunks(paragraph));
+    expect(chunks).toEqual(sentenceGroupChunks(paragraph.groups, paragraph.index));
+    expect(chunks.map((chunk) => chunk.lineIds)).toEqual([
+      ["0-0", "0-1", "0-2", "0-3", "0-4"],
+      ["0-5", "0-6", "0-7", "0-8", "0-9"],
+      ["0-10", "0-11", "0-12"],
+      ["0-13", "0-14"],
+    ]);
+    // Every piece of this paragraph is well under the cap the whole was close to.
+    for (const chunk of chunks) {
+      const ids = chunk.lineIds ?? [];
+      const groups = paragraph.groups.filter((_, index) => ids.includes(`0-${index}`));
+      expect(capShare(groups)).toBeLessThan(0.75);
+    }
+    expectLossless(chunks, paragraph.groups);
+  });
+
+  it("switches at 85% of the cap", () => {
+    const sentences = (count: number) =>
+      Array.from({ length: count }, () =>
+        group(["One", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten."], "breath"),
+      );
+    const paragraph = (count: number): ParagraphScore => ({
+      index: 2,
+      paragraph: 2,
+      text: sentences(count).map(groupText).join(" "),
+      groups: sentences(count),
+      source: "ai",
+    });
+
+    expect(capShare(paragraph(5).groups)).toBeCloseTo(0.8495, 3);
+    expect(paragraphChunks(paragraph(5))).toHaveLength(1);
+    expect(capShare(paragraph(6).groups)).toBeCloseTo(0.8685, 3);
+    expect(paragraphChunks(paragraph(6)).map((chunk) => chunk.lineIds)).toEqual([
+      ["2-0", "2-1"],
+      ["2-2", "2-3"],
+      ["2-4", "2-5"],
+    ]);
+  });
+
+  it("keeps a short paragraph in one request however many pauses it carries", () => {
+    const sentences = (count: number) =>
+      Array.from({ length: count }, () => group(["We", "are", "here", "now."], "breath"));
+    const paragraph = (count: number): ParagraphScore => ({
+      index: 0,
+      paragraph: 0,
+      text: sentences(count).map(groupText).join(" "),
+      groups: sentences(count),
+      source: "ai",
+    });
+
+    // Six four-word sentences: 24 words, 3.9 s of pauses, 89% of the cap.
+    expect(capShare(paragraph(6).groups)).toBeCloseTo(0.8885, 3);
+    expect(paragraphChunks(paragraph(6))).toHaveLength(1);
+    // Ten of them reach the word floor, and then the estimate decides.
+    expect(paragraphChunks(paragraph(10)).map((chunk) => chunk.lineIds)).toEqual([
+      ["0-0", "0-1"],
+      ["0-2", "0-3"],
+      ["0-4", "0-5"],
+      ["0-6", "0-7"],
+      ["0-8", "0-9"],
+    ]);
+  });
+});
+
+describe("fallback chunks for a withheld clip", () => {
+  it("re-reads a paragraph clip as its sentence groups", () => {
+    const paragraph = DEMO_SCORE.paragraphs[1];
+    const [clip] = passageChunks(paragraph.groups, paragraph.index);
+
+    expect(fallbackChunks(clip, paragraph)).toEqual([
+      {
+        text: "Most of us can write the words. The hard part is the delivery.",
+        paragraphIndex: 1,
+        prosody: prosodyFromGroup(paragraph.groups[1]),
+        pause: "breath",
+        hints: ttsLinkHints(paragraph.groups.slice(0, 2)),
+        lineIds: ["1-0", "1-1"],
+      },
+      {
+        text: "We're not here to erase your accent; we're here to shape the line.",
+        paragraphIndex: 1,
+        prosody: prosodyFromGroup(paragraph.groups[3]),
+        pause: "breath",
+        hints: ttsLinkHints(paragraph.groups.slice(2)),
+        lineIds: ["1-2", "1-3"],
+      },
+    ]);
+  });
+
+  it("re-reads the long paragraph's clip as the sentence groups it is read as from the start", () => {
+    const paragraph = longParagraph();
+    const [clip] = passageChunks(paragraph.groups, paragraph.index);
+
+    expect(fallbackChunks(clip, paragraph)).toEqual(paragraphChunks(paragraph));
+  });
+
+  it("re-reads a one-sentence clip as its breath groups, naming the right lines", () => {
+    // One sentence, with the score's breath pause after the opening clause:
+    // that is the only place left to cut inside a sentence. The pause sits on
+    // the line before the break, so the first line ends a breath group.
+    const sentence = [
+      group(["When", "I", "started,"], "breath"),
+      group(["I", "was", "afraid"], "none"),
+      group(["of", "speaking", "in", "meetings."], "breath"),
+    ];
+    const groups = [...Array.from({ length: 7 }, (_, index) => group([`Earlier${index}.`], "breath")), ...sentence];
+    const paragraph: ParagraphScore = {
+      index: 4,
+      paragraph: 4,
+      text: groups.map(groupText).join(" "),
+      groups,
+      source: "ai",
+    };
+    const [clip] = passageChunks(sentence, 4, 7);
+
+    expect(clip.lineIds).toEqual(["4-7", "4-8", "4-9"]);
+    expect(fallbackChunks(clip, paragraph)).toEqual(groupChunks(sentence, 4, 7));
+    expect(fallbackChunks(clip, paragraph).map((chunk) => chunk.lineIds)).toEqual([["4-7"], ["4-8", "4-9"]]);
+  });
+
+  it("cuts a two-sentence clip at its sentences even without a breath pause there", () => {
+    // Sentence ends normally become `breath` pauses; a score stored before
+    // that rule, or built by hand, can carry `none` instead.
+    const groups = [group(["Alpha", "one."], "none"), group(["Beta", "two."], "none")];
+    const paragraph: ParagraphScore = {
+      index: 0,
+      paragraph: 0,
+      text: groups.map(groupText).join(" "),
+      groups,
+      source: "ai",
+    };
+    const [clip] = passageChunks(groups, 0);
+
+    expect(clip.text).toBe("Alpha one. Beta two.");
+    expect(fallbackChunks(clip, paragraph).map((chunk) => chunk.lineIds)).toEqual([["0-0"], ["0-1"]]);
+  });
+
+  it("re-reads a clip that covers the rest of a paragraph after a beat", () => {
+    const groups = [
+      group(["Wait,"], "beat"),
+      group(["go."], "breath"),
+      group(["Then", "we", "left."], "breath"),
+      group(["We", "came", "back."], "breath"),
+    ];
+    const paragraph: ParagraphScore = {
+      index: 0,
+      paragraph: 0,
+      text: groups.map(groupText).join(" "),
+      groups,
+      source: "ai",
+    };
+    const [, rest] = passageChunks(groups, 0);
+
+    // The sentences after the beat are packed two to a group, as on the page.
+    expect(rest.lineIds).toEqual(["0-1", "0-2", "0-3"]);
+    expect(fallbackChunks(rest, paragraph).map((chunk) => chunk.lineIds)).toEqual([["0-1", "0-2"], ["0-3"]]);
+  });
+
+  it("has nothing smaller for a single line or for a breath group that already merges lines", () => {
+    const paragraph = DEMO_SCORE.paragraphs[1];
+    const [single] = passageChunks([paragraph.groups[0]], 1);
+    expect(single.lineIds).toEqual(["1-0"]);
+    expect(fallbackChunks(single, paragraph)).toEqual([]);
+
+    // The two lines of DEMO_SCORE's first paragraph share a micro pause, so
+    // one breath group already reads both.
+    const [merged] = groupChunks(DEMO_SCORE.paragraphs[0].groups, 0);
+    expect(merged.lineIds).toEqual(["0-0", "0-1"]);
+    expect(fallbackChunks(merged, DEMO_SCORE.paragraphs[0])).toEqual([]);
+
+    // A line split for length carries no line ids, and a clip that names
+    // lines another paragraph does not have is left alone.
+    expect(fallbackChunks({ text: "a line", lineIds: [] }, paragraph)).toEqual([]);
+    expect(fallbackChunks({ ...merged, paragraphIndex: 9 }, DEMO_SCORE.paragraphs[0])).toEqual([]);
+    expect(fallbackChunks({ ...merged, lineIds: ["0-0", "0-9"] }, DEMO_SCORE.paragraphs[0])).toEqual([]);
+  });
+
+  it("only ever returns pieces shorter than the clip they replace", () => {
+    const paragraph = longParagraph();
+    const clip = passageChunks(paragraph.groups, 0)[0];
+
+    for (const piece of fallbackChunks(clip, paragraph)) {
+      expect(piece.text.length).toBeLessThan(clip.text.length);
+      expect(piece.text).not.toBe(clip.text);
+    }
+    for (const group of paragraph.groups) {
+      const [line] = passageChunks([group], 0);
+      expect(fallbackChunks(line, paragraph)).toEqual([]);
+    }
   });
 });

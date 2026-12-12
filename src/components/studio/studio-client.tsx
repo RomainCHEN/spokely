@@ -42,7 +42,7 @@ import { tokenizeScript } from "@/lib/score/tokenize";
 import type { Accent, ParagraphScore, Score } from "@/lib/score/types";
 import { ACCENTS } from "@/lib/score/types";
 import type { AnnotationEvent } from "@/lib/score/annotate";
-import { passageChunks, pauseGapMs, type PlaybackChunk } from "@/lib/score/playback";
+import { fallbackChunks, paragraphChunks, pauseGapMs, type PlaybackChunk } from "@/lib/score/playback";
 import {
   DEFAULT_PLAYBACK_SPEED,
   formatPlaybackSpeed,
@@ -63,10 +63,25 @@ const MAX_WORDS = 1000;
 const PREFETCH_AHEAD = 2;
 /**
  * Continuous playback skips a clip the server withheld, but stops after this
- * many in a row: recognition being down also withholds every clip, and
- * skipping on would spend budget on every remaining line while nothing plays.
+ * many paragraphs in a row lost every piece they were re-read as: recognition
+ * being down also withholds every clip, and skipping on would spend budget on
+ * every remaining line while nothing plays. A paragraph counts once however
+ * many clips it took; any clip that plays resets the count.
  */
 const MAX_CONSECUTIVE_SKIPS = 3;
+/**
+ * TTS requests one read may spend re-reading clips the server withheld, in
+ * place of those clips. A withheld clip is replaced by its sentence groups,
+ * a withheld sentence group by its sentences, a withheld sentence by its
+ * breath groups. Twelve is what the 71-word paragraph that failed on
+ * 2026-12-12 needs to be re-read down to single sentences: its 4 sentence
+ * groups and their 8 sentences. It is counted when a request starts, so a
+ * piece whose clip is already cached costs nothing. A piece that would go
+ * past the cap is not requested: its lines are marked "!" and skipped, as
+ * they are when nothing smaller can be read. Every piece is verified like
+ * any other clip: zero word errors or it is not played.
+ */
+const MAX_FALLBACK_REQUESTS = 12;
 /**
  * A wait for the next clip longer than this, after its scheduled pause has
  * already played, shows the "checking" note. The unhidden waits measured on
@@ -87,6 +102,9 @@ class AnnotationFailure extends Error {
     this.name = "AnnotationFailure";
   }
 }
+
+/** The read has spent MAX_FALLBACK_REQUESTS, so this piece was not requested. */
+class FallbackBudgetSpent extends Error {}
 
 type Phase = "idle" | "scoring" | "ready" | "error";
 
@@ -642,9 +660,11 @@ export function StudioClient() {
       unlockRef.current = unlock;
       void unlock.play().catch(() => {});
 
+      // The session's own list: a withheld clip is replaced by smaller pieces
+      // in place, which must not alter the memoized list a new click starts from.
       const chunks: PlaybackChunk[] =
         chunkMeta?.length
-          ? chunkMeta
+          ? [...chunkMeta]
           : prosody && text.length <= TTS_REQUEST_MAX
             ? [{ text, prosody, pause: prosody.pause }]
             : splitSpeechText(text).map((chunk) => ({ text: chunk }));
@@ -660,12 +680,22 @@ export function StudioClient() {
         return;
       }
 
-      const tasks: Array<Promise<string> | undefined> = new Array(chunks.length);
+      // One request per chunk object, so replacing a chunk in `chunks` leaves
+      // the requests already in flight for the chunks after it attached.
+      const tasks = new Map<PlaybackChunk, Promise<string>>();
       let playIndex = startAt;
       let nextToPrefetch = startAt;
       let skipped = 0;
       let consecutiveSkips = 0;
       let playedAny = false;
+      let fallbackRequests = 0;
+      const fallbackPieces = new Set<PlaybackChunk>();
+      // A paragraph and every piece it was re-read as count once toward
+      // MAX_CONSECUTIVE_SKIPS: a long paragraph whose sentence groups all fail
+      // is one skipped paragraph, not three, so the rest of the script still
+      // reads. A piece that plays clears the count.
+      const countedParagraphs = new Set<number>();
+      let skipRunStart: number | null = null;
       const playScore = score;
 
       // Marks or clears score lines whose audio was withheld. A mark stays
@@ -717,14 +747,19 @@ export function StudioClient() {
       };
 
       const fetchChunk = (index: number): Promise<string> => {
-        const existing = tasks[index];
+        const chunk = chunks[index];
+        if (!chunk) return Promise.reject(new Error(c.ttsUnavailable));
+        const existing = tasks.get(chunk);
         if (existing) return existing;
         const task = (async () => {
-          const chunk = chunks[index];
-          if (!chunk) throw new Error(c.ttsUnavailable);
           const cacheKey = ttsKey(chunk);
           const cached = ttsCache.current.get(cacheKey);
           if (cached) return cached;
+          if (fallbackPieces.has(chunk)) {
+            // A piece of a withheld clip; see MAX_FALLBACK_REQUESTS.
+            if (fallbackRequests >= MAX_FALLBACK_REQUESTS) throw new FallbackBudgetSpent();
+            fallbackRequests += 1;
+          }
           const response = await fetch("/api/tts", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
@@ -769,8 +804,18 @@ export function StudioClient() {
           clipTimings.current.set(url, { seconds: trimmed.seconds, silences: trimmed.silences });
           return url;
         })();
-        tasks[index] = task;
+        tasks.set(chunk, task);
         return task;
+      };
+
+      // The pieces to re-read a withheld clip as. A piece the read cannot
+      // afford (MAX_FALLBACK_REQUESTS) is refused when its request would start.
+      const piecesFor = (chunk: PlaybackChunk): PlaybackChunk[] => {
+        const paragraph = playScore?.paragraphs.find((candidate) => candidate.index === chunk.paragraphIndex);
+        if (!paragraph) return [];
+        const pieces = fallbackChunks(chunk, paragraph);
+        pieces.forEach((piece) => fallbackPieces.add(piece));
+        return pieces;
       };
 
       // Keep the current chunk and two ahead in flight: one ahead stalls when a
@@ -883,6 +928,8 @@ export function StudioClient() {
             settled();
             if (token !== playToken.current || controller.signal.aborted) return;
             consecutiveSkips = 0;
+            countedParagraphs.clear();
+            skipRunStart = null;
             playedAny = true;
             markLines(chunks[index]?.lineIds ?? [id], false);
             const audio = unlockRef.current ?? new Audio();
@@ -988,7 +1035,11 @@ export function StudioClient() {
           .catch((caught) => {
             settled();
             if (token !== playToken.current) return;
-            // Continuous playback skips a withheld clip instead of ending
+            // A withheld clip is first re-read in smaller pieces in its place
+            // (`piecesFor`), so the rest of the read continues in order and
+            // only the lines no piece could voice are lost.
+            //
+            // A piece that is still withheld is skipped instead of ending
             // the session: mark its lines and go straight to the next chunk.
             // No extra gap: the previous chunk's pause, and usually a wait
             // for this one, have already played, so adding this chunk's
@@ -996,21 +1047,57 @@ export function StudioClient() {
             // line has nothing to continue to and still stops with a message.
             // Only score chunks carry line ids; a single line split for length
             // has none, so it keeps the single-line behavior.
-            const lineIds = chunks[index]?.lineIds ?? [];
+            const chunk = chunks[index];
+            const lineIds = chunk?.lineIds ?? [];
+            if (caught instanceof FallbackBudgetSpent) {
+              // The read has spent its fallback requests, so this piece is
+              // marked and skipped without one. It does not count toward
+              // MAX_CONSECUTIVE_SKIPS: nothing was asked of the voice for it.
+              stopFollowing();
+              markLines(lineIds, true);
+              skipped += lineIds.length;
+              // Try again resumes at the first skipped line, whether it was
+              // skipped for a refusal or for the spent budget.
+              if (skipRunStart === null) skipRunStart = index;
+              playFrom(index + 1);
+              return;
+            }
+            if (caught instanceof UnverifiedClipError && chunk && lineIds.length > 0) {
+              const pieces = piecesFor(chunk);
+              if (pieces.length) {
+                chunks.splice(index, 1, ...pieces);
+                // The pieces take the withheld clip's place, ahead of the
+                // prefetch cursor: fetch them now, in parallel with each
+                // other. A chunk already in flight is not requested twice,
+                // because its request is kept per chunk, not per position.
+                nextToPrefetch = index;
+                playFrom(index);
+                return;
+              }
+            }
             if (caught instanceof UnverifiedClipError && chunks.length > 1 && lineIds.length > 0) {
               // The previous clip's current line must not linger on a skipped one.
               stopFollowing();
               markLines(lineIds, true);
               // Count score lines, not clips, to match the "!" marks a user sees.
               skipped += lineIds.length;
-              consecutiveSkips += 1;
+              if (skipRunStart === null) skipRunStart = index;
+              // One skip per paragraph, however many clips or pieces of it
+              // were withheld; see countedParagraphs.
+              const paragraphIndex = chunk.paragraphIndex;
+              if (paragraphIndex === undefined || !countedParagraphs.has(paragraphIndex)) {
+                if (paragraphIndex !== undefined) countedParagraphs.add(paragraphIndex);
+                consecutiveSkips += 1;
+              }
               if (consecutiveSkips < MAX_CONSECUTIVE_SKIPS) {
                 playFrom(index + 1);
                 return;
               }
               // Too many in a row: stop, and let Try again resume from the
-              // first clip of this run of skips.
-              fail(caught.message, index - consecutiveSkips + 1);
+              // first clip of this run of skips. When nothing in this read has
+              // played, say so: a failed verification message would suggest
+              // the voice answered at all.
+              fail(playedAny ? caught.message : t.score.skippedAll, skipRunStart ?? index);
               return;
             }
             const rawMessage = caught instanceof Error ? caught.message : c.ttsUnavailable;
@@ -1103,7 +1190,7 @@ export function StudioClient() {
 
   const fullChunks = useMemo<PlaybackChunk[]>(
     () =>
-      shownScore?.paragraphs.flatMap((paragraph) => passageChunks(paragraph.groups, paragraph.index)) ?? [],
+      shownScore?.paragraphs.flatMap((paragraph) => paragraphChunks(paragraph)) ?? [],
     [shownScore],
   );
   const fullHints = useMemo(

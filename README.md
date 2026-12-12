@@ -198,7 +198,7 @@ The honest limits:
 - **Prosody is one channel.** Segmental accuracy matters too (Quamer et al., 2025).
 - **Clarity does not erase bias.** A 2025 meta-analysis finds accent bias persists even when comprehensibility is high (Maindidze & Randall, 2025).
 - **The reference voice is one synthetic General American voice.** It is a reading, not a target accent.
-- **The reference voice can say the wrong word.** It sometimes garbles initialisms (NYU) or swaps an uncommon word (prosody). Each clip is checked against the script by speech recognition before it plays and regenerated if the words don't match; a line that keeps failing is skipped, not fixed.
+- **The reference voice can say the wrong word.** It sometimes garbles initialisms (NYU) or swaps an uncommon word (prosody). Each clip is checked against the script by speech recognition before it plays and regenerated if the words don't match. A clip that keeps failing is re-read in smaller pieces (a paragraph as its sentence groups, then its sentences, then its breath groups); a read re-reads at most 12 such pieces, and a line that still fails, or whose piece is past that limit, is skipped and marked `!` in the score. A long paragraph is read in sentence groups from the start rather than as one clip, and a read stops after three paragraphs in a row lose every piece.
 - **Rate limits are per server instance**; the hosted beta caps a score at 1,000 words.
 
 The [research page](https://spokely.z-chen.dev/research) has the counter-evidence and the effect sizes behind these limits. The citations are there to be checked, not just cited.
