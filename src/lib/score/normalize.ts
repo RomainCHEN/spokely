@@ -19,6 +19,7 @@ import {
 } from "./lexicon";
 import type { RawGroup } from "./schema";
 import { LINK_TYPE_SET } from "./schema";
+import { isStressedPeak } from "./peaks";
 import type { Stress, ScoreGroup, ScoreToken, Tone, Pause } from "./types";
 import { PAUSES, TONES } from "./types";
 import type { LinkType } from "./types";
@@ -722,6 +723,7 @@ export function normalizePlan(
       if (clean.length < 1 || clean.length > 6) continue;
       if (clean.toLowerCase() === texts[i].toLowerCase()) continue;
       if (!texts[i].toLowerCase().includes(clean.toLowerCase())) continue;
+      if (!isStressedPeak(texts[i], clean)) continue;
       peaks.set(i, clean);
     }
     for (const [key, value] of Object.entries(raw.say ?? {})) {

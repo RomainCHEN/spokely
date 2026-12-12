@@ -15,6 +15,7 @@
   "dependencies": {
     "audiobuffer-to-wav": "1.0.0",
     "clsx": "^2.1.1",
+    "cmu-pronouncing-dictionary": "3.0.0",
     "lucide-react": "^1.83.0",
     "motion": "^14.14.0",
     "music-metadata": "11.16.1",
