@@ -255,6 +255,9 @@ test("studio: score, toggle fusion, rehearse, and localize", async ({ page }) =>
   await expect(page.locator(".score-line").first()).toBeVisible();
   await expect(page.locator(".score-token--joined")).toHaveCount(1);
   await expect(page.locator(".score-token--joined")).toHaveText("a");
+  // The layer toggles sit behind a "Layers" button, collapsed until it is pressed.
+  await expect(page.getByRole("group", { name: COPY.en.studio.layerGroup })).toHaveCount(0);
+  await page.getByRole("button", { name: "Layers", exact: true }).click();
   // The toggle buttons are a named group, not bare buttons floating in a div.
   await expect(page.getByRole("group", { name: COPY.en.studio.layerGroup })).toBeVisible();
   await expect(page.getByRole("button", { name: /^Linking$/i })).toHaveAttribute("aria-pressed", "true");
@@ -699,6 +702,7 @@ test("sends the selected reference voice with every clip", async ({ page }) => {
   // The play button's name returns to "Read the full script" when the read
   // ends, so this waits for the first pass before starting a second one.
   await expect(page.getByRole("button", { name: /Read the full script/i })).toBeVisible({ timeout: 15_000 });
+  await page.getByText("Fine print", { exact: true }).click();
   const dean = page.getByRole("button", { name: "Male · Dean" });
   await dean.click();
   await expect(dean).toHaveAttribute("aria-pressed", "true");

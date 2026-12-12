@@ -105,3 +105,60 @@ test("the step bar stays one row without horizontal scroll at 390 px", async ({ 
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
   expect(overflow).toBeLessThanOrEqual(0);
 });
+
+async function scoreDemo(page: Page) {
+  await mockStudio(page);
+  await page.goto("/studio");
+  await page.fill("#script", DEMO_SCRIPT);
+  await page.getByRole("button", { name: /Score this script/i }).click();
+  await page.waitForFunction(() => document.querySelectorAll(".score-line").length > 3);
+}
+
+test("voice, accent and the layer switches start folded and work once opened", async ({ page }) => {
+  await scoreDemo(page);
+  const voice = page.getByRole("button", { name: "Male · Dean" });
+  const layers = page.getByRole("group", { name: "Score layers" });
+  await expect(voice).toBeHidden();
+  await expect(layers).toHaveCount(0);
+
+  await page.getByText("Fine print", { exact: true }).click();
+  await voice.click();
+  await expect(voice).toHaveAttribute("aria-pressed", "true");
+
+  const toggle = page.getByRole("button", { name: "Layers", exact: true });
+  await expect(toggle).toHaveAttribute("aria-expanded", "false");
+  await toggle.click();
+  await expect(toggle).toHaveAttribute("aria-expanded", "true");
+  const pauses = layers.getByRole("button", { name: /^Pause$/i });
+  await expect(pauses).toHaveAttribute("aria-pressed", "true");
+  await pauses.click();
+  await expect(pauses).toHaveAttribute("aria-pressed", "false");
+});
+
+test("the layer panel opens from the keyboard and focus stays on its button", async ({ page }) => {
+  await scoreDemo(page);
+  const toggle = page.getByRole("button", { name: "Layers", exact: true });
+  await toggle.focus();
+  await page.keyboard.press("Enter");
+  await expect(toggle).toHaveAttribute("aria-expanded", "true");
+  await expect(toggle).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(page.getByRole("group", { name: "Score layers" }).getByRole("button").first()).toBeFocused();
+});
+
+test("the export menu sits in the score toolbar and still opens", async ({ page }) => {
+  await scoreDemo(page);
+  await page.locator('summary[aria-label="Export"]').click();
+  await expect(page.getByRole("button", { name: "Download JSON", exact: true })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("button", { name: "Download JSON", exact: true })).toBeHidden();
+});
+
+test("the first screen has no evidence grades, and the basis note explains them in words", async ({ page }) => {
+  await page.goto("/studio");
+  await expect(page.getByText(/Evidence\s+[BCD]\b/)).toHaveCount(0);
+  await expect(page.getByText(/controlled studies/i)).toBeHidden();
+  await page.getByText("What each reading is based on", { exact: true }).click();
+  await expect(page.getByText(/Backed by controlled studies/i)).toBeVisible();
+  await expect(page.getByRole("link", { name: "Read the research" })).toHaveAttribute("href", "/research");
+});
