@@ -150,6 +150,26 @@ test("offers a static download instead of an oversized speaking score", async ({
   await expect(dialog).toBeHidden();
 });
 
+test("speaking score follows the full-line prosody setting", async ({ page }) => {
+  const bodies: { text?: string; fullLineProsody?: boolean }[] = [];
+  await page.route("**/api/tts", async (route) => {
+    bodies.push(route.request().postDataJSON() as { text?: string; fullLineProsody?: boolean });
+    await route.fulfill({ status: 200, contentType: "audio/mpeg", body: TONE });
+  });
+  await scoreDemo(page);
+  await page.locator("summary").filter({ hasText: "Fine print" }).click();
+  await page.getByRole("switch", { name: /Full-line prosody/i }).click();
+  await page.locator('summary[aria-label="Export"]').click();
+
+  const downloadPromise = page.waitForEvent("download");
+  await page.getByRole("button", { name: /Speaking score \(\.svg\)/i }).click();
+  await downloadPromise;
+
+  expect(bodies.length).toBeGreaterThan(0);
+  expect(bodies.every((body) => body.fullLineProsody === true)).toBe(true);
+  expect(bodies.every((body) => (body.text ?? "").includes("(emphasized)"))).toBe(true);
+});
+
 test("export menu downloads a self-contained speaking score that plays when opened", async ({ page }) => {
   const ttsBodies: { text?: string; preset?: string; voice?: string }[] = [];
   await page.route("**/api/tts", async (route) => {

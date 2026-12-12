@@ -1278,7 +1278,9 @@ export function StudioClient() {
     setAudioError(false);
     const controller = new AbortController();
     try {
-      const tasks = shownScore.paragraphs.flatMap((paragraph) => paragraphChunks(paragraph));
+      const tasks = shownScore.paragraphs.flatMap((paragraph) =>
+        paragraphChunks(paragraph, fullLineProsody),
+      );
       const total = tasks.length;
       const clips: Array<ScoreSvgClip | undefined> = new Array(total);
       const unavailable = new Set<string>();
@@ -1297,6 +1299,7 @@ export function StudioClient() {
               preset,
               voice,
               prosody: chunk.prosody,
+              ...(fullLineProsody ? { fullLineProsody: true } : {}),
             }),
             signal: AbortSignal.any([controller.signal, AbortSignal.timeout(60_000)]),
           });
@@ -1399,7 +1402,7 @@ export function StudioClient() {
       setExportingScore(false);
       setExportProgress(null);
     }
-  }, [shownScore, exportingScore, preset, voice, layers, lang, c]);
+  }, [shownScore, exportingScore, preset, voice, fullLineProsody, layers, lang, c]);
 
   const downloadStaticSpeakingScore = useCallback(() => {
     if (!oversizedExport) return;
