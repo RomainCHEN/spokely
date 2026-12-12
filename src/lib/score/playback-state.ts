@@ -82,7 +82,7 @@ export type PlaybackAction =
   /** Stop the read. The notice stays. */
   | { type: "cancel" }
   /** A message in the notice. Without `retryable`, Try again stays as it was. */
-  | { type: "notice"; message: string; retryable?: boolean }
+  | { type: "notice"; message: string | null; retryable?: boolean }
   | { type: "clearNotice" };
 
 /**

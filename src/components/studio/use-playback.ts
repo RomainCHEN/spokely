@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useReducer, useRef, useState } from "react";
 import { ttsCacheKey, ttsLinkHints } from "@/lib/score/tts";
 import { SILENT_AUDIO, splitSpeechText, TTS_REQUEST_MAX } from "@/lib/speech";
 import { trimSpeechSilence, type SilenceRun } from "@/lib/audio-trim";
@@ -12,11 +12,12 @@ import {
   markUnavailable,
   NO_SKIPS,
   NO_UNAVAILABLE,
+  IDLE_PLAYBACK,
+  playbackReducer,
   tallyPlayed,
   tallySkipped,
   tooManySkips,
   unavailableIn,
-  type PlaybackState,
   type UnavailableLines,
 } from "@/lib/score/playback-state";
 import type { PresetId } from "@/lib/score/presets";
@@ -80,21 +81,11 @@ export interface PlaybackSettings {
 export function usePlayback({ score, preset, voice, speed, fullLineProsody }: PlaybackSettings) {
   const { t } = useLang();
   const c = t.studio;
-  const [playingGroup, setPlayingGroup] = useState<string | null>(null);
-  const [loadingGroup, setLoadingGroup] = useState<string | null>(null);
-  const [paused, setPaused] = useState(false);
-  const [playbackProgress, setPlaybackProgress] = useState<{ index: number; total: number } | null>(null);
-  const [activeParagraph, setActiveParagraph] = useState<number | null>(null);
-  // Id of the score line the voice is speaking right now, inside the block
-  // that is playing. Null when nothing plays or the clip has no line timing.
-  const [currentLine, setCurrentLine] = useState<string | null>(null);
-  const [ttsError, setTtsError] = useState<string | null>(null);
-  const [audioError, setAudioError] = useState(false);
+  const [state, dispatch] = useReducer(playbackReducer, IDLE_PLAYBACK);
+  const { playingGroup, loadingGroup, paused } = state;
   // Lines whose reference audio was skipped, tagged with the score they
   // belong to, so a new or cleared score never shows stale marks.
   const [unavailable, setUnavailable] = useState<UnavailableLines>(NO_UNAVAILABLE);
-  const [checkingAudio, setCheckingAudio] = useState(false);
-  const [firstAudioWait, setFirstAudioWait] = useState(false);
 
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const unlockRef = useRef<HTMLAudioElement | null>(null);
@@ -146,8 +137,7 @@ export function usePlayback({ score, preset, voice, speed, fullLineProsody }: Pl
   }, []);
 
   const clearPlaybackNotice = useCallback(() => {
-    setTtsError(null);
-    setAudioError(false);
+    dispatch({ type: "clearNotice" });
     lastPlayRef.current = null;
   }, []);
 
@@ -162,22 +152,15 @@ export function usePlayback({ score, preset, voice, speed, fullLineProsody }: Pl
       window.clearTimeout(checkingTimerRef.current);
       checkingTimerRef.current = null;
     }
-    setCheckingAudio(false);
-    setFirstAudioWait(false);
     ttsAbortRef.current?.abort();
     ttsAbortRef.current = null;
     stopFollowRef.current?.();
     stopFollowRef.current = null;
-    setCurrentLine(null);
     audioRef.current?.pause();
     audioRef.current = null;
     unlockRef.current?.pause();
     unlockRef.current = null;
-    setPlayingGroup(null);
-    setLoadingGroup(null);
-    setPaused(false);
-    setPlaybackProgress(null);
-    setActiveParagraph(null);
+    dispatch({ type: "cancel" });
   }, []);
 
   const handlePlayGroup = useCallback<PlayGroup>(
@@ -187,23 +170,22 @@ export function usePlayback({ score, preset, voice, speed, fullLineProsody }: Pl
         if (paused && audio && !audio.ended) {
           const token = playToken.current;
           pendingPauseRef.current = false;
-          setTtsError(null);
-          setAudioError(false);
+          dispatch({ type: "clearNotice" });
           void audio
             .play()
             .then(() => {
               if (token !== playToken.current) return;
-              setPaused(false);
+              dispatch({ type: "resumed" });
             })
             .catch((error: unknown) => {
               if (token !== playToken.current) return;
-              setPaused(true);
-              setAudioError(true);
-              setTtsError(
-                error instanceof DOMException && error.name === "NotAllowedError"
-                  ? c.autoplayBlocked
-                  : c.ttsUnavailable,
-              );
+              dispatch({
+                type: "resumeFailed",
+                message:
+                  error instanceof DOMException && error.name === "NotAllowedError"
+                    ? c.autoplayBlocked
+                    : c.ttsUnavailable,
+              });
             });
           return;
         }
@@ -214,12 +196,12 @@ export function usePlayback({ score, preset, voice, speed, fullLineProsody }: Pl
           // next chunk's audio actually attaches/settles, and toggling keeps
           // a second click during this window from getting stuck.
           pendingPauseRef.current = !pendingPauseRef.current;
-          setPaused(pendingPauseRef.current);
+          dispatch({ type: "pauseIntent", paused: pendingPauseRef.current });
           return;
         }
         if (audio && !audio.ended) {
           if (!audio.paused) audio.pause();
-          setPaused(true);
+          dispatch({ type: "pause" });
           return;
         }
         cancelPlayback();
@@ -230,11 +212,6 @@ export function usePlayback({ score, preset, voice, speed, fullLineProsody }: Pl
       const token = playToken.current;
       const controller = new AbortController();
       ttsAbortRef.current = controller;
-      setTtsError(null);
-      setAudioError(false);
-      setPlayingGroup(id);
-      setLoadingGroup(id);
-      setPaused(false);
 
       // Unlock audio inside the click gesture. The actual chunk is attached to
       // this element later; a new element would be blocked on strict browsers.
@@ -253,12 +230,8 @@ export function usePlayback({ score, preset, voice, speed, fullLineProsody }: Pl
             : splitSpeechText(text).map((chunk) => ({ text: chunk }));
       lastPlayRef.current = { id, text, chunks, hints };
       const ttsKey = (chunk: PlaybackChunk) => ttsCacheKey(chunk, hints, preset, voice);
-      setPlaybackProgress({ index: 0, total: chunks.length });
-      if (!chunks.length) {
-        setPlayingGroup(null);
-        setLoadingGroup(null);
-        return;
-      }
+      dispatch({ type: "start", id, total: chunks.length });
+      if (!chunks.length) return;
 
       // One request per chunk object, so replacing a chunk in `chunks` leaves
       // the requests already in flight for the chunks after it attached.
@@ -293,16 +266,7 @@ export function usePlayback({ score, preset, voice, speed, fullLineProsody }: Pl
         controller.abort();
         stopFollowRef.current?.();
         stopFollowRef.current = null;
-        setCurrentLine(null);
-        setPlayingGroup(null);
-        setLoadingGroup(null);
-        setPaused(false);
-        setAudioError(true);
-        setTtsError(message);
-        // A failed read must not leave a stale "1/2" bar on screen.
-        setPlaybackProgress(null);
-        setCheckingAudio(false);
-        setFirstAudioWait(false);
+        dispatch({ type: "fail", message });
       };
 
       const evictChunk = (index: number) => {
@@ -420,7 +384,7 @@ export function usePlayback({ score, preset, voice, speed, fullLineProsody }: Pl
         let frame = 0;
         const show = () => {
           if (token !== playToken.current) return;
-          setCurrentLine(lineIds[lineIndexAt(starts, audio.currentTime)]);
+          dispatch({ type: "line", line: lineIds[lineIndexAt(starts, audio.currentTime)] });
         };
         const tick = () => {
           frame = 0;
@@ -452,32 +416,28 @@ export function usePlayback({ score, preset, voice, speed, fullLineProsody }: Pl
       const stopFollowing = () => {
         stopFollowRef.current?.();
         stopFollowRef.current = null;
-        setCurrentLine(null);
+        dispatch({ type: "line", line: null });
       };
 
       const playFrom = (index: number) => {
         if (token !== playToken.current || controller.signal.aborted) return;
         if (index >= chunks.length) {
           stopFollowing();
-          setPlayingGroup(null);
-          setLoadingGroup(null);
-          setPaused(false);
-          setPlaybackProgress(null);
-          setActiveParagraph(null);
           const summary = finishNotice(skips, t.score);
-          if (summary) {
-            // Every clip in this read was withheld, so nothing played: Try
-            // again starts the read over.
-            if (summary.retryable && lastPlayRef.current?.id === id) lastPlayRef.current.failedAt = startAt;
-            setAudioError(summary.retryable);
-            setTtsError(summary.message);
-          }
+          // Every clip in this read was withheld, so nothing played: Try
+          // again starts the read over.
+          if (summary?.retryable && lastPlayRef.current?.id === id) lastPlayRef.current.failedAt = startAt;
+          dispatch({ type: "finish", notice: summary });
           return;
         }
         playIndex = index;
-        setLoadingGroup(id);
-        setActiveParagraph(chunks[index]?.paragraphIndex ?? null);
-        setPlaybackProgress({ index: index + 1, total: chunks.length });
+        dispatch({
+          type: "load",
+          id,
+          index,
+          total: chunks.length,
+          paragraph: chunks[index]?.paragraphIndex ?? null,
+        });
         prefetch();
         // The wait has already outlasted the ordinary start-up load: say the
         // audio is being prepared, whether it is the first clip or a later one.
@@ -485,14 +445,12 @@ export function usePlayback({ score, preset, voice, speed, fullLineProsody }: Pl
         checkingTimerRef.current = window.setTimeout(() => {
           checkingTimerRef.current = null;
           if (token !== playToken.current) return;
-          setCheckingAudio(true);
-          setFirstAudioWait(index === startAt);
+          dispatch({ type: "checking", firstClip: index === startAt });
         }, CHECKING_NOTICE_MS);
         const settled = () => {
           if (token !== playToken.current) return;
           clearCheckingTimer();
-          setCheckingAudio(false);
-          setFirstAudioWait(false);
+          dispatch({ type: "settled" });
         };
         fetchChunk(index)
           .then((url) => {
@@ -515,9 +473,9 @@ export function usePlayback({ score, preset, voice, speed, fullLineProsody }: Pl
             const lineIds = chunks[index]?.lineIds ?? [];
             const timing = clipTimings.current.get(url);
             const lineGroups = playScore && lineIds.length > 1 && timing ? groupsForLines(playScore, lineIds) : null;
-            if (lineIds.length === 1) setCurrentLine(lineIds[0]);
+            if (lineIds.length === 1) dispatch({ type: "line", line: lineIds[0] });
             else if (lineGroups && timing && timing.seconds > 0) {
-              setCurrentLine(lineIds[0]);
+              dispatch({ type: "line", line: lineIds[0] });
               stopFollowRef.current = followLines(
                 audio,
                 lineIds,
@@ -538,7 +496,7 @@ export function usePlayback({ score, preset, voice, speed, fullLineProsody }: Pl
               }
               // The gap is real playback time too: mark it as loading so a Pause
               // click here records intent instead of cancelling the session.
-              setLoadingGroup(id);
+              dispatch({ type: "gap", id });
               gapTimerRef.current = window.setTimeout(() => {
                 gapTimerRef.current = null;
                 playFrom(nextIndex);
@@ -554,48 +512,40 @@ export function usePlayback({ score, preset, voice, speed, fullLineProsody }: Pl
               // paused state without ever starting playback, so Resume
               // continues this exact chunk.
               pendingPauseRef.current = false;
-              setLoadingGroup(null);
-              setPlayingGroup(id);
-              setPaused(true);
+              dispatch({ type: "held", id });
               return;
             }
             void audio
               .play()
               .then(() => {
                 if (token !== playToken.current) return;
-                setLoadingGroup(null);
-                setPlayingGroup(id);
                 if (pendingPauseRef.current) {
                   // play() resolved despite a pause click landing mid-flight
                   // (the pause() call lost the race against resolution).
                   // Immediately pause rather than let it keep playing, and
-                  // land in paused state rather than overwriting with
-                  // setPaused(false).
+                  // land in paused state rather than overwriting it.
                   pendingPauseRef.current = false;
                   audio.pause();
-                  setPaused(true);
+                  dispatch({ type: "held", id });
                   return;
                 }
-                setPaused(false);
+                dispatch({ type: "started", id });
               })
               .catch((error: unknown) => {
                 if (token !== playToken.current) return;
-                setLoadingGroup(null);
-                setPlayingGroup(id);
                 if (pendingPauseRef.current) {
                   // This chunk's play() was interrupted by our own pause()
                   // call (an AbortError, not a real playback failure). Land
                   // in paused state instead of treating it as an error.
                   pendingPauseRef.current = false;
-                  setPaused(true);
+                  dispatch({ type: "held", id });
                   return;
                 }
                 if (error instanceof DOMException && error.name === "NotAllowedError") {
-                  setPaused(true);
-                  setAudioError(true);
-                  setTtsError(c.autoplayBlocked);
+                  dispatch({ type: "blocked", id, message: c.autoplayBlocked });
                   return;
                 }
+                // `fail` clears the loading flag the rejected play() left set.
                 evictChunk(index);
                 fail(c.ttsUnavailable, index);
               });
@@ -710,15 +660,13 @@ export function usePlayback({ score, preset, voice, speed, fullLineProsody }: Pl
   /** Try again: the last read, from where it stopped. */
   const retry = useCallback(() => {
     const last = lastPlayRef.current;
-    setTtsError(null);
-    setAudioError(false);
+    dispatch({ type: "clearNotice" });
     if (last) void handlePlayGroup(last.id, last.text, last.hints, undefined, last.chunks, last.failedAt ?? 0);
   }, [handlePlayGroup]);
 
   /** Close the notice. Try again goes with it. */
   const dismissNotice = useCallback(() => {
-    setTtsError(null);
-    setAudioError(false);
+    dispatch({ type: "clearNotice" });
   }, []);
 
   /**
@@ -726,8 +674,7 @@ export function usePlayback({ score, preset, voice, speed, fullLineProsody }: Pl
    * Without `retryable`, a Try again already shown stays.
    */
   const showNotice = useCallback((message: string | null, retryable?: boolean) => {
-    if (retryable !== undefined) setAudioError(retryable);
-    setTtsError(message);
+    dispatch({ type: "notice", message, retryable });
   }, []);
 
   /**
@@ -735,19 +682,6 @@ export function usePlayback({ score, preset, voice, speed, fullLineProsody }: Pl
    * score its read started from, so a new or cleared score shows none.
    */
   const unavailableLinesFor = (shown: Score | null): ReadonlySet<string> => unavailableIn(unavailable, shown);
-
-  const state: PlaybackState = {
-    playingGroup,
-    loadingGroup,
-    paused,
-    progress: playbackProgress,
-    activeParagraph,
-    currentLine,
-    notice: ttsError,
-    retryable: audioError,
-    checking: checkingAudio,
-    firstClip: firstAudioWait,
-  };
 
   return {
     ...state,
