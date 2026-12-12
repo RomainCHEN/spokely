@@ -162,7 +162,7 @@ Key 只放在服务端，不要加 `NEXT_PUBLIC_`。
 | `DEEPSEEK_BASE_URL` | `https://api.deepseek.com` | 标注接口 |
 | `ANNOTATION_MODEL` | `deepseek-flash` | 标注模型 |
 | `MIMO_BASE_URL` | `https://api.xiaomimimo.com/v1` | 语音接口 |
-| `TTS_MODEL` / `TTS_VOICE` | `mimo-v2.5-tts` / `Mia` | 示范音：`Mia`、`Chloe`、`Milo`、`Dean` |
+| `TTS_MODEL` / `TTS_VOICE` | `mimo-v2.5-tts` / `Mia` | 示范音：`Mia`、`Chloe`、`Milo`、`Dean`；旧值 `mimo_default` 视为 `Mia`，未知值回退 `Mia` 并告警 |
 | `ASR_MODEL` | `mimo-v2.5-asr` | 核对每段示范音的语音识别模型 |
 | `DAILY_WORD_BUDGET` | 60,000 | 单实例演示额度，按词计 |
 | `RATE_LIMIT_REQUESTS_PER_HOUR` | 40 | 每个 IP 每小时的标注请求数 |

@@ -151,19 +151,41 @@ function remember(key: string, audio: Buffer, contentType: string) {
   cacheBytes += audio.byteLength;
 }
 
+/** Values shipped as the default in earlier docs; map them without failing. */
+const LEGACY_TTS_VOICES: Record<string, TtsVoice> = { mimo_default: DEFAULT_TTS_VOICE };
+
+let voiceWarningLogged = false;
+
+function warnAboutVoice(message: string): void {
+  if (voiceWarningLogged) return;
+  voiceWarningLogged = true;
+  console.warn(message);
+}
+
+/**
+ * Resolve the configured default voice without ever throwing. A legacy value
+ * maps to Mia; anything else falls back to Mia and warns once. A bad deploy
+ * variable should not take every /api/tts request down.
+ */
 function configuredVoice(): TtsVoice {
   const value = process.env.TTS_VOICE?.trim();
   if (!value) return DEFAULT_TTS_VOICE;
   const voice = normalizeTtsVoice(value);
-  if (!voice) {
-    throw new Error(`TTS_VOICE must be one of ${TTS_VOICE_IDS.join(", ")}; got "${value}".`);
+  if (voice) return voice;
+  const legacy = LEGACY_TTS_VOICES[value.toLowerCase()];
+  if (legacy) {
+    warnAboutVoice(`[tts] TTS_VOICE "${value}" is legacy; using ${legacy}.`);
+    return legacy;
   }
-  return voice;
+  warnAboutVoice(
+    `[tts] TTS_VOICE "${value}" is not one of ${TTS_VOICE_IDS.join(", ")}; using ${DEFAULT_TTS_VOICE}.`,
+  );
+  return DEFAULT_TTS_VOICE;
 }
 
 /**
- * Read once at module load so a bad TTS_VOICE stops the server at startup
- * instead of quietly falling back on the first request.
+ * Read once at module load. Invalid configuration changes the default voice
+ * and emits a warning; it never prevents the module from loading.
  */
 const startupVoice = configuredVoice();
 

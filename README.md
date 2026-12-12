@@ -162,7 +162,7 @@ Keys stay **server-side**. Never prefix them with `NEXT_PUBLIC_`.
 | `DEEPSEEK_BASE_URL` | `https://api.deepseek.com` | annotation endpoint |
 | `ANNOTATION_MODEL` | `deepseek-flash` | annotation model |
 | `MIMO_BASE_URL` | `https://api.xiaomimimo.com/v1` | voice endpoint |
-| `TTS_MODEL` / `TTS_VOICE` | `mimo-v2.5-tts` / `Mia` | reference voice: `Mia`, `Chloe`, `Milo`, `Dean` |
+| `TTS_MODEL` / `TTS_VOICE` | `mimo-v2.5-tts` / `Mia` | reference voice: `Mia`, `Chloe`, `Milo`, `Dean`; legacy `mimo_default` maps to `Mia`, an unknown value falls back to `Mia` with a warning |
 | `ASR_MODEL` | `mimo-v2.5-asr` | speech recognition that checks each clip |
 | `DAILY_WORD_BUDGET` | 60,000 | per-instance demo budget, in words |
 | `RATE_LIMIT_REQUESTS_PER_HOUR` | 40 | per-IP annotation requests per hour |

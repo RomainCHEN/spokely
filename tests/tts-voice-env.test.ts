@@ -4,39 +4,57 @@ import { stubMimoFetch } from "./helpers/mimo-fetch";
 afterEach(() => {
   vi.unstubAllEnvs();
   vi.unstubAllGlobals();
+  vi.restoreAllMocks();
   vi.resetModules();
 });
 
-describe("TTS_VOICE configuration", () => {
-  it("fails at import when the override is outside the list", async () => {
-    vi.stubEnv("TTS_VOICE", "Barry");
-    vi.resetModules();
+function voiceOf(mimo: ReturnType<typeof stubMimoFetch>, index = 0): unknown {
+  const init = mimo.fetchMock.mock.calls[index]?.[1];
+  const body = JSON.parse(typeof init?.body === "string" ? init.body : "{}") as {
+    audio?: { voice?: unknown };
+  };
+  return body.audio?.voice;
+}
 
-    await expect(import("@/lib/ai/mimo")).rejects.toThrow(
-      /TTS_VOICE must be one of Mia, Chloe, Milo, Dean; got "Barry"/,
-    );
+async function defaultVoiceFor(configured: string) {
+  vi.stubEnv("TTS_VOICE", configured);
+  vi.stubEnv("MIMO_API_KEY", "test-key");
+  vi.resetModules();
+  // Installed before the import: the module resolves its default voice on load.
+  const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+  const { synthesizeSpeech } = await import("@/lib/ai/mimo");
+  const mimo = stubMimoFetch();
+  await synthesizeSpeech({ text: "Configured voice probe." });
+  return { voice: voiceOf(mimo), warn };
+}
+
+describe("TTS_VOICE configuration", () => {
+  it("maps the legacy mimo_default value to Mia without failing", async () => {
+    const { voice, warn } = await defaultVoiceFor("mimo_default");
+
+    expect(voice).toBe("Mia");
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(warn.mock.calls[0]?.[0]).toMatch(/legacy/);
   });
 
-  it("fails at import rather than accepting mimo_default", async () => {
-    vi.stubEnv("TTS_VOICE", "mimo_default");
-    vi.resetModules();
+  it("maps a case variant of the legacy value too", async () => {
+    const { voice } = await defaultVoiceFor(" MIMO_DEFAULT ");
 
-    await expect(import("@/lib/ai/mimo")).rejects.toThrow(/TTS_VOICE must be one of/);
+    expect(voice).toBe("Mia");
+  });
+
+  it("falls back to Mia and warns once for an unknown value", async () => {
+    const { voice, warn } = await defaultVoiceFor("Barry");
+
+    expect(voice).toBe("Mia");
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(warn.mock.calls[0]?.[0]).toMatch(/not one of Mia, Chloe, Milo, Dean/);
   });
 
   it("uses a valid override as the default voice", async () => {
-    vi.stubEnv("TTS_VOICE", "milo");
-    vi.stubEnv("MIMO_API_KEY", "test-key");
-    vi.resetModules();
-    const { synthesizeSpeech } = await import("@/lib/ai/mimo");
-    const mimo = stubMimoFetch();
+    const { voice, warn } = await defaultVoiceFor("milo");
 
-    await synthesizeSpeech({ text: "Configured voice probe." });
-
-    const init = mimo.fetchMock.mock.calls[0]?.[1];
-    const body = JSON.parse(typeof init?.body === "string" ? init.body : "{}") as {
-      audio?: { voice?: unknown };
-    };
-    expect(body.audio?.voice).toBe("Milo");
+    expect(voice).toBe("Milo");
+    expect(warn).not.toHaveBeenCalled();
   });
 });
