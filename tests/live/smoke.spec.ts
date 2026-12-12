@@ -1,4 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
+import { COPY, type Copy } from "../../src/lib/copy";
 
 /**
  * One live smoke that does not stub a provider.
@@ -17,6 +18,49 @@ import { test, expect, type Page } from "@playwright/test";
 const baseUrl = process.env.LIVE_SMOKE_URL?.trim().replace(/\/+$/, "");
 
 const SCRIPT = "Most of us can write the words. The hard part is the delivery.";
+
+/**
+ * Every failure message the studio can render in a role=status / role=alert
+ * live region, taken from the copy the UI actually uses (both languages).
+ * Compared as exact copy, not by keyword, so a normal notice that happens to
+ * say "limit" or "could not" is not mistaken for an error.
+ */
+function failureMessages(copy: Copy): string[] {
+  const { studio, score } = copy;
+  return [
+    studio.ttsUnavailable,
+    studio.ttsUnverified,
+    studio.autoplayBlocked,
+    studio.ttsLimit,
+    studio.ttsBudget,
+    studio.ttsNetwork,
+    studio.audioError,
+    studio.clipboardBlocked,
+    studio.speakingFailed,
+    studio.errorFallback,
+    studio.loadError,
+    studio.annotateBudget,
+    studio.annotateRate,
+    studio.annotateConfig,
+    studio.annotateNetwork,
+    studio.annotateStream,
+    studio.annotateTruncated,
+    score.skippedOne,
+    score.skippedMany,
+    score.skippedAll,
+  ];
+}
+
+const FAILURE_MESSAGES = [...failureMessages(COPY.en), ...failureMessages(COPY.zh)];
+
+/** Match the exact copy; a `{count}`-style placeholder accepts the number. */
+function mentionsFailure(text: string, message: string): boolean {
+  const [head, ...rest] = message.split(/\{\w+\}/);
+  if (!rest.length) return text.includes(message);
+  const start = text.indexOf(head);
+  if (start < 0) return false;
+  return text.slice(start + head.length).includes(rest.join(""));
+}
 
 interface MediaState {
   src: string;
@@ -93,7 +137,6 @@ test("live smoke: real annotation and reference voice on a deployed studio", asy
   await page.goto(`${url}/studio`);
   const scoreButton = page.getByRole("button", { name: /Score this script/i });
   await expect(scoreButton).toBeVisible();
-  await page.waitForLoadState("networkidle");
 
   // Hydration can restore a controlled textarea to empty after a fill; keep
   // the script in place until the studio itself enables the score button.
@@ -168,11 +211,11 @@ test("live smoke: real annotation and reference voice on a deployed studio", asy
     true,
   );
 
-  // No error toast: the studio's live regions must not report an outage,
-  // a budget refusal, or an unverifiable clip.
+  // No error toast: compare the live regions against the studio's real
+  // failure copy instead of scanning for suggestive words.
   const notices = await page.locator('[role="status"], [role="alert"]').allInnerTexts();
   const failures = notices.filter((text) =>
-    /unavailable|could not|couldn't|budget|limit|failed|try again/i.test(text),
+    FAILURE_MESSAGES.some((message) => mentionsFailure(text, message)),
   );
   expect(failures).toEqual([]);
 
