@@ -93,6 +93,15 @@ const CHECKING_NOTICE_MS = 1_200;
 const NO_LINES: ReadonlySet<string> = new Set();
 /** Above this, mail and chat uploads start to reject the file. */
 const MAX_SPEAKABLE_SVG_BYTES = 15 * 1024 * 1024;
+/**
+ * Two clips are fetched at a time. The TTS route is per-request and the
+ * assembled file keeps its input order regardless of which copy lands first.
+ */
+const EXPORT_CONCURRENCY = 2;
+/** A rate-limited clip is retried; the daily budget refusal is not. */
+const EXPORT_MAX_RETRIES = 3;
+const EXPORT_RETRY_BASE_MS = 800;
+const EXPORT_RETRY_MAX_MS = 8_000;
 
 /** The server withheld this clip because it failed verification. */
 class UnverifiedClipError extends Error {}
@@ -180,6 +189,10 @@ function downloadBlob(blob: Blob, filename: string) {
   URL.revokeObjectURL(url);
 }
 
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => window.setTimeout(resolve, ms));
+}
+
 export function StudioClient() {
   const { t, lang } = useLang();
   const c = t.studio;
@@ -225,6 +238,8 @@ export function StudioClient() {
   const [firstAudioWait, setFirstAudioWait] = useState(false);
   const [exportingScore, setExportingScore] = useState(false);
   const [exportProgress, setExportProgress] = useState<{ done: number; total: number } | null>(null);
+  const [oversizedExport, setOversizedExport] = useState<{ score: Score; sizeMb: string } | null>(null);
+  const oversizedActionRef = useRef<HTMLButtonElement>(null);
 
   const abortRef = useRef<AbortController | null>(null);
   const previewRef = useRef<HTMLDivElement>(null);
@@ -276,6 +291,10 @@ export function StudioClient() {
   useEffect(() => {
     setPrintedAt(new Date().toLocaleDateString(lang === "zh" ? "zh-CN" : "en-US"));
   }, [lang]);
+
+  useEffect(() => {
+    if (oversizedExport) oversizedActionRef.current?.focus();
+  }, [oversizedExport]);
 
   useEffect(() => {
     try {
@@ -459,6 +478,7 @@ export function StudioClient() {
     setView("score");
     cancelPlayback();
     clearPlaybackNotice();
+    setOversizedExport(null);
 
     const collected: ParagraphScore[] = [];
     let sawDone = false;
@@ -627,6 +647,7 @@ export function StudioClient() {
     setPhase("idle");
     cancelPlayback();
     clearPlaybackNotice();
+    setOversizedExport(null);
     try {
       window.localStorage.removeItem(STORAGE_KEY);
     } catch {
@@ -1252,18 +1273,21 @@ export function StudioClient() {
     if (!shownScore || exportingScore) return;
     setExportingScore(true);
     setExportProgress({ done: 0, total: 0 });
+    setOversizedExport(null);
     setTtsError(null);
     setAudioError(false);
+    const controller = new AbortController();
     try {
-      const clips: ScoreSvgClip[] = [];
+      const tasks = shownScore.paragraphs.flatMap((paragraph) => paragraphChunks(paragraph));
+      const total = tasks.length;
+      const clips: Array<ScoreSvgClip | undefined> = new Array(total);
       const unavailable = new Set<string>();
-      const plans = shownScore.paragraphs.map((paragraph) => paragraphChunks(paragraph));
-      const total = plans.reduce((sum, chunks) => sum + chunks.length, 0);
       let done = 0;
+      let next = 0;
       setExportProgress({ done, total });
 
-      for (const chunks of plans) {
-        for (const chunk of chunks) {
+      const fetchClip = async (chunk: PlaybackChunk): Promise<ScoreSvgClip | "unavailable"> => {
+        for (let attempt = 0; ; attempt += 1) {
           const response = await fetch("/api/tts", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
@@ -1274,57 +1298,95 @@ export function StudioClient() {
               voice,
               prosody: chunk.prosody,
             }),
-            signal: AbortSignal.timeout(60_000),
+            signal: AbortSignal.any([controller.signal, AbortSignal.timeout(60_000)]),
           });
-          done += 1;
-          setExportProgress({ done, total });
 
-          if (!response.ok) {
-            const failure = (await response.json().catch(() => null)) as { reason?: unknown } | null;
-            if (failure?.reason === "verification") {
-              // The server refused to vouch for this clip: leave it out, and
-              // mark its lines on the sheet as read from the score alone.
-              for (const lineId of chunk.lineIds ?? []) unavailable.add(lineId);
-              continue;
-            }
-            if (response.status === 429) {
-              throw new Error(failure?.reason === "budget" ? c.ttsBudget : c.ttsLimit);
-            }
-            throw new Error(c.ttsUnavailable);
+          if (response.ok) {
+            const blob = await response.blob();
+            if (!blob.size || !blob.type.startsWith("audio/")) throw new Error(c.audioError);
+            // Same trim as playback, so the embedded clip and its printed
+            // duration match what the studio plays.
+            const trimmed = await trimSpeechSilence(blob).catch(() => {
+              throw new Error(c.audioError);
+            });
+            return {
+              dataUrl: await blobToDataUrl(trimmed.blob),
+              seconds: trimmed.seconds,
+              lineIds: chunk.lineIds ?? [],
+              gapMs: pauseGapMs(chunk.pause),
+            };
           }
 
-          const blob = await response.blob();
-          if (!blob.size || !blob.type.startsWith("audio/")) throw new Error(c.audioError);
-          // Same trim as playback, so the embedded clip and its printed
-          // duration match what the studio plays.
-          const trimmed = await trimSpeechSilence(blob).catch(() => {
-            throw new Error(c.audioError);
-          });
-          clips.push({
-            dataUrl: await blobToDataUrl(trimmed.blob),
-            seconds: trimmed.seconds,
-            lineIds: chunk.lineIds ?? [],
-            gapMs: pauseGapMs(chunk.pause),
-          });
+          const failure = (await response.json().catch(() => null)) as { reason?: unknown } | null;
+          if (failure?.reason === "verification") {
+            // The server refused to vouch for this clip: leave it out, and
+            // mark its lines on the sheet as read from the score alone.
+            return "unavailable";
+          }
+          if (
+            response.status === 429 &&
+            failure?.reason !== "budget" &&
+            attempt < EXPORT_MAX_RETRIES
+          ) {
+            const retryAfter = Number(response.headers.get("Retry-After"));
+            const wait =
+              Number.isFinite(retryAfter) && retryAfter > 0
+                ? Math.min(retryAfter * 1000, EXPORT_RETRY_MAX_MS)
+                : Math.min(EXPORT_RETRY_BASE_MS * 2 ** attempt, EXPORT_RETRY_MAX_MS);
+            await sleep(wait + Math.floor(Math.random() * 200));
+            if (controller.signal.aborted) throw new DOMException("Aborted", "AbortError");
+            continue;
+          }
+          if (response.status === 429) {
+            throw new Error(failure?.reason === "budget" ? c.ttsBudget : c.ttsLimit);
+          }
+          throw new Error(c.ttsUnavailable);
         }
-      }
+      };
 
+      // Two workers take the next unclaimed clip. Results are written by the
+      // clip's original index, so the sheet keeps script order however the
+      // two requests interleave.
+      const worker = async () => {
+        for (;;) {
+          const index = next;
+          next += 1;
+          if (index >= total) return;
+          const chunk = tasks[index];
+          const clip = await fetchClip(chunk);
+          if (clip === "unavailable") {
+            for (const lineId of chunk.lineIds ?? []) unavailable.add(lineId);
+          } else {
+            clips[index] = clip;
+          }
+          done += 1;
+          setExportProgress({ done, total });
+        }
+      };
+      await Promise.all(
+        Array.from({ length: Math.min(EXPORT_CONCURRENCY, total) }, () => worker()),
+      );
+
+      const orderedClips = clips.filter((clip): clip is ScoreSvgClip => Boolean(clip));
       const svg = renderScoreSvg(shownScore, {
         title: c.printHeader,
         voice,
         generatedAt: new Date(),
         layers,
         lang,
-        audio: { clips, unavailableLineIds: [...unavailable] },
+        audio: { clips: orderedClips, unavailableLineIds: [...unavailable] },
       });
       const file = new Blob([svg], { type: "image/svg+xml;charset=utf-8" });
       if (file.size > MAX_SPEAKABLE_SVG_BYTES) {
-        setTtsError(
-          c.speakingTooLarge.replace("{size}", (file.size / 1024 / 1024).toFixed(1)),
-        );
+        setOversizedExport({
+          score: shownScore,
+          sizeMb: (file.size / 1024 / 1024).toFixed(1),
+        });
+        return;
       }
       downloadBlob(file, "spokely-speaking-score.svg");
     } catch (caught) {
+      controller.abort();
       console.error(
         "[spokely] speaking score export failed:",
         caught instanceof Error ? caught.message : caught,
@@ -1338,6 +1400,22 @@ export function StudioClient() {
       setExportProgress(null);
     }
   }, [shownScore, exportingScore, preset, voice, layers, lang, c]);
+
+  const downloadStaticSpeakingScore = useCallback(() => {
+    if (!oversizedExport) return;
+    const svg = renderScoreSvg(oversizedExport.score, {
+      title: c.printHeader,
+      voice,
+      generatedAt: new Date(),
+      layers,
+      lang,
+    });
+    downloadBlob(
+      new Blob([svg], { type: "image/svg+xml;charset=utf-8" }),
+      "spokely-speaking-score.svg",
+    );
+    setOversizedExport(null);
+  }, [oversizedExport, c.printHeader, voice, layers, lang]);
 
   const showDemo = !shownScore && phase === "idle" && script.trim().length === 0;
   const presetMeta = PRESETS[preset];
@@ -1953,6 +2031,38 @@ export function StudioClient() {
                     <button type="button" onClick={() => { setTtsError(null); setAudioError(false); }} aria-label={c.dismiss} className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full hover:bg-paper-deep">
                       <X size={14} />
                     </button>
+                  </div>
+                ) : null}
+
+                {oversizedExport ? (
+                  <div
+                    role="alertdialog"
+                    aria-labelledby="oversized-export-title"
+                    className="no-print fixed inset-x-4 bottom-4 z-[60] mx-auto flex max-w-lg items-start gap-3 rounded-xl border border-[#d9b98a] bg-[#f7ecd8] px-4 py-3 text-[13px] text-[#6e4a12] shadow-lift"
+                  >
+                    <Info size={15} className="mt-0.5 shrink-0" />
+                    <div className="min-w-0 flex-1">
+                      <p id="oversized-export-title">
+                        {c.speakingTooLarge.replace("{size}", oversizedExport.sizeMb)}
+                      </p>
+                      <div className="mt-3 flex flex-wrap gap-2">
+                        <button
+                          ref={oversizedActionRef}
+                          type="button"
+                          onClick={downloadStaticSpeakingScore}
+                          className="min-h-9 rounded-full bg-[#6e4a12] px-3 py-1.5 text-[11px] font-medium text-paper transition hover:bg-[#54380d]"
+                        >
+                          {c.speakingDownloadStatic}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setOversizedExport(null)}
+                          className="min-h-9 rounded-full border border-[#6e4a12]/35 px-3 py-1.5 text-[11px] font-medium transition hover:border-[#6e4a12]"
+                        >
+                          {c.speakingCancel}
+                        </button>
+                      </div>
+                    </div>
                   </div>
                 ) : null}
 
