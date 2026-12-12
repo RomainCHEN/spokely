@@ -7,7 +7,7 @@ import { buildScore } from "../../src/lib/score/assemble";
 import { fallbackGroups } from "../../src/lib/score/fallback";
 import { groupChunks, paragraphChunks, passageChunks, pauseGapMs } from "../../src/lib/score/playback";
 import { tokenizeScript } from "../../src/lib/score/tokenize";
-import type { Score, ScoreGroup } from "../../src/lib/score/types";
+import type { Score } from "../../src/lib/score/types";
 
 const LONG_SCORE = buildScore(
   Array.from({ length: 8 }, (_, copy) =>
@@ -45,8 +45,12 @@ const PASSAGE_SCORE = buildScore(
 
 /** A script scored as the one paragraph it is, by the offline annotator. */
 function singleParagraph(script: string): Score {
+  return buildScore([paragraphOf(script, 0)], "clear", "us");
+}
+
+function paragraphOf(script: string, index: number) {
   const tokens = tokenizeScript(script).chunks.flatMap((chunk) => chunk.tokens);
-  return buildScore([{ index: 0, paragraph: 0, text: script, groups: fallbackGroups(tokens), source: "ai" }], "clear", "us");
+  return { index, paragraph: index, text: script, groups: fallbackGroups(tokens), source: "ai" as const };
 }
 
 /** The 71-word single paragraph whose full-script playback failed on 2026-12-12. */
@@ -1077,10 +1081,11 @@ test("a read in which every clip is withheld does not report that it finished", 
   await expect(page.getByText(/Finished\./)).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Try again", exact: true })).toBeVisible();
   expect(await page.evaluate(() => (window as unknown as { __played: string[] }).__played)).toEqual([]);
-  // The whole paragraph, its two sentence groups, then each group's lines:
-  // the read stops at the third line skipped in a row.
+  // The whole paragraph, its two sentence groups, then their four sentences.
+  // One paragraph counts once toward the skip limit, so the read runs on to
+  // its end instead of stopping after three pieces.
   expect(ttsCalls).toBe(7);
-  await expect(page.locator(".score-unavailable")).toHaveCount(3);
+  await expect(page.locator(".score-unavailable")).toHaveCount(4);
   const callsAtFailure = ttsCalls;
   await page.waitForTimeout(500);
   expect(ttsCalls).toBe(callsAtFailure);
@@ -1149,6 +1154,38 @@ test("a withheld sentence group is re-read as its sentences, and only the lines 
     .locator(".score-line")
     .evaluateAll((nodes) => nodes.map((node, index) => (node.querySelector(".score-unavailable") ? index : -1)).filter((index) => index >= 0));
   expect(marked).toEqual([1, 2, 3, 4, 5, 6, 7, 10, 11]);
+});
+
+test("a paragraph that loses every piece does not stop the rest of the read", async ({ page }) => {
+  const followUp = "The hard part is the delivery. Then we rehearse it aloud.";
+  const score = buildScore([paragraphOf(LONG_PARAGRAPH, 0), paragraphOf(followUp, 1)], "clear", "us");
+  expect(score.paragraphs[0].groups).toHaveLength(15);
+  expect(score.paragraphs[1].groups).toHaveLength(2);
+
+  await mockStudio(page, score);
+  await page.addInitScript(COUNT_PLAYED);
+  const requested: string[] = [];
+  await page.route("**/api/tts", async (route) => {
+    const text = ((await route.request().postDataJSON()) as { text: string }).text;
+    requested.push(text);
+    // Every piece of the long paragraph is withheld; the short one plays.
+    if (LONG_PARAGRAPH.includes(text)) return route.fulfill(WITHHELD);
+    return route.fulfill({ status: 200, contentType: "audio/wav", body: silentWav(0.3) });
+  });
+  await page.goto("/studio");
+  await page.fill("#script", `${LONG_PARAGRAPH}\n\n${followUp}`);
+  await page.getByRole("button", { name: /Score this script/i }).click();
+  await page.waitForFunction(() => document.querySelectorAll(".score-line").length > 3);
+  await page.getByRole("button", { name: /Read the full script/i }).click();
+
+  // One bad paragraph counts once toward the skip limit, so the read reaches
+  // the next paragraph and plays it.
+  await expect(
+    page.getByText("Finished. 15 lines couldn't be confirmed, so they were skipped. They're marked ! in the score."),
+  ).toBeVisible({ timeout: 30_000 });
+  expect(requested).toContain("The hard part is the delivery. Then we rehearse it aloud.");
+  expect(await page.evaluate(() => new Set((window as unknown as { __played: string[] }).__played).size)).toBe(1);
+  await expect(page.locator(".score-unavailable")).toHaveCount(15);
 });
 
 test("a read spends at most twelve requests re-reading withheld clips", async ({ page }) => {

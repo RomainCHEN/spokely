@@ -236,6 +236,20 @@ export function sentenceGroupChunks(
 }
 
 /**
+ * `groups` as one chunk per sentence, cut on the score's punctuation rather
+ * than on its pause marks. Only a withheld sentence group uses this.
+ */
+export function sentenceChunks(
+  groups: ScoreGroup[],
+  paragraphIndex?: number,
+  firstGroupIndex = 0,
+): PlaybackChunk[] {
+  return sentenceSpans({ index: paragraphIndex ?? 0, groups }).flatMap((span) =>
+    passageChunks(groups.slice(span.start, span.end + 1), paragraphIndex, firstGroupIndex + span.start),
+  );
+}
+
+/**
  * The chunks playback requests for a whole paragraph. The paragraph button
  * and the full script both call this, so they always share one set of clips.
  *
@@ -277,9 +291,14 @@ export function paragraphChunks(paragraph: ParagraphScore): PlaybackChunk[] {
 
 /**
  * The chunks to request in place of a clip the server withheld: its sentence
- * groups when they make more than one piece, otherwise its breath groups
- * (`groupChunks`). Empty when nothing smaller can be read, which is the case
- * for a single line and for a breath group that already merges several lines.
+ * groups when they make more than one piece, else one chunk per sentence, and
+ * only when the clip is a single sentence, its breath groups (`groupChunks`).
+ * Empty when nothing smaller can be read, which is the case for a single line
+ * and for a breath group that already merges several lines.
+ *
+ * The sentence split is cut on punctuation, not on the score's pause marks: a
+ * score stored before sentence ends were promoted to `breath`, or one built by
+ * hand, may give a two-sentence group no salient pause to cut at.
  */
 export function fallbackChunks(chunk: PlaybackChunk, paragraph: ParagraphScore): PlaybackChunk[] {
   const lineIds = chunk.lineIds ?? [];
@@ -291,8 +310,14 @@ export function fallbackChunks(chunk: PlaybackChunk, paragraph: ParagraphScore):
   if (last >= paragraph.groups.length) return [];
   const groups = paragraph.groups.slice(first, last + 1);
 
-  const bySentence = sentenceGroupChunks(groups, paragraph.index, first);
-  const pieces = bySentence.length > 1 ? bySentence : groupChunks(groups, paragraph.index, first);
+  const byUnit = sentenceGroupChunks(groups, paragraph.index, first);
+  const bySentence = sentenceChunks(groups, paragraph.index, first);
+  const pieces =
+    byUnit.length > 1
+      ? byUnit
+      : bySentence.length > 1
+        ? bySentence
+        : groupChunks(groups, paragraph.index, first);
   const smaller = pieces.filter((piece) => piece.text !== chunk.text);
   return smaller.length > 1 ? smaller : [];
 }

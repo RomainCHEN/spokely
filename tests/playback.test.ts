@@ -439,6 +439,23 @@ describe("fallback chunks for a withheld clip", () => {
     expect(fallbackChunks(clip, paragraph).map((chunk) => chunk.lineIds)).toEqual([["4-7"], ["4-8", "4-9"]]);
   });
 
+  it("cuts a two-sentence clip at its sentences even without a breath pause there", () => {
+    // Sentence ends normally become `breath` pauses; a score stored before
+    // that rule, or built by hand, can carry `none` instead.
+    const groups = [group(["Alpha", "one."], "none"), group(["Beta", "two."], "none")];
+    const paragraph: ParagraphScore = {
+      index: 0,
+      paragraph: 0,
+      text: groups.map(groupText).join(" "),
+      groups,
+      source: "ai",
+    };
+    const [clip] = passageChunks(groups, 0);
+
+    expect(clip.text).toBe("Alpha one. Beta two.");
+    expect(fallbackChunks(clip, paragraph).map((chunk) => chunk.lineIds)).toEqual([["0-0"], ["0-1"]]);
+  });
+
   it("re-reads a clip that covers the rest of a paragraph after a beat", () => {
     const groups = [
       group(["Wait,"], "beat"),
