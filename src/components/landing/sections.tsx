@@ -97,7 +97,7 @@ export function Method() {
             return (
               <div key={step.n} className="relative bg-paper-raise p-6 sm:p-8">
                 <div className="flex items-start justify-between">
-                  <span aria-hidden="true" className="font-serif text-[3.4rem] leading-none tracking-[-0.04em] text-muted/60">
+                  <span aria-hidden="true" className="font-serif text-[3.4rem] leading-none tracking-[-0.04em] text-muted/75">
                     {step.n}
                   </span>
                   <Icon size={19} className="mt-1 text-muted transition-colors group-hover:text-accent-ink" strokeWidth={1.6} />

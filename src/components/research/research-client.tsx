@@ -127,7 +127,7 @@ export function ResearchClient() {
             {r.principles.map((item) => (
               <div key={item.n} className="bg-paper-raise p-6">
                 <div className="flex items-start justify-between">
-                  <span className="font-serif text-4xl leading-none tracking-[-0.04em] text-rule">{item.n}</span>
+                  <span className="font-serif text-4xl leading-none tracking-[-0.04em] text-muted/75">{item.n}</span>
                   <FlaskConical size={15} className="mt-1 text-muted" />
                 </div>
                 <h3 className="mt-5 text-[15px] font-semibold text-ink">{item.title}</h3>
