@@ -138,8 +138,10 @@ pnpm dev
 pnpm lint   # 类型检查
 pnpm test   # Vitest 单元测试
 pnpm build  # 生产构建
-pnpm e2e    # Playwright（chromium）；会自己启动 dev server
+pnpm e2e    # Playwright（chromium）；在独立端口启动自己的 dev server
 ```
+
+`pnpm e2e` 会按测试进程推导端口，启动一个私有的 Next.js dev server，且绝不复用已有 server，因此不同 worktree 的并行运行不会共用一个端口。设置 `PLAYWRIGHT_BASE_URL=http://host:port` 可改为对现有 server 运行（不再启动任何 server），设置 `PLAYWRIGHT_PORT=4400` 可固定它启动的端口。
 
 第一次先装浏览器：`pnpm exec playwright install chromium`。这些检查都不需要 provider key；e2e 会把 API 路由 stub 掉。
 
