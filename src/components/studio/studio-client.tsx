@@ -1206,6 +1206,8 @@ export function StudioClient() {
                 type="button"
                 onClick={() => void handleScore()}
                 disabled={!canScore || scoreUnchanged}
+                title={scoreUnchanged ? c.scoreAgainHint : undefined}
+                aria-describedby={scoreUnchanged ? "score-again-hint" : undefined}
                 className={cn(
                   buttonClass("primary", "lg", "mt-4 w-full justify-between px-5"),
                   (!shownScore || phase === "scoring") && "hidden",
@@ -1221,6 +1223,11 @@ export function StudioClient() {
                   <ArrowRight size={16} />
                 )}
               </button>
+              {scoreUnchanged ? (
+                <p id="score-again-hint" className="mt-1.5 text-[10px] leading-relaxed text-muted">
+                  {c.scoreAgainHint}
+                </p>
+              ) : null}
 
               <div className="mt-3">
                 <PresetPicker value={preset} onChange={handlePresetChange} disabled={phase === "scoring"} />
@@ -1523,13 +1530,6 @@ export function StudioClient() {
                 <span className="font-mono text-[9px] tabular-nums text-muted">
                   {playbackProgress.index}/{playbackProgress.total}
                 </span>
-              </div>
-            ) : null}
-
-            {checkingAudio && firstAudioWait && playbackProgress && playbackProgress.total <= 1 ? (
-              <div className="score-checking no-print mb-2 flex items-center gap-1 text-[10px] text-muted">
-                <Loader2 size={10} className="animate-spin" />
-                {t.score.preparingFirst}
               </div>
             ) : null}
 
