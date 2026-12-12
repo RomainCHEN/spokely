@@ -3,9 +3,51 @@ import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { test, expect, type Page } from "@playwright/test";
 import { DEMO_SCORE, DEMO_SCRIPT } from "../../src/lib/demo";
+import { buildScore } from "../../src/lib/score/assemble";
 import type { Score } from "../../src/lib/score/types";
 
 const TONE = readFileSync(path.join(process.cwd(), "tests", "fixtures", "tone-a.mp3"));
+
+/** A deliberately long, loud WAV so four clips push the SVG past 15 MB. */
+function longTone(seconds = 65): Buffer {
+  const rate = 24_000;
+  const samples = rate * seconds;
+  const buffer = Buffer.alloc(44 + samples * 2);
+  buffer.write("RIFF", 0);
+  buffer.writeUInt32LE(36 + samples * 2, 4);
+  buffer.write("WAVE", 8);
+  buffer.write("fmt ", 12);
+  buffer.writeUInt32LE(16, 16);
+  buffer.writeUInt16LE(1, 20);
+  buffer.writeUInt16LE(1, 22);
+  buffer.writeUInt32LE(rate, 24);
+  buffer.writeUInt32LE(rate * 2, 28);
+  buffer.writeUInt16LE(2, 32);
+  buffer.writeUInt16LE(16, 34);
+  buffer.write("data", 36);
+  buffer.writeUInt32LE(samples * 2, 40);
+  for (let index = 0; index < samples; index += 1) {
+    buffer.writeInt16LE(
+      Math.round(0.2 * 32767 * Math.sin((2 * Math.PI * 220 * index) / rate)),
+      44 + index * 2,
+    );
+  }
+  return buffer;
+}
+
+const LONG_TONE = longTone();
+const LARGE_SCRIPT = Array.from({ length: 4 }, () => DEMO_SCORE.paragraphs[0].text).join(" ");
+const LARGE_SCORE: Score = buildScore(
+  [0, 1, 2, 3].map((index) => ({
+    index,
+    paragraph: index,
+    text: DEMO_SCORE.paragraphs[0].text,
+    groups: DEMO_SCORE.paragraphs[0].groups,
+    source: "ai" as const,
+  })),
+  "natural",
+  "us",
+);
 
 function annotationStream(score: Score): string {
   return (
@@ -33,20 +75,80 @@ function annotationStream(score: Score): string {
   );
 }
 
-async function scoreDemo(page: Page) {
+async function scoreDemo(page: Page, score: Score = DEMO_SCORE, script: string = DEMO_SCRIPT) {
   await page.route("**/api/annotate", (route) =>
     route.fulfill({
       status: 200,
       contentType: "application/x-ndjson",
-      body: annotationStream(DEMO_SCORE),
+      body: annotationStream(score),
     }),
   );
   await page.goto("/studio");
-  await page.fill("#script", DEMO_SCRIPT);
+  await page.fill("#script", script);
   await page.getByRole("radio", { name: /Natural flow/i }).click();
   await page.getByRole("button", { name: /Score this script/i }).click();
   await page.waitForFunction(() => document.querySelectorAll(".score-line").length > 3);
 }
+
+test("export fetches two clips at a time and retries a rate-limited clip", async ({ page }) => {
+  let active = 0;
+  let peak = 0;
+  let requests = 0;
+  await page.route("**/api/tts", async (route) => {
+    requests += 1;
+    const attempt = requests;
+    active += 1;
+    peak = Math.max(peak, active);
+    await new Promise((resolve) => setTimeout(resolve, 120));
+    active -= 1;
+    if (attempt === 1) {
+      await route.fulfill({
+        status: 429,
+        contentType: "application/json",
+        headers: { "Retry-After": "1" },
+        body: JSON.stringify({ error: "Voice preview limit reached.", reason: "rate" }),
+      });
+      return;
+    }
+    await route.fulfill({ status: 200, contentType: "audio/mpeg", body: TONE });
+  });
+  await scoreDemo(page);
+  await page.locator('summary[aria-label="Export"]').click();
+
+  const downloadPromise = page.waitForEvent("download");
+  await page.getByRole("button", { name: /Speaking score \(\.svg\)/i }).click();
+  const download = await downloadPromise;
+  const file = test.info().outputPath("retry-score.svg");
+  await download.saveAs(file);
+
+  expect(peak).toBe(2);
+  expect(requests).toBe(3);
+  expect(readFileSync(file, "utf8")).toContain("data:audio/");
+});
+
+test("offers a static download instead of an oversized speaking score", async ({ page }) => {
+  await page.route("**/api/tts", (route) =>
+    route.fulfill({ status: 200, contentType: "audio/wav", body: LONG_TONE }),
+  );
+  await scoreDemo(page, LARGE_SCORE, LARGE_SCRIPT);
+  await page.locator('summary[aria-label="Export"]').click();
+  await page.getByRole("button", { name: /Speaking score \(\.svg\)/i }).click();
+
+  const dialog = page.getByRole("alertdialog");
+  await expect(dialog).toBeVisible({ timeout: 20_000 });
+  await expect(dialog).toContainText("above 15 MB");
+
+  const downloadPromise = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Download without audio" }).click();
+  const download = await downloadPromise;
+  const file = test.info().outputPath("static-score.svg");
+  await download.saveAs(file);
+  const svg = readFileSync(file, "utf8");
+  expect(svg).not.toContain("data:audio/");
+  expect(svg).not.toContain("<script");
+  expect(svg).toContain("Static score without audio.");
+  await expect(dialog).toBeHidden();
+});
 
 test("export menu downloads a self-contained speaking score that plays when opened", async ({ page }) => {
   const ttsBodies: { text?: string; preset?: string; voice?: string }[] = [];
