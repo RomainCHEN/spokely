@@ -10,6 +10,7 @@ import {
   UNCERTAIN_BELOW,
   cuesPerHundredWords,
   dimensionsOf,
+  drawnMarks,
   isShownWeak,
   isUncertain,
   lineMarks,
@@ -21,7 +22,7 @@ import {
 import { CLEAR_LAYERS, DEFAULT_LAYERS, FLOW_LAYERS, layersForPreset, type ScoreLayers } from "@/lib/score/layers";
 import { isWeakable } from "@/lib/score/lexicon";
 import { TONES, type ScoreGroup, type ScoreToken } from "@/lib/score/types";
-import { contrast, over, parseColor, type Rgb } from "./helpers/color";
+import { contrast, grey, over, parseColor, type Rgb } from "./helpers/color";
 import { contourColor, emOrNumber, papers, resolved, styleOf, variable, type Theme } from "./helpers/css-tokens";
 import fixture from "./fixtures/score-samples.json";
 
@@ -122,6 +123,27 @@ describe("no cue lives in hue alone", () => {
         expect(contrast(over(accent, paper, share), paper), `${theme}/${name}`).toBeGreaterThanOrEqual(1.2);
       }
     }
+  });
+
+  it("keeps a non-colour dotted underline on the printed peak", () => {
+    const peak = styleOf(".score-peak", "print");
+    expect(peak.get("text-decoration-line")).toBe("underline");
+    expect(peak.get("text-decoration-style")).toBe("dotted");
+  });
+
+  it("the printed palette separates in greyscale, not by hue alone", () => {
+    const paper = papers("print").sheet;
+    const greyOf = (selector: string) => grey(color(selector, "color", "print"));
+    const weak = greyOf('.score-token[data-stress="0"]');
+    const normal = greyOf('.score-token[data-stress="1"]');
+    const stressed = greyOf('.score-token[data-stress="2"]');
+    expect(grey(paper)).toBeGreaterThan(weak);
+    expect(weak - normal).toBeGreaterThan(15);
+    expect(normal - stressed).toBeGreaterThan(10);
+
+    const share = Number(/var\(--score-accent\)\s+(\d+)%/.exec(styleOf(".score-peak", "print").get("background") ?? "")?.[1]) / 100;
+    const tint = over(parseColor(variable("--score-accent", "print")), paper, share);
+    expect(grey(paper) - grey(tint)).toBeGreaterThan(20);
   });
 });
 
@@ -410,6 +432,31 @@ describe("legend and onboarding describe what is drawn", () => {
         expect(has(text.contour, layers), `${label}: contour`).toBe(!layers.focus && layers.tones);
       }
     }
+  });
+
+  it("lists only the optional marks this score actually draws", () => {
+    const text = COPY.en.studio.printKey;
+    const noOptional = drawnMarks(
+      [{ tokens: [{ i: 0, text: "Word.", stress: 2 }], nucleus: 0, tone: "fall", pause: "none" }],
+      FLOW_LAYERS,
+    );
+    expect(noOptional).toEqual({ anchor: false, peak: false, weak: false, link: false, join: false, pause: false });
+    const sparse = printKey(text, FLOW_LAYERS, noOptional);
+    expect(sparse).toContain(text.nucleus);
+    expect(sparse).toContain(text.uncertain);
+    for (const absent of [text.anchor, text.peak, text.weak, text.links, text.joins, text.pauses]) {
+      expect(sparse).not.toContain(absent);
+    }
+
+    // The shipped demo has peaks and weak forms, so its key keeps both.
+    const demoGroups = DEMO_SCORE.paragraphs.flatMap((paragraph) => paragraph.groups);
+    const demoMarks = drawnMarks(demoGroups, FLOW_LAYERS);
+    expect(demoMarks.peak).toBe(true);
+    expect(demoMarks.weak).toBe(true);
+    const full = printKey(text, FLOW_LAYERS, demoMarks);
+    expect(full).toContain(text.peak);
+    expect(full).toContain(text.weak);
+    expect(full).toContain(text.anchor);
   });
 
   it("onboarding names the marks in English", () => {

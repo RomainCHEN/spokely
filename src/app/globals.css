@@ -770,39 +770,123 @@ body::after {
   color: var(--score-ink-soft);
 }
 
-/* Print: a clean rehearsal sheet, no app chrome. */
+/* Print: a clean rehearsal sheet, no app chrome. A4 is the default the
+   studio's print path produces; the page margins leave room for the
+   browser's own header/footer (and its page numbers). */
+@page {
+  size: A4;
+  margin: 16mm 14mm 18mm;
+}
+
 @media print {
-  body::after {
-    display: none;
+  html,
+  body {
+    background: #fff !important;
+  }
+
+  body::after,
+  .skip-link {
+    display: none !important;
   }
 
   .no-print {
     display: none !important;
   }
 
+  /* The studio lays out as sidebar + score. The sidebar is screen-only, so
+     printing the two-column grid squeezed the score into the sidebar's
+     405 px column and left most of the sheet empty. Print uses the page. */
+  .studio-layout {
+    display: block !important;
+  }
+
+  main.container-page {
+    max-width: none;
+    padding: 0;
+  }
+
   .print-sheet {
-    box-shadow: none !important;
+    overflow: visible !important;
     border: 0 !important;
-    background: white !important;
+    border-radius: 0 !important;
+    background: #fff !important;
+    box-shadow: none !important;
+  }
+
+  .print-sheet-body {
+    padding: 0 !important;
+  }
+
+  .print-sheet-header {
+    padding: 0 0 4mm !important;
+    break-after: avoid;
+    page-break-after: avoid;
+  }
+
+  .print-meta {
+    font-size: 8.5pt !important;
+    line-height: 1.4 !important;
+    color: #333 !important;
+  }
+
+  /* The key is reference text: normal case, at a size that survives a
+     photocopy, not the 6 pt it inherited from the screen's mono eyebrow. */
+  .print-key {
+    font-size: 9.5pt !important;
+    line-height: 1.5 !important;
+    letter-spacing: 0.02em !important;
+    text-transform: none !important;
+    color: #333 !important;
   }
 
   .score {
-    --score-size: 14pt;
-    --score-line-height: 1.7;
+    --score-size: 12pt;
+    --score-line-height: 1.65;
     --score-ink: #111 !important;
     --score-ink-soft: #222 !important;
     --score-muted: #555 !important;
     --score-accent: #b03018 !important;
     --score-accent-ink: #8f2f1c !important;
     --score-rule: #bbb !important;
+    orphans: 2;
+    widows: 2;
+  }
+
+  /* Break between groups, never inside one. Paragraphs must be allowed to
+     split: a long paragraph forced whole overflows the page. */
+  .score-para {
+    break-inside: auto;
+    page-break-inside: auto;
   }
 
   .score-para + .score-para {
-    break-inside: avoid;
+    margin-top: 7mm;
+    padding-top: 0;
+    border-top: 0;
+    break-inside: auto;
+    page-break-inside: auto;
   }
 
   .score-line {
     break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  /* Never strand one line of a paragraph at a page edge. */
+  .score-line:first-child {
+    break-after: avoid;
+    page-break-after: avoid;
+  }
+
+  .score-line:last-child {
+    break-before: avoid;
+    page-break-before: avoid;
+  }
+
+  .score-line-text {
+    overflow-wrap: break-word;
+    orphans: 2;
+    widows: 2;
   }
 
   .score-eyebrow {
@@ -810,10 +894,17 @@ body::after {
   }
 
   /* The stressed-syllable tint is a background; browsers drop backgrounds
-     when printing unless asked to keep them. */
+     when printing unless asked to keep them. The dotted underline is a
+     second, non-colour channel so the mark survives a monochrome printer
+     or a print dialog that drops backgrounds. */
   .score-peak {
     -webkit-print-color-adjust: exact;
     print-color-adjust: exact;
+    text-decoration-line: underline;
+    text-decoration-style: dotted;
+    text-decoration-thickness: 1px;
+    text-underline-offset: 0.18em;
+    text-decoration-skip-ink: none;
   }
 
   .score--gutter .score-line {
