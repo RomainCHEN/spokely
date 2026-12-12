@@ -25,10 +25,6 @@ const COPY = {
         body: "Scoring sends the text to our annotation API, which forwards it to DeepSeek. Playing a line sends that line to Xiaomi MiMo for reference audio. The providers process text or audio under their own retention and training terms. Do not paste confidential material.",
       },
       {
-        title: "Microphone and recordings",
-        body: "RSI shadowing practice asks for the microphone only when you press start, and only while the practice panel is open. Your recording is decoded and compared inside this browser; it is never uploaded, saved, or sent to a provider. Closing the panel releases the microphone. You can deny access and still use every other part of the studio.",
-      },
-      {
         title: "What we keep",
         body: "Per server instance, in memory: hourly and daily request/word counters, a daily word budget, and a 24 MB LRU audio cache. Counters reset on their hour/day boundary; the cache is evicted by size or when the instance restarts. Nothing is written to a database. Your browser may cache reference audio for up to 24 hours.",
       },
@@ -61,10 +57,6 @@ const COPY = {
       {
         title: "什么会离开浏览器",
         body: "开始标注时，稿子会发到我们的标注 API，再转给 DeepSeek。点某行播放时，这一行会发给小米 MiMo 生成示范音。两家服务商按各自的保留与训练条款处理文本、音频。请不要贴机密材料。",
-      },
-      {
-        title: "麦克风与录音",
-        body: "跟读练习只在你按下“开始跟读”时请求麦克风，并且只在练习面板打开期间使用。录音只在浏览器内解码、比较，不会上传、不会保存，也不会发给任何服务商。关闭面板即释放麦克风；拒绝授权也仍然可以使用工作台的其他功能。",
       },
       {
         title: "我们会保留什么",

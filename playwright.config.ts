@@ -31,25 +31,5 @@ export default defineConfig({
         reuseExistingServer: false,
         timeout: 120_000,
       },
-  projects: [
-    {
-      name: "chromium",
-      use: { ...devices["Desktop Chrome"] },
-      testIgnore: /practice\.spec\.ts/,
-    },
-    {
-      // RSI shadowing records the microphone. Give this project Chromium's
-      // fake media device and a pre-granted microphone so MediaRecorder gets a
-      // stream without a permission prompt.
-      name: "chromium-practice",
-      testMatch: /practice\.spec\.ts/,
-      use: {
-        ...devices["Desktop Chrome"],
-        permissions: ["microphone"],
-        launchOptions: {
-          args: ["--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream"],
-        },
-      },
-    },
-  ],
+  projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"] } }],
 });

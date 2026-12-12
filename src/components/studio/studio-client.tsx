@@ -18,7 +18,6 @@ import {
   Shuffle,
   Sparkles,
   Volume2,
-  Mic,
   Square,
   Trash2,
   X,
@@ -36,7 +35,6 @@ import Link from "next/link";
 import { PresetPicker } from "@/components/studio/preset-picker";
 import { LayerToggles } from "@/components/studio/layer-toggles";
 import { Teleprompter } from "@/components/studio/teleprompter";
-import { PracticePanel } from "@/components/studio/practice-panel";
 import { DEMO_SCORE, DEMO_SCRIPT } from "@/lib/demo";
 import { PRESETS, isPresetId, type PresetId } from "@/lib/score/presets";
 import { buildScore } from "@/lib/score/assemble";
@@ -157,7 +155,6 @@ export function StudioClient() {
   const [layers, setLayers] = useState<ScoreLayers>(() => layersForPreset("clear"));
   const [view, setView] = useState<"score" | "plain">("score");
   const [rehearsal, setRehearsal] = useState(false);
-  const [practice, setPractice] = useState(false);
   const [playingGroup, setPlayingGroup] = useState<string | null>(null);
   const [loadingGroup, setLoadingGroup] = useState<string | null>(null);
   const [paused, setPaused] = useState(false);
@@ -400,7 +397,6 @@ export function StudioClient() {
     setView("score");
     cancelPlayback();
     clearPlaybackNotice();
-    setPractice(false);
 
     const collected: ParagraphScore[] = [];
     let sawDone = false;
@@ -569,7 +565,6 @@ export function StudioClient() {
     setPhase("idle");
     cancelPlayback();
     clearPlaybackNotice();
-    setPractice(false);
     try {
       window.localStorage.removeItem(STORAGE_KEY);
     } catch {
@@ -1432,14 +1427,6 @@ export function StudioClient() {
                     >
                       <MonitorPlay size={14} /> {c.rehearse}
                     </button>
-                    <button
-                      type="button"
-                      onClick={() => setPractice(true)}
-                      aria-label={t.practice.entry}
-                      className={buttonClass("secondary", "sm", "h-11 gap-2")}
-                    >
-                      <Mic size={14} aria-hidden="true" /> {t.practice.entry}
-                    </button>
                     <details
                       className="relative"
                       onKeyDown={(event) => {
@@ -1799,14 +1786,6 @@ export function StudioClient() {
       </main>
 
       <Teleprompter score={shownScore} open={rehearsal} onClose={() => setRehearsal(false)} />
-      {practice && shownScore ? (
-        <PracticePanel
-          score={shownScore}
-          preset={preset}
-          initialParagraph={activeParagraph}
-          onClose={() => setPractice(false)}
-        />
-      ) : null}
     </div>
   );
 }
