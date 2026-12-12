@@ -14,6 +14,8 @@
     "smoke:live": "playwright test -c playwright.live.config.ts"
   },
   "dependencies": {
+    "@fontsource-variable/geist": "5.2.9",
+    "@fontsource-variable/geist-mono": "5.2.8",
     "audiobuffer-to-wav": "1.0.0",
     "clsx": "^2.1.1",
     "cmu-pronouncing-dictionary": "3.0.0",
@@ -28,6 +30,7 @@
   },
   "devDependencies": {
     "@axe-core/playwright": "4.10.2",
+    "@fontsource/instrument-serif": "5.2.8",
     "@playwright/test": "^1.65.1",
     "@tailwindcss/postcss": "^4.3.5",
     "@types/audiobuffer-to-wav": "1.0.4",

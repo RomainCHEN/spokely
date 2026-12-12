@@ -1,10 +1,23 @@
+import { GEIST_ADVANCES, GEIST_WEIGHTS } from "@/lib/export/geist-metrics";
 import { isUncertain, tokenCues, type TokenCues } from "@/lib/score/cues";
 import { DEFAULT_LAYERS, type ScoreLayers } from "@/lib/score/layers";
 import type { Pause, Score, ScoreGroup, ScoreToken, Tone } from "@/lib/score/types";
 
 /**
  * A self-contained prosody score: paper, type, marks and, when clips are
- * given, the reference reading itself. No external fonts, images or scripts.
+ * given, the reference reading itself. No external fonts, images or scripts:
+ * the optional site fonts arrive inlined as data URLs.
+ *
+ * Fonts, all licensed under the SIL Open Font License, Version 1.1
+ * (https://openfontlicense.org), whose copyright notices stay with the
+ * embedded font data:
+ * - Instrument Serif, Copyright 2022 The Instrument Serif Project Authors
+ *   (https://github.com/Instrument/instrument-serif)
+ * - Geist, Copyright 2024 The Geist Project Authors
+ *   (https://github.com/vercel/geist-font)
+ * - Geist Mono, Copyright 2024 The Geist Project Authors
+ *   (https://github.com/vercel/geist-font)
+ *
  * The audio is embedded as data URLs and decoded by a small inline script, in
  * the spirit of Qwen-SVG's `<cosine>` + decoder pair.
  */
@@ -36,6 +49,14 @@ export interface ScoreSvgOptions {
   layers?: ScoreLayers;
   lang?: "en" | "zh";
   audio?: ScoreSvgAudio;
+  /**
+   * `@font-face` rules for the site fonts with the font files inlined as data
+   * URLs (see `loadExportFontCss`). When given, the words are set in Geist,
+   * the title and the italic note in Instrument Serif and the small print in
+   * Geist Mono, each falling back to the system stack, and lines wrap by the
+   * measured Geist widths. Without it the file uses system fonts only.
+   */
+  fontFaceCss?: string;
 }
 
 const PAGE_WIDTH = 820;
@@ -187,7 +208,33 @@ function glyphWidth(char: string): number {
   return 0.56;
 }
 
-function textWidth(text: string, size: number, weight: number): number {
+/** `letter-spacing` of the body text on the site (`.score`), in em. */
+const BRAND_BODY_TRACKING = -0.012;
+
+/**
+ * Width of `text` in px. With the embedded fonts it sums Geist's measured
+ * advances at the token's weight; `weight` is one of GEIST_WEIGHTS. A
+ * character outside the table is drawn by a fallback font, so it keeps the
+ * generic estimate. Without them it is the system serif estimate.
+ */
+function textWidth(
+  text: string,
+  size: number,
+  weight: number,
+  letterSpacing: number,
+  brandFont: boolean,
+): number {
+  if (brandFont) {
+    const column = GEIST_WEIGHTS.indexOf(weight as (typeof GEIST_WEIGHTS)[number]);
+    if (column < 0) throw new Error(`no Geist metrics for weight ${weight}`);
+    let width = 0;
+    let count = 0;
+    for (const char of text) {
+      width += (GEIST_ADVANCES[char]?.[column] ?? glyphWidth(char)) * size;
+      count += 1;
+    }
+    return width + count * letterSpacing;
+  }
   let width = 0;
   for (const char of text) width += glyphWidth(char);
   return width * size * (weight >= 600 ? 1.16 : 1);
@@ -219,6 +266,7 @@ interface PlacedToken {
   width: number;
   size: number;
   weight: number;
+  letterSpacing: number;
   fill: string;
   row: number;
 }
@@ -229,10 +277,23 @@ interface LineLayout {
   markers: { text: string; x: number; y: number; color: string }[];
 }
 
-function tokenStyle(cue: TokenCues): { size: number; weight: number; fill: string } {
-  if (cue.weak) return { size: BODY_SIZE * 0.86, weight: 400, fill: COLORS.muted };
-  if (cue.emphasis || cue.anchor) return { size: BODY_SIZE, weight: 700, fill: COLORS.ink };
-  return { size: BODY_SIZE, weight: 400, fill: COLORS.inkSoft };
+function tokenStyle(
+  cue: TokenCues,
+  brandFont: boolean,
+): { size: number; weight: number; fill: string; letterSpacing: number } {
+  if (!brandFont) {
+    // System serif: weights and tracking as before the embedded fonts existed.
+    if (cue.weak) return { size: BODY_SIZE * 0.86, weight: 400, fill: COLORS.muted, letterSpacing: -0.2 };
+    if (cue.emphasis || cue.anchor) return { size: BODY_SIZE, weight: 700, fill: COLORS.ink, letterSpacing: -0.2 };
+    return { size: BODY_SIZE, weight: 400, fill: COLORS.inkSoft, letterSpacing: -0.2 };
+  }
+  // Same precedence, weights, sizes and tracking as `.score-token` in
+  // globals.css: stress 2 is 660, and the later anchor rule sets 600.
+  const tracking = BRAND_BODY_TRACKING * BODY_SIZE;
+  if (cue.anchor) return { size: BODY_SIZE, weight: 600, fill: COLORS.ink, letterSpacing: tracking };
+  if (cue.emphasis) return { size: BODY_SIZE, weight: 660, fill: COLORS.ink, letterSpacing: tracking };
+  if (cue.weak) return { size: BODY_SIZE * 0.86, weight: 390, fill: COLORS.muted, letterSpacing: 0 };
+  return { size: BODY_SIZE, weight: 440, fill: COLORS.inkSoft, letterSpacing: tracking };
 }
 
 function layOutGroup(
@@ -240,6 +301,7 @@ function layOutGroup(
   cues: TokenCues[],
   top: number,
   unavailable: boolean,
+  brandFont: boolean,
 ): LineLayout {
   const placed: PlacedToken[] = [];
   let x = MARGIN_X;
@@ -250,8 +312,8 @@ function layOutGroup(
   for (let index = 0; index < group.tokens.length; index += 1) {
     const token = group.tokens[index];
     const cue = cues[index];
-    const style = tokenStyle(cue);
-    const width = textWidth(token.text, style.size, style.weight);
+    const style = tokenStyle(cue, brandFont);
+    const width = textWidth(token.text, style.size, style.weight, style.letterSpacing, brandFont);
     const gap = index === 0 ? 0 : cue.join ? JOIN_GAP : SPACE_WIDTH;
     if (index > 0 && x + gap + width > rightEdge) {
       row += 1;
@@ -268,6 +330,7 @@ function layOutGroup(
       width,
       size: style.size,
       weight: style.weight,
+      letterSpacing: style.letterSpacing,
       fill: style.fill,
       row,
     });
@@ -304,13 +367,13 @@ function renderContour(tone: Tone, placed: PlacedToken): string {
   return `<path class="contour" data-tone="${tone}" d="${TONE_PATHS[tone]}" transform="translate(${rounded(placed.x)} ${rounded(y)}) scale(${rounded(width / 100, 3)} 0.5)" fill="none" stroke="${TONE_COLORS[tone]}" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke"/>`;
 }
 
-function renderToken(placed: PlacedToken, tone: Tone): string {
+function renderToken(placed: PlacedToken, tone: Tone, brandFont: boolean): string {
   const { token, cue } = placed;
   const segments = peakSegments(token, cue.peak);
   const parts: string[] = [];
   let cursor = placed.x;
   for (const segment of segments) {
-    const width = textWidth(segment.text, placed.size, placed.weight);
+    const width = textWidth(segment.text, placed.size, placed.weight, placed.letterSpacing, brandFont);
     if (segment.peak) {
       parts.push(
         `<rect class="peak" x="${rounded(cursor)}" y="${rounded(placed.y - placed.size * 0.42)}" width="${rounded(width)}" height="${rounded(placed.size * 0.48)}" rx="2" fill="${COLORS.accent}" fill-opacity="0.18"/>`,
@@ -329,7 +392,7 @@ function renderToken(placed: PlacedToken, tone: Tone): string {
           )
           .join("");
   parts.push(
-    `<text x="${rounded(placed.x)}" y="${rounded(placed.y)}" font-family="${FONT_SERIF}" font-size="${rounded(placed.size, 2)}" font-weight="${placed.weight}" fill="${placed.fill}" letter-spacing="-0.2">${tspans}</text>`,
+    `<text x="${rounded(placed.x)}" y="${rounded(placed.y)}" font-family="${FONT_SERIF}" font-size="${rounded(placed.size, 2)}" font-weight="${placed.weight}" fill="${placed.fill}" letter-spacing="${rounded(placed.letterSpacing, 3)}">${tspans}</text>`,
   );
 
   if (cue.nucleus && cue.contour) {
@@ -404,9 +467,10 @@ function renderGroup(
   top: number,
   layers: ScoreLayers,
   unavailable: boolean,
+  brandFont: boolean,
 ): RenderedLine {
   const cues = tokenCues(group, layers, previousText);
-  const layout = layOutGroup(group, cues, top, unavailable);
+  const layout = layOutGroup(group, cues, top, unavailable, brandFont);
   const lineId = `${paragraphIndex}-${groupIndex}`;
   const height = layout.rows * LINE_HEIGHT;
   const characters =
@@ -423,7 +487,7 @@ function renderGroup(
   parts.push(
     `<line class="gutter" x1="${GUTTER_X}" y1="${rounded(top + 8)}" x2="${GUTTER_X}" y2="${rounded(top + height - 8)}" stroke="${COLORS.rule}" stroke-width="1"/>`,
   );
-  for (const placed of layout.placed) parts.push(renderToken(placed, group.tone));
+  for (const placed of layout.placed) parts.push(renderToken(placed, group.tone, brandFont));
   parts.push(renderLinks(layout.placed));
   parts.push(renderJoins(layout.placed));
   for (const marker of layout.markers) {
@@ -711,9 +775,23 @@ const SCRIPT = `(function () {
   root.setAttribute("data-audio-ready", "true");
 })();`;
 
-function styleBlock(): string {
+function styleBlock(fontFaceCss?: string): string {
+  // `]]>` is the only byte sequence that can close a CDATA section early.
+  // A CSS rule beats a presentation attribute, so these rules switch fonts
+  // without touching the markup: the title and the italic note are the display
+  // face (Instrument Serif, as the site's headings; it has no bold, so the
+  // title is set at 400), the rest of the serif text is the body face (Geist),
+  // and the small monospace text is Geist Mono. More specific selectors win.
+  const fontRules = fontFaceCss
+    ? `${fontFaceCss.replace(/]]>/g, "]]\\u003e")}
+text[font-family="${FONT_SERIF}"] { font-family: 'Geist', ${FONT_SERIF}; }
+text[font-family="${FONT_SERIF}"][font-size="34"] { font-family: 'Instrument Serif', ${FONT_SERIF}; font-weight: 400; }
+text[font-family="${FONT_SERIF}"][font-style="italic"] { font-family: 'Instrument Serif', ${FONT_SERIF}; }
+text[font-family="${FONT_MONO}"] { font-family: 'Geist Mono', ${FONT_MONO}; }
+`
+    : "";
   return `<style><![CDATA[
-text { white-space: pre; }
+${fontRules}text { white-space: pre; }
 .line-highlight { transition: opacity 140ms ease; }
 .line.is-current .line-highlight { opacity: 0.16; }
 .line.is-current .gutter { stroke: ${COLORS.ink}; stroke-width: 3; }
@@ -770,6 +848,7 @@ export function renderScoreSvg(score: Score, options: ScoreSvgOptions = {}): str
         y,
         layers,
         lineUnavailable,
+        Boolean(options.fontFaceCss),
       );
       body.push(rendered.svg);
       lineCharacters.set(rendered.lineId, rendered.characters);
@@ -808,7 +887,7 @@ export function renderScoreSvg(score: Score, options: ScoreSvgOptions = {}): str
     `<svg xmlns="http://www.w3.org/2000/svg" width="${PAGE_WIDTH}" height="${rounded(footer.height)}" viewBox="0 0 ${PAGE_WIDTH} ${rounded(footer.height)}" style="max-width:100%;height:auto" role="${hasAudio ? "group" : "img"}" aria-labelledby="spokely-title spokely-desc" data-lang="${lang}"${payload ? ' data-audio-ready="false"' : ""}>`,
     `<title id="spokely-title">${escapeXml(title)}</title>`,
     `<desc id="spokely-desc">${escapeXml(descriptionParts.join(". "))}</desc>`,
-    styleBlock(),
+    styleBlock(options.fontFaceCss),
     `<rect width="${PAGE_WIDTH}" height="${rounded(footer.height)}" fill="${COLORS.paper}"/>`,
     `<rect x="0" y="0" width="${PAGE_WIDTH}" height="${rounded(footer.height)}" fill="${COLORS.page}" fill-opacity="0.55"/>`,
     header.svg,

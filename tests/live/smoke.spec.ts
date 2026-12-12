@@ -156,10 +156,12 @@ test("live smoke: real annotation and reference voice on a deployed studio", asy
   // The annotation really ran: the score renders from the real stream.
   await expect(page.locator(".score-line").first()).toBeVisible({ timeout: 120_000 });
 
+  // The voice options sit in a menu that can be folded. `innerText` reads only
+  // rendered text and returns "" while the menu is folded; `textContent` does not.
   const selectedVoice = (
-    await page
+    (await page
       .locator('[role="group"][aria-label="Reference voice"] button[aria-pressed="true"]')
-      .innerText()
+      .textContent()) ?? ""
   )
     .split("·")
     .at(-1)!

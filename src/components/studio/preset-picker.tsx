@@ -1,7 +1,8 @@
 "use client";
 
 import { useRef } from "react";
-import { Check } from "lucide-react";
+import Link from "next/link";
+import { Check, ChevronDown } from "lucide-react";
 import { PRESETS, PRESET_IDS, type PresetId } from "@/lib/score/presets";
 import { cn } from "@/lib/cn";
 import { useLang } from "@/lib/i18n";
@@ -31,7 +32,6 @@ export function PresetPicker({ value, onChange, disabled }: { value: PresetId; o
         const name = lang === "zh" ? preset.nameZh : preset.name;
         const short = lang === "zh" ? preset.shortZh : preset.short;
         const description = lang === "zh" ? preset.descriptionZh : preset.description;
-        const evidenceNote = lang === "zh" ? preset.evidenceNoteZh : preset.evidenceNote;
         return (
           <button
             key={id}
@@ -39,7 +39,7 @@ export function PresetPicker({ value, onChange, disabled }: { value: PresetId; o
             role="radio"
             aria-checked={selected}
             tabIndex={selected ? 0 : -1}
-            title={`${description} — ${preset.evidence}: ${evidenceNote}`}
+            title={description}
             onClick={() => onChange(id)}
             ref={(element) => {
               refs.current[index] = element;
@@ -63,12 +63,42 @@ export function PresetPicker({ value, onChange, disabled }: { value: PresetId; o
               )}
             </span>
             <span className="mt-1.5 block text-[11px] leading-[1.45] text-muted">{short}</span>
-            <span className="mt-2 inline-block font-mono text-[10px] uppercase tracking-[0.08em] text-muted">
-              {lang === "zh" ? "证据" : "Evidence"} {preset.evidence}
-            </span>
           </button>
         );
       })}
     </div>
+  );
+}
+
+/**
+ * Why each reading is on offer, in plain words. The grade of evidence behind a
+ * preset (the research page has the sources) is folded away from the first screen.
+ */
+export function PresetBasis() {
+  const { t, lang } = useLang();
+  const c = t.studio;
+  return (
+    <details className="group mt-2">
+      <summary className="flex min-h-9 cursor-pointer list-none items-center justify-between gap-2 text-[11px] font-medium text-muted transition hover:text-ink">
+        <span>{c.presetBasisSummary}</span>
+        <ChevronDown size={13} className="transition group-open:rotate-180" aria-hidden="true" />
+      </summary>
+      <ul className="mt-1 space-y-2 text-[11px] leading-relaxed text-muted">
+        {PRESET_IDS.map((id) => {
+          const preset = PRESETS[id];
+          return (
+            <li key={id}>
+              <span className="font-medium text-ink">{lang === "zh" ? preset.nameZh : preset.name}</span>
+              {" · "}
+              {c.presetBasis[preset.evidence]}{" "}
+              {lang === "zh" ? preset.evidenceNoteZh : preset.evidenceNote}
+            </li>
+          );
+        })}
+      </ul>
+      <Link href="/research" className="mt-2 inline-block text-[11px] text-ink-soft underline decoration-rule underline-offset-2 hover:text-ink">
+        {c.presetBasisLink}
+      </Link>
+    </details>
   );
 }
