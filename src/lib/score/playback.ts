@@ -1,9 +1,10 @@
-import type { Pause, ScoreGroup } from "./types";
+import type { ParagraphScore, Pause, ScoreGroup } from "./types";
 import { prosodyFromGroup, type TtsProsody } from "./tts-prosody";
 import { ttsLinkHints } from "./tts";
 import { splitSpeechText, TTS_REQUEST_MAX } from "@/lib/speech";
-import { PAUSE_SECONDS } from "./assemble";
-import { endsSentence } from "./speech-units";
+import { comparableWords, maxClipSeconds } from "@/lib/speech-verify";
+import { estimateSeconds, PAUSE_SECONDS } from "./assemble";
+import { endsSentence, sentenceSpans, sentenceUnitSpans } from "./speech-units";
 
 export interface PlaybackChunk {
   text: string;
@@ -201,4 +202,97 @@ export function passageChunks(groups: ScoreGroup[], paragraphIndex?: number, fir
   });
   if (runStart < groups.length) run(runStart, groups.length);
   return chunks;
+}
+
+/**
+ * Share of the longest clip the verifier accepts (`maxClipSeconds`) at which
+ * a paragraph stops being read as one clip, and the length below which it is
+ * never read in pieces; see `paragraphChunks`.
+ */
+const PASSAGE_CAP_SHARE = 0.85;
+const PASSAGE_MIN_WORDS = 40;
+
+/**
+ * `groups` as sentence-group chunks: the same requests the page's
+ * "Sentences 1–2" buttons make, so a clip fetched here is reused when that
+ * button is played, and the other way round.
+ *
+ * `firstGroupIndex` is the index of `groups[0]` within its paragraph, as in
+ * `passageChunks`.
+ */
+export function sentenceGroupChunks(
+  groups: ScoreGroup[],
+  paragraphIndex?: number,
+  firstGroupIndex = 0,
+): PlaybackChunk[] {
+  const sentences = sentenceSpans({ index: paragraphIndex ?? 0, groups });
+  return sentenceUnitSpans(sentences).flatMap((unit) =>
+    passageChunks(
+      groups.slice(unit.startGroup, unit.endGroup + 1),
+      paragraphIndex,
+      firstGroupIndex + unit.startGroup,
+    ),
+  );
+}
+
+/**
+ * The chunks playback requests for a whole paragraph. The paragraph button
+ * and the full script both call this, so they always share one set of clips.
+ *
+ * A paragraph of `PASSAGE_MIN_WORDS` words or more whose estimated reading
+ * time reaches `PASSAGE_CAP_SHARE` of the longest clip the verifier accepts
+ * is read as its sentence groups from the start. Any other paragraph stays a
+ * single request.
+ *
+ * Why. The verifier rejects a clip longer than `maxClipSeconds` without
+ * running speech recognition, and the voice is asked for the same text again
+ * on every attempt, so a paragraph that runs long spends the server's whole
+ * budget (three attempts, about 40 s) before the listener hears anything.
+ * `estimateSeconds`, the same number the teleprompter shows, is what the
+ * client can compare with the cap. At 85% of the cap a reading 18% slower
+ * than estimated still fits. The two real paragraph clips in the verifier's
+ * calibration set (36 words each) were estimated at 80% and 82% of their caps
+ * and ran 6% and 9% shorter than estimated; the 71-word paragraph that failed
+ * verification on 2026-12-12 was estimated at 91% of its cap. With the pauses
+ * a real score carries, 85% falls at about 42 words.
+ *
+ * The word floor keeps a short paragraph in one request however many pauses
+ * its score gives it: the estimate charges 0.65 s for every breath, which
+ * the voice does not always take, so a few short sentences can push the
+ * estimate to 85% of a cap that a 36-word clip was measured with 25% to spare.
+ *
+ * The price is one request per sentence group instead of one per paragraph
+ * (the 71-word paragraph goes from 1 request to 4) and a clip boundary at
+ * every second sentence, where the score's own pause is inserted.
+ */
+export function paragraphChunks(paragraph: ParagraphScore): PlaybackChunk[] {
+  const groups = paragraph.groups;
+  const words = comparableWords(groups.map(groupText).join(" ")).length;
+  const estimated = estimateSeconds(groups);
+  if (words < PASSAGE_MIN_WORDS || estimated < PASSAGE_CAP_SHARE * maxClipSeconds(words)) {
+    return passageChunks(groups, paragraph.index);
+  }
+  return sentenceGroupChunks(groups, paragraph.index);
+}
+
+/**
+ * The chunks to request in place of a clip the server withheld: its sentence
+ * groups when they make more than one piece, otherwise its breath groups
+ * (`groupChunks`). Empty when nothing smaller can be read, which is the case
+ * for a single line and for a breath group that already merges several lines.
+ */
+export function fallbackChunks(chunk: PlaybackChunk, paragraph: ParagraphScore): PlaybackChunk[] {
+  const lineIds = chunk.lineIds ?? [];
+  if (lineIds.length < 2 || chunk.paragraphIndex !== paragraph.index) return [];
+  const groupIndex = (id: string) => Number(id.slice(id.indexOf("-") + 1));
+  const first = groupIndex(lineIds[0]);
+  const last = groupIndex(lineIds[lineIds.length - 1]);
+  if (!Number.isInteger(first) || !Number.isInteger(last) || first < 0 || last < first) return [];
+  if (last >= paragraph.groups.length) return [];
+  const groups = paragraph.groups.slice(first, last + 1);
+
+  const bySentence = sentenceGroupChunks(groups, paragraph.index, first);
+  const pieces = bySentence.length > 1 ? bySentence : groupChunks(groups, paragraph.index, first);
+  const smaller = pieces.filter((piece) => piece.text !== chunk.text);
+  return smaller.length > 1 ? smaller : [];
 }
