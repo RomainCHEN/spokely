@@ -132,11 +132,12 @@ pnpm dev
 
 ### 检查
 
-改动进入 `main` 前，先在本地跑和 CI 相同的检查：
+改动进入 `main` 前先跑这些检查：
 
 ```bash
 pnpm lint   # 类型检查
 pnpm test   # Vitest 单元测试
+pnpm build  # 生产构建
 pnpm e2e    # Playwright（chromium）；会自己启动 dev server
 ```
 

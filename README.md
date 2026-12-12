@@ -132,11 +132,12 @@ Open <http://localhost:3000>. The landing page is static; the studio calls the A
 
 ### Checks
 
-Run the same checks CI runs before a change goes in:
+Run these checks before a change goes in:
 
 ```bash
 pnpm lint   # TypeScript
 pnpm test   # Vitest unit tests
+pnpm build  # production build
 pnpm e2e    # Playwright (chromium); starts its own dev server
 ```
 
