@@ -56,6 +56,7 @@ import { SAMPLES } from "@/lib/samples";
 import { cn } from "@/lib/cn";
 import { buttonClass } from "@/components/ui";
 import { useLang } from "@/lib/i18n";
+import { ttsRateLimitMessage } from "@/lib/tts-rate-limit";
 
 const STORAGE_KEY = "spokely.session.v3";
 const MAX_WORDS = 1000;
@@ -749,7 +750,9 @@ export function StudioClient() {
             continue;
           }
           if (response.status === 429) {
-            throw new Error(failure?.reason === "budget" ? c.ttsBudget : c.ttsLimit);
+            throw new Error(
+              failure?.reason === "budget" ? c.ttsBudget : ttsRateLimitMessage(c, response.headers.get("Retry-After")),
+            );
           }
           throw new Error(c.ttsUnavailable);
         }
@@ -805,7 +808,12 @@ export function StudioClient() {
         caught instanceof Error ? caught.message : caught,
       );
       const message = caught instanceof Error ? caught.message : "";
-      const known = [c.ttsBudget, c.ttsLimit, c.ttsUnavailable, c.audioError].includes(message);
+      const known = [
+        c.ttsBudget,
+        c.ttsLimit,
+        c.ttsUnavailable,
+        c.audioError,
+      ].includes(message) || message.startsWith(c.ttsLimitWait.split("{seconds}")[0]);
       showNotice(known ? message : c.speakingFailed, false);
     } finally {
       setExportingScore(false);

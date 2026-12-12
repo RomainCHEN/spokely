@@ -92,7 +92,7 @@ test("a failed reference voice leaves the step bar on Listen", async ({ page }) 
   await page.waitForFunction(() => document.querySelectorAll(".score-line").length > 3);
 
   await page.getByRole("button", { name: /Read the full script/i }).click();
-  await expect(page.getByRole("status").filter({ hasText: "Too many voice previews" })).toBeVisible();
+  await expect(page.getByRole("status").filter({ hasText: "Try again in 60 seconds." })).toBeVisible();
   await expect(current(page)).toContainText("Listen");
 });
 
