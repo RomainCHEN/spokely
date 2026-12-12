@@ -6,6 +6,7 @@ import { adjustTtsUsage, checkTtsRate, clientIp } from "@/lib/rate-limit";
 import { isCrossSiteBrowserRequest } from "@/lib/origin-guard";
 import { isPresetId } from "@/lib/score/presets";
 import { PAUSES, TONES } from "@/lib/score/types";
+import { normalizeTtsVoice, TTS_VOICE_IDS } from "@/lib/voices";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
@@ -45,9 +46,17 @@ export async function POST(request: NextRequest) {
 
   const preset = isPresetId(parsed.data.preset) ? parsed.data.preset : "natural";
   const prosody = parsed.data.prosody;
+  const requestedVoice = parsed.data.voice;
+  const voice = normalizeTtsVoice(requestedVoice) ?? undefined;
+  if (requestedVoice !== undefined && !voice) {
+    return Response.json(
+      { error: `Unknown voice. Choose one of: ${TTS_VOICE_IDS.join(", ")}.` },
+      { status: 400 },
+    );
+  }
   const noProviderCall =
-    hasCachedSpeech(parsed.data.text, parsed.data.voice, parsed.data.hints, preset, prosody) ||
-    hasInflightSpeech(parsed.data.text, parsed.data.voice, parsed.data.hints, preset, prosody);
+    hasCachedSpeech(parsed.data.text, voice, parsed.data.hints, preset, prosody) ||
+    hasInflightSpeech(parsed.data.text, voice, parsed.data.hints, preset, prosody);
   const ip = clientIp(request.headers);
   // Reserve 1 unit up front so an exhausted budget stops work before it
   // starts; the real charge (every synthesis and recognition call) is
@@ -68,7 +77,7 @@ export async function POST(request: NextRequest) {
   try {
     const result = await synthesizeSpeech({
       text: parsed.data.text,
-      voice: parsed.data.voice,
+      voice,
       hints: parsed.data.hints,
       preset,
       prosody,

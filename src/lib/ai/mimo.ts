@@ -5,6 +5,10 @@ import { normalizeTtsText } from "@/lib/speech";
 import { comparableWords, compareTranscript, maxClipSeconds } from "@/lib/speech-verify";
 import { isPresetId, type PresetId } from "@/lib/score/presets";
 import { buildProsodyClause, type TtsProsody } from "@/lib/score/tts-prosody";
+import { DEFAULT_TTS_VOICE, normalizeTtsVoice, TTS_VOICE_IDS, type TtsVoice } from "@/lib/voices";
+
+export { DEFAULT_TTS_VOICE, TTS_VOICES, TTS_VOICE_IDS, normalizeTtsVoice } from "@/lib/voices";
+export type { TtsVoice, TtsVoiceGender, TtsVoiceMeta } from "@/lib/voices";
 
 export interface TtsOptions {
   text: string;
@@ -147,13 +151,37 @@ function remember(key: string, audio: Buffer, contentType: string) {
   cacheBytes += audio.byteLength;
 }
 
+function configuredVoice(): TtsVoice {
+  const value = process.env.TTS_VOICE?.trim();
+  if (!value) return DEFAULT_TTS_VOICE;
+  const voice = normalizeTtsVoice(value);
+  if (!voice) {
+    throw new Error(`TTS_VOICE must be one of ${TTS_VOICE_IDS.join(", ")}; got "${value}".`);
+  }
+  return voice;
+}
+
+/**
+ * Read once at module load so a bad TTS_VOICE stops the server at startup
+ * instead of quietly falling back on the first request.
+ */
+const startupVoice = configuredVoice();
+
+function voiceForRequest(voice?: string): TtsVoice {
+  if (voice === undefined) return startupVoice;
+  const normalized = normalizeTtsVoice(voice);
+  if (!normalized) {
+    throw new Error(`Unknown TTS voice "${voice}". Use one of ${TTS_VOICE_IDS.join(", ")}.`);
+  }
+  return normalized;
+}
+
 function config() {
   const key = process.env.MIMO_API_KEY;
   const base = (process.env.MIMO_BASE_URL || "https://api.xiaomimimo.com/v1").replace(/\/$/, "");
   const model = process.env.TTS_MODEL || "mimo-v2.5-tts";
-  const voice = process.env.TTS_VOICE || "mimo_default";
   if (!key) throw new Error("MIMO_API_KEY is not configured");
-  return { key, base, model, voice };
+  return { key, base, model };
 }
 
 const TTS_COMMON =
@@ -204,10 +232,9 @@ function prosodyKey(preset?: string, prosody?: TtsProsody): string {
 
 function cacheKeyFor(text: string, voice?: string, hints?: string[], preset?: string, prosody?: TtsProsody): string {
   const model = process.env.TTS_MODEL || "mimo-v2.5-tts";
-  const selectedVoice = voice || process.env.TTS_VOICE || "mimo_default";
   return speechKey(
     normalizeTtsText(text),
-    selectedVoice,
+    voiceForRequest(voice),
     styleForRequest(hints, preset, prosody),
     model,
     prosodyKey(preset, prosody),
@@ -400,8 +427,8 @@ async function synthesizeUpstream(options: UpstreamOptions): Promise<VerifiedSpe
 
 export async function synthesizeSpeech(options: TtsOptions): Promise<TtsResult> {
   const started = Date.now();
-  const { key: apiKey, base, model, voice: defaultVoice } = config();
-  const voice = options.voice || defaultVoice;
+  const { key: apiKey, base, model } = config();
+  const voice = voiceForRequest(options.voice);
   const style = options.style || styleForRequest(options.hints, options.preset, options.prosody);
   const text = normalizeTtsText(options.text);
   // A clip with no words to compare could never pass verification.

@@ -52,6 +52,7 @@ import {
   type PlaybackSpeed,
 } from "@/lib/playback-speed";
 import type { TtsProsody } from "@/lib/score/tts-prosody";
+import { DEFAULT_TTS_VOICE, normalizeTtsVoice, TTS_VOICES, type TtsVoice } from "@/lib/voices";
 import { SAMPLES } from "@/lib/samples";
 import { cn } from "@/lib/cn";
 import { buttonClass } from "@/components/ui";
@@ -110,6 +111,7 @@ interface Session {
   script: string;
   preset: PresetId;
   accent: Accent;
+  voice: TtsVoice;
   score: Score | null;
   scoredScript: string;
   scoredDeep: boolean;
@@ -159,6 +161,7 @@ export function StudioClient() {
   const [script, setScript] = useState("");
   const [preset, setPreset] = useState<PresetId>("clear");
   const [accent, setAccent] = useState<Accent>("us");
+  const [voice, setVoice] = useState<TtsVoice>(DEFAULT_TTS_VOICE);
   const [deep, setDeep] = useState(false);
   const [phase, setPhase] = useState<Phase>("idle");
   const [score, setScore] = useState<Score | null>(null);
@@ -254,6 +257,8 @@ export function StudioClient() {
         if (typeof data.script === "string") setScript(data.script);
         if (isPresetId(data.preset)) setPreset(data.preset);
         if (data.accent && (ACCENTS as readonly string[]).includes(data.accent)) setAccent(data.accent);
+        const storedVoice = normalizeTtsVoice(data.voice);
+        if (storedVoice) setVoice(storedVoice);
         if (typeof data.deep === "boolean") setDeep(data.deep);
         if (typeof data.scoredDeep === "boolean") setScoredDeep(data.scoredDeep);
         if (data.layers) setLayers({ ...DEFAULT_LAYERS, ...data.layers, links: true });
@@ -279,14 +284,14 @@ export function StudioClient() {
     if (!hydrated) return;
     const timer = window.setTimeout(() => {
       try {
-        const session: Session = { script, preset, accent, score, scoredScript, scoredDeep, deep, layers, speed };
+        const session: Session = { script, preset, accent, voice, score, scoredScript, scoredDeep, deep, layers, speed };
         window.localStorage.setItem(STORAGE_KEY, JSON.stringify(session));
       } catch {
         // Ignore quota errors.
       }
     }, 450);
     return () => window.clearTimeout(timer);
-  }, [script, preset, accent, score, scoredScript, scoredDeep, deep, layers, speed, hydrated]);
+  }, [script, preset, accent, voice, score, scoredScript, scoredDeep, deep, layers, speed, hydrated]);
 
   useEffect(() => {
     speedRef.current = speed;
@@ -669,7 +674,7 @@ export function StudioClient() {
       lastPlayRef.current = { id, text, chunks, hints };
       const ttsKey = (chunk: PlaybackChunk) => {
         const chunkHints = chunk.hints ?? hints;
-        return `${chunk.text}\u0000${(chunkHints ?? []).join("\u0000")}\u0000${preset}\u0000${JSON.stringify(chunk.prosody ?? null)}`;
+        return `${chunk.text}\u0000${(chunkHints ?? []).join("\u0000")}\u0000${preset}\u0000${voice}\u0000${JSON.stringify(chunk.prosody ?? null)}`;
       };
       setPlaybackProgress({ index: 0, total: chunks.length });
       if (!chunks.length) {
@@ -755,7 +760,7 @@ export function StudioClient() {
           const response = await fetch("/api/tts", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ text: chunk.text, hints: chunk.hints ?? hints, preset, prosody: chunk.prosody }),
+            body: JSON.stringify({ text: chunk.text, hints: chunk.hints ?? hints, preset, voice, prosody: chunk.prosody }),
             // Matches the route's 60 s limit: a clip that fails verification
             // is re-synthesized and re-checked on the server before it returns.
             signal: AbortSignal.any([controller.signal, AbortSignal.timeout(60_000)]),
@@ -1095,6 +1100,7 @@ export function StudioClient() {
       loadingGroup,
       paused,
       preset,
+      voice,
       score,
       cancelPlayback,
       t.score.skippedOne,
@@ -1294,6 +1300,34 @@ export function StudioClient() {
               <div className="mt-3">
                 <PresetPicker value={preset} onChange={handlePresetChange} disabled={phase === "scoring"} />
                 <p className="mt-2 text-[11px] leading-relaxed text-muted">{c.evidenceLegend}</p>
+              </div>
+
+              <div className="mt-3">
+                <div className="flex items-baseline justify-between gap-3">
+                  <p className="text-[12px] font-medium text-ink">{c.voiceModel}</p>
+                  <p className="text-[10px] text-muted">{c.voiceHint}</p>
+                </div>
+                <div
+                  role="group"
+                  aria-label={c.voiceModel}
+                  className="mt-1.5 grid grid-cols-2 gap-0.5 rounded-xl border border-rule p-0.5"
+                >
+                  {TTS_VOICES.map(({ id }) => (
+                    <button
+                      key={id}
+                      type="button"
+                      onClick={() => setVoice(id)}
+                      disabled={phase === "scoring"}
+                      aria-pressed={voice === id}
+                      className={cn(
+                        "min-h-8 rounded-lg px-2 text-[11px] transition",
+                        voice === id ? "bg-ink text-paper" : "text-muted hover:text-ink",
+                      )}
+                    >
+                      {c.voices[id]}
+                    </button>
+                  ))}
+                </div>
               </div>
 
               <details className="group mt-3 border-t border-rule/70 pt-3">
