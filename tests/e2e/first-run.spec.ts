@@ -76,6 +76,39 @@ test("the step bar follows the session: paste, mark up, listen, rehearse", async
   await expect(current(page)).toContainText("Rehearse");
 });
 
+test("a failed reference voice leaves the step bar on Listen", async ({ page }) => {
+  await mockStudio(page);
+  await page.route("**/api/tts", (route) =>
+    route.fulfill({
+      status: 429,
+      contentType: "application/json",
+      headers: { "Retry-After": "60" },
+      body: JSON.stringify({ error: "Too many voice previews.", reason: "rate" }),
+    }),
+  );
+  await page.goto("/studio");
+  await page.fill("#script", DEMO_SCRIPT);
+  await page.getByRole("button", { name: /Score this script/i }).click();
+  await page.waitForFunction(() => document.querySelectorAll(".score-line").length > 3);
+
+  await page.getByRole("button", { name: /Read the full script/i }).click();
+  await expect(page.getByRole("status").filter({ hasText: "Try again in 60 seconds." })).toBeVisible();
+  await expect(current(page)).toContainText("Listen");
+});
+
+test("a reference voice that starts playing moves the step bar to Rehearse", async ({ page }) => {
+  await mockStudio(page);
+  await page.goto("/studio");
+  await page.fill("#script", DEMO_SCRIPT);
+  await page.getByRole("button", { name: /Score this script/i }).click();
+  await page.waitForFunction(() => document.querySelectorAll(".score-line").length > 3);
+  await expect(current(page)).toContainText("Listen");
+
+  await page.getByRole("button", { name: /Read the full script/i }).click();
+  await expect(page.getByRole("button", { name: /^Pause/i }).first()).toBeVisible();
+  await expect(current(page)).toContainText("Rehearse");
+});
+
 test("opening the teleprompter lights the rehearse step", async ({ page }) => {
   await mockStudio(page);
   await page.goto("/studio");
@@ -265,8 +298,8 @@ test("the empty page explains the marks of its example score", async ({ page }) 
   await expect(panel.getByText("Linking", { exact: true })).toBeVisible();
   await expect(panel.getByText("Skipped", { exact: true })).toHaveCount(0);
 
-  // Typing a script replaces the example, and with it the key.
-  await page.fill("#script", "Hello there");
+  // A script long enough to mark up replaces the example, and with it the key.
+  await page.fill("#script", "Hello there my good friend");
   await expect(open).toHaveCount(0);
 });
 
@@ -350,3 +383,38 @@ for (const viewport of [
     ).toEqual([]);
   });
 }
+
+test("a script too short to score keeps the example score beside it", async ({ page }) => {
+  await page.goto("/studio");
+  const badge = page.getByText("Example score", { exact: true });
+  await expect(badge).toBeVisible();
+
+  await page.fill("#script", "Hello world");
+  await expect(page.getByText("Add at least a few words before scoring.")).toBeVisible();
+  await expect(badge).toBeVisible();
+  await expect(page.getByRole("button", { name: "Use this script" })).toBeVisible();
+});
+
+test("a Chinese script keeps the example score beside it", async ({ page }) => {
+  await page.goto("/studio");
+  await page.fill("#script", "今天天气很好，我们一起出去散步。");
+  await expect(page.getByText(/The studio scores English scripts/i)).toBeVisible();
+  await expect(page.getByText("Example score", { exact: true })).toBeVisible();
+});
+
+test("the example score goes once marking starts", async ({ page }) => {
+  await mockStudio(page);
+  await page.goto("/studio");
+  await page.fill("#script", "Hello world");
+  await expect(page.getByText("Example score", { exact: true })).toBeVisible();
+
+  await page.fill("#script", DEMO_SCRIPT);
+  await expect(page.getByText("Example score", { exact: true })).toHaveCount(0);
+
+  await page.fill("#script", "Hello world");
+  await page.fill("#script", DEMO_SCRIPT);
+  await page.getByRole("button", { name: /Score this script/i }).click();
+  await expect(page.getByText("Example score", { exact: true })).toHaveCount(0);
+  await page.waitForFunction(() => document.querySelectorAll(".score-line").length > 3);
+  await expect(page.getByText("Example score", { exact: true })).toHaveCount(0);
+});

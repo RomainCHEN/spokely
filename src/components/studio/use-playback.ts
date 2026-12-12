@@ -26,6 +26,7 @@ import type { TtsProsody } from "@/lib/score/tts-prosody";
 import type { ParagraphScore, Score } from "@/lib/score/types";
 import type { TtsVoice } from "@/lib/voices";
 import { useLang } from "@/lib/i18n";
+import { ttsRateLimitMessage } from "@/lib/tts-rate-limit";
 
 /** Chunks requested ahead of the one playing during continuous playback. */
 const PREFETCH_AHEAD = 2;
@@ -326,7 +327,9 @@ export function usePlayback({ score, preset, voice, speed, fullLineProsody }: Pl
             // Keep the daily-budget "come back tomorrow" nuance distinct from
             // the per-visitor rate limit.
             if (response.status === 429) {
-              throw new Error(failure?.reason === "budget" ? c.ttsBudget : c.ttsLimit);
+              throw new Error(
+                failure?.reason === "budget" ? c.ttsBudget : ttsRateLimitMessage(c, response.headers.get("Retry-After")),
+              );
             }
             // The server withheld a clip that did not say the script's words;
             // say so instead of reporting a generic outage.

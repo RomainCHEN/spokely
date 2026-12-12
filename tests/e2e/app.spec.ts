@@ -1679,7 +1679,7 @@ test("a TTS daily-budget 429 says come back tomorrow, separate from the rate lim
 
   reason = "rate";
   await page.getByRole("button", { name: "Try again", exact: true }).click();
-  await expect(page.getByText("Too many voice previews. Try again later.")).toBeVisible();
+  await expect(page.getByText("Too many voice previews. Try again in about a minute.")).toBeVisible();
   await expect(page.getByRole("progressbar")).toHaveCount(0);
   await expect(page.getByText(/come back tomorrow/i)).toHaveCount(0);
 });

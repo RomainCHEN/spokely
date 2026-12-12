@@ -56,6 +56,7 @@ import { SAMPLES } from "@/lib/samples";
 import { cn } from "@/lib/cn";
 import { buttonClass } from "@/components/ui";
 import { useLang } from "@/lib/i18n";
+import { ttsRateLimitMessage } from "@/lib/tts-rate-limit";
 
 const STORAGE_KEY = "spokely.session.v3";
 const MAX_WORDS = 1000;
@@ -250,13 +251,16 @@ export function StudioClient() {
   // disabled until the script or the settings change (then `isStale`).
   const scoreUnchanged = Boolean(score) && !isStale;
 
-  // "Listen" turns into "Rehearse" once a clip has started or the teleprompter
-  // has opened for this score. A new score is a new object, so the mark clears
-  // itself without a reset.
+  // "Listen" turns into "Rehearse" once a clip is audibly playing (a playing
+  // block that is neither loading nor paused: `started` follows `play()`
+  // resolving) or the teleprompter has opened for this score. A clip that is
+  // still loading, or fails, stays on Listen. A new score is a new object, so
+  // the mark clears itself without a reset.
   const [playedScore, setPlayedScore] = useState<Score | null>(null);
+  const audible = Boolean(playingGroup) && !loadingGroup && !paused;
   useEffect(() => {
-    if (score && (playingGroup || loadingGroup || rehearsal)) setPlayedScore(score);
-  }, [score, playingGroup, loadingGroup, rehearsal]);
+    if (score && (audible || rehearsal)) setPlayedScore(score);
+  }, [score, audible, rehearsal]);
   const step = studioStep({
     words,
     scoring: phase === "scoring",
@@ -624,7 +628,21 @@ export function StudioClient() {
     [streamParagraphs, preset, accent],
   );
   const shownScore = phase === "scoring" ? liveScore : score;
-  const showDemo = !shownScore && phase === "idle" && script.trim().length === 0;
+  const showDemo = !shownScore && phase === "idle" && (words < 4 || scriptLooksChinese);
+  // Replaces the script and the score with `next`, after the confirmation
+  // the sample buttons and the example score's button share.
+  const replaceScript = (next: string) => {
+    if (phase === "scoring") return;
+    if (tokenizeScript(script).words > 20 && !window.confirm(c.replaceConfirm)) return;
+    setScript(next);
+    setScore(null);
+    cancelPlayback();
+    clearPlaybackNotice();
+    setScoredScript("");
+    setPartial(new Map());
+    setError(null);
+    setPhase("idle");
+  };
   const unavailableLines = unavailableLinesFor(shownScore);
   // The key lists the marks this page draws under the current layers, as the
   // printed sheet does. "Skipped" appears only while a line is marked skipped.
@@ -732,7 +750,9 @@ export function StudioClient() {
             continue;
           }
           if (response.status === 429) {
-            throw new Error(failure?.reason === "budget" ? c.ttsBudget : c.ttsLimit);
+            throw new Error(
+              failure?.reason === "budget" ? c.ttsBudget : ttsRateLimitMessage(c, response.headers.get("Retry-After")),
+            );
           }
           throw new Error(c.ttsUnavailable);
         }
@@ -788,7 +808,12 @@ export function StudioClient() {
         caught instanceof Error ? caught.message : caught,
       );
       const message = caught instanceof Error ? caught.message : "";
-      const known = [c.ttsBudget, c.ttsLimit, c.ttsUnavailable, c.audioError].includes(message);
+      const known = [
+        c.ttsBudget,
+        c.ttsLimit,
+        c.ttsUnavailable,
+        c.audioError,
+      ].includes(message) || message.startsWith(c.ttsLimitWait.split("{seconds}")[0]);
       showNotice(known ? message : c.speakingFailed, false);
     } finally {
       setExportingScore(false);
@@ -914,18 +939,7 @@ export function StudioClient() {
                     type="button"
                     title={lang === "zh" ? sample.hintZh : sample.hint}
                     disabled={phase === "scoring"}
-                    onClick={() => {
-                      if (phase === "scoring") return;
-                      if (tokenizeScript(script).words > 20 && !window.confirm(c.replaceConfirm)) return;
-                      setScript(sample.script);
-                      setScore(null);
-                      cancelPlayback();
-                      clearPlaybackNotice();
-                      setScoredScript("");
-                      setPartial(new Map());
-                      setError(null);
-                      setPhase("idle");
-                    }}
+                    onClick={() => replaceScript(sample.script)}
                     className="min-h-9 rounded-full border border-rule px-2.5 py-1 text-[11px] text-ink-soft transition hover:border-ink hover:bg-paper disabled:opacity-40"
                   >
                     {lang === "zh" ? sample.labelZh : sample.label}
@@ -1431,7 +1445,7 @@ export function StudioClient() {
                     <div className="no-print mt-7 flex flex-wrap items-center gap-3 border-t border-dashed border-rule pt-5">
                       <button
                         type="button"
-                        onClick={() => setScript(DEMO_SCRIPT)}
+                        onClick={() => replaceScript(DEMO_SCRIPT)}
                         className={buttonClass("secondary", "sm", "gap-2")}
                       >
                         {c.useDemo} <ArrowRight size={13} />
