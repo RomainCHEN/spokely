@@ -3,15 +3,19 @@
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
 import {
   FlipHorizontal2,
+  Loader2,
   Minus,
   Pause,
   Play,
   Plus,
   RotateCcw,
   ScanLine,
+  SkipBack,
+  SkipForward,
+  Square,
   X,
 } from "lucide-react";
-import type { Score } from "@/lib/score/types";
+import type { ParagraphScore, Score } from "@/lib/score/types";
 import { ScoreView } from "@/components/score/score-view";
 import { PRESETS, isPresetId } from "@/lib/score/presets";
 import { useLang } from "@/lib/i18n";
@@ -21,6 +25,18 @@ interface TeleprompterProps {
   score: Score | null;
   open: boolean;
   onClose: () => void;
+  /** Group id of the reference audio playing in the studio, if any. */
+  playingGroup: string | null;
+  loadingGroup: string | null;
+  paused: boolean;
+  /** Paragraph the voice is speaking now, shared with the score view. */
+  activeParagraph: number | null;
+  /** Score line the voice is speaking now. */
+  currentLine: string | null;
+  /** Start or toggle the reference audio for one paragraph. */
+  onPlayParagraph: (paragraph: ParagraphScore) => void;
+  /** Stop the reference audio and clear its state in the studio. */
+  onStopPlayback: () => void;
 }
 
 function formatClock(totalSeconds: number): string {
@@ -28,7 +44,18 @@ function formatClock(totalSeconds: number): string {
   return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
 }
 
-export function Teleprompter({ score, open, onClose }: TeleprompterProps) {
+export function Teleprompter({
+  score,
+  open,
+  onClose,
+  playingGroup,
+  loadingGroup,
+  paused,
+  activeParagraph,
+  currentLine,
+  onPlayParagraph,
+  onStopPlayback,
+}: TeleprompterProps) {
   const { t, lang } = useLang();
   const tp = t.teleprompter;
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -56,6 +83,22 @@ export function Teleprompter({ score, open, onClose }: TeleprompterProps) {
   const [mirror, setMirror] = useState(false);
   const [guides, setGuides] = useState(false);
   const [cues, setCues] = useState(true);
+  const [audioIndex, setAudioIndex] = useState(0);
+  const paragraphs = score?.paragraphs ?? [];
+  const playingParagraphId = playingGroup?.startsWith("para-") ? playingGroup : null;
+  const playingParagraphIndex = playingParagraphId
+    ? paragraphs.findIndex((paragraph) => `para-${paragraph.index}` === playingParagraphId)
+    : -1;
+  const audioActive = playingParagraphId !== null;
+  const audioBusy = audioActive && loadingGroup === playingParagraphId;
+  const selectedIndex =
+    playingParagraphIndex >= 0
+      ? playingParagraphIndex
+      : Math.min(audioIndex, Math.max(0, paragraphs.length - 1));
+
+  useEffect(() => {
+    if (playingParagraphIndex >= 0) setAudioIndex(playingParagraphIndex);
+  }, [playingParagraphIndex]);
 
   const computePace = useCallback(() => {
     const element = scrollRef.current;
@@ -77,19 +120,61 @@ export function Teleprompter({ score, open, onClose }: TeleprompterProps) {
     [maxSeconds, minSeconds],
   );
 
+  const scrollToParagraph = useCallback((paragraph: ParagraphScore) => {
+    const container = scrollRef.current;
+    const target = container?.querySelector<HTMLElement>(`#score-paragraph-${paragraph.index}`);
+    if (!container || !target) return;
+    const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const top =
+      container.scrollTop +
+      target.getBoundingClientRect().top -
+      container.getBoundingClientRect().top -
+      container.clientHeight * 0.3;
+    container.scrollTo({ top, behavior: reduceMotion ? "auto" : "smooth" });
+  }, []);
+
+  const playParagraphAt = useCallback(
+    (index: number) => {
+      const paragraph = score?.paragraphs[index];
+      if (!paragraph) return;
+      setAudioIndex(index);
+      // The reference voice sets the pace while it plays.
+      setPlaying(false);
+      setCountdown(0);
+      // Resuming a paused paragraph keeps the view where the listener left it.
+      if (playingParagraphIndex !== index) scrollToParagraph(paragraph);
+      onPlayParagraph(paragraph);
+    },
+    [onPlayParagraph, playingParagraphIndex, score, scrollToParagraph],
+  );
+
+  const skipParagraph = useCallback(
+    (delta: number) => {
+      if (!score) return;
+      const next = Math.min(score.paragraphs.length - 1, Math.max(0, selectedIndex + delta));
+      if (next === selectedIndex) return;
+      setAudioIndex(next);
+      if (audioActive) playParagraphAt(next);
+      else scrollToParagraph(score.paragraphs[next]);
+    },
+    [audioActive, playParagraphAt, score, scrollToParagraph, selectedIndex],
+  );
+
   const reset = useCallback(() => {
     setPlaying(false);
     setCountdown(0);
     hasStartedRef.current = false;
     scrollAccum.current = 0;
     if (scrollRef.current) scrollRef.current.scrollTop = 0;
-  }, []);
+    if (audioActive) onStopPlayback();
+  }, [audioActive, onStopPlayback]);
 
   useEffect(() => {
     if (!open) {
       setPlaying(false);
       setCountdown(0);
       hasStartedRef.current = false;
+      setAudioIndex(0);
     }
   }, [open]);
 
@@ -140,6 +225,23 @@ export function Teleprompter({ score, open, onClose }: TeleprompterProps) {
   }, [open, playing]);
 
   useEffect(() => {
+    // Keep the spoken line on screen while the reference voice runs. Scroll
+    // mode owns the viewport when it is on, so it is left alone.
+    if (!open || !audioActive || !currentLine || playing) return;
+    const container = scrollRef.current;
+    const line = container?.querySelector<HTMLElement>(".score-line--current");
+    if (!container || !line) return;
+    const containerRect = container.getBoundingClientRect();
+    const lineRect = line.getBoundingClientRect();
+    if (lineRect.top >= containerRect.top + 80 && lineRect.bottom <= containerRect.bottom - 120) return;
+    const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    container.scrollTo({
+      top: container.scrollTop + lineRect.top - containerRect.top - containerRect.height * 0.36,
+      behavior: reduceMotion ? "auto" : "smooth",
+    });
+  }, [open, audioActive, currentLine, playing]);
+
+  useEffect(() => {
     if (!countdown) return;
     const timer = setTimeout(() => {
       if (countdown === 1) {
@@ -170,9 +272,11 @@ export function Teleprompter({ score, open, onClose }: TeleprompterProps) {
     } else if (countdown) {
       setCountdown(0);
     } else {
+      // Scroll pace and the reference voice are two drivers; start only one.
+      if (audioActive) onStopPlayback();
       setCountdown(3);
     }
-  }, [playing, countdown]);
+  }, [audioActive, countdown, onStopPlayback, playing]);
 
   useEffect(() => {
     if (!open) return;
@@ -216,6 +320,14 @@ export function Teleprompter({ score, open, onClose }: TeleprompterProps) {
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [open, onClose, toggle]);
+
+  const referenceLabel = audioBusy
+    ? t.score.loadingAudio
+    : audioActive
+      ? paused
+        ? tp.resumeReference
+        : tp.pauseReference
+      : tp.playReference;
 
   if (!open || !score) return null;
 
@@ -301,6 +413,59 @@ export function Teleprompter({ score, open, onClose }: TeleprompterProps) {
             {tp.cues}
           </button>
           <span className="mx-1 hidden h-4 w-px bg-white/15 sm:block" />
+          <div className="flex items-center gap-1" role="group" aria-label={tp.referenceAudio}>
+            <button
+              type="button"
+              onClick={() => skipParagraph(-1)}
+              disabled={selectedIndex <= 0}
+              className="tp-button disabled:opacity-40"
+              aria-label={tp.previousParagraph}
+            >
+              <SkipBack size={15} />
+            </button>
+            <span
+              role="status"
+              aria-label={tp.paragraphPosition(selectedIndex + 1, paragraphs.length)}
+              className="min-w-[2.75rem] text-center font-mono text-[10px] tracking-wider text-white/70"
+            >
+              {selectedIndex + 1}/{paragraphs.length}
+            </span>
+            <button
+              type="button"
+              onClick={() => playParagraphAt(selectedIndex)}
+              className={cn("tp-button", audioActive && "bg-white/15 text-white")}
+              aria-label={referenceLabel}
+              aria-pressed={audioActive && !paused}
+              aria-busy={audioBusy}
+            >
+              {audioBusy ? (
+                <Loader2 size={15} className="animate-spin" />
+              ) : audioActive && !paused ? (
+                <Pause size={15} />
+              ) : (
+                <Play size={15} />
+              )}
+            </button>
+            <button
+              type="button"
+              onClick={() => skipParagraph(1)}
+              disabled={selectedIndex >= paragraphs.length - 1}
+              className="tp-button disabled:opacity-40"
+              aria-label={tp.nextParagraph}
+            >
+              <SkipForward size={15} />
+            </button>
+            <button
+              type="button"
+              onClick={onStopPlayback}
+              disabled={playingGroup === null}
+              className="tp-button disabled:opacity-40"
+              aria-label={tp.stopReference}
+            >
+              <Square size={13} />
+            </button>
+          </div>
+          <span className="mx-1 hidden h-4 w-px bg-white/15 sm:block" />
           <button type="button" onClick={reset} className="tp-button tp-mobile-hide" aria-label={tp.backToStart}>
             <RotateCcw size={15} />
           </button>
@@ -377,6 +542,11 @@ export function Teleprompter({ score, open, onClose }: TeleprompterProps) {
               className="tp-score"
               size="lg"
               layers={{ focus: true, weak: cues, chunks: cues, links: cues, tones: cues, pauses: true }}
+              playingGroup={playingGroup}
+              loadingGroup={loadingGroup}
+              paused={paused}
+              activeParagraph={activeParagraph}
+              currentLine={currentLine}
             />
             <div className="mt-20 h-px w-16 bg-accent/60" />
           </div>
