@@ -168,11 +168,9 @@ describe("synthesizeSpeech verification", () => {
     const failure = await synthesizeSpeech({ text, onProviderCalls: (n) => calls.push(n) }).catch((error) => error);
 
     expect(failure).toBeInstanceOf(SpeechVerificationError);
-    expect((failure as SpeechVerificationError).attempts.map((attempt) => attempt.outcome)).toEqual([
-      "too-long",
-      "too-long",
-      "too-long",
-    ]);
+    expect((failure as SpeechVerificationError).attempts.map((attempt) => attempt.outcome)).toEqual(
+      Array(MAX_SYNTHESIS_ATTEMPTS).fill("too-long"),
+    );
     expect((failure as SpeechVerificationError).providerCalls).toBe(MAX_SYNTHESIS_ATTEMPTS);
     expect(mimo.ttsCalls).toBe(MAX_SYNTHESIS_ATTEMPTS);
     expect(mimo.asrCalls).toBe(0);
@@ -203,11 +201,9 @@ describe("synthesizeSpeech verification", () => {
     const failure = await synthesizeSpeech({ text, onProviderCalls: (n) => calls.push(n) }).catch((error) => error);
 
     expect(failure).toBeInstanceOf(SpeechVerificationError);
-    expect((failure as SpeechVerificationError).attempts.map((attempt) => attempt.outcome)).toEqual([
-      "mismatch",
-      "mismatch",
-      "mismatch",
-    ]);
+    expect((failure as SpeechVerificationError).attempts.map((attempt) => attempt.outcome)).toEqual(
+      Array(MAX_SYNTHESIS_ATTEMPTS).fill("mismatch"),
+    );
     expect(mimo.ttsCalls).toBe(MAX_SYNTHESIS_ATTEMPTS);
     expect(mimo.asrCalls).toBe(MAX_SYNTHESIS_ATTEMPTS);
     await vi.waitFor(() => expect(calls).toEqual([2 * MAX_SYNTHESIS_ATTEMPTS]));
@@ -228,12 +224,10 @@ describe("synthesizeSpeech verification", () => {
     const failure = await synthesizeSpeech({ text }).catch((error) => error);
 
     expect(failure).toBeInstanceOf(SpeechVerificationError);
-    expect((failure as SpeechVerificationError).attempts.map((attempt) => attempt.outcome)).toEqual([
-      "asr-failed",
-      "asr-failed",
-      "asr-failed",
-    ]);
-    expect((failure as SpeechVerificationError).providerCalls).toBe(6);
+    expect((failure as SpeechVerificationError).attempts.map((attempt) => attempt.outcome)).toEqual(
+      Array(MAX_SYNTHESIS_ATTEMPTS).fill("asr-failed"),
+    );
+    expect((failure as SpeechVerificationError).providerCalls).toBe(2 * MAX_SYNTHESIS_ATTEMPTS);
     expect(mimo.ttsCalls).toBe(MAX_SYNTHESIS_ATTEMPTS);
     expect(hasCachedSpeech(text)).toBe(false);
   });
@@ -263,7 +257,7 @@ describe("synthesizeSpeech verification", () => {
 
     expect(failure).toBeInstanceOf(SpeechSynthesisError);
     expect(failure).not.toBeInstanceOf(SpeechVerificationError);
-    expect((failure as SpeechSynthesisError).providerCalls).toBe(3);
+    expect((failure as SpeechSynthesisError).providerCalls).toBe(MAX_SYNTHESIS_ATTEMPTS);
     expect(mimo.asrCalls).toBe(0);
   });
 

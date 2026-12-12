@@ -34,8 +34,17 @@ export interface TtsOptions {
   onProviderCalls?: (calls: number) => void;
 }
 
+/**
+ * Which request produced a clip. "styled" is the request as built from the
+ * caller's options: preset delivery, linking hints, prosody clause and any
+ * inline tags. "plain" keeps only the voice brief and preset delivery and
+ * sends the bare words; it is used after the styled request was misread.
+ */
+export type SpeechRequestKind = "styled" | "plain";
+
 export interface VerificationAttempt {
   outcome: "verified" | "mismatch" | "too-long" | "asr-failed" | "tts-failed";
+  request: SpeechRequestKind;
   /** Word errors between the sent text and the transcript (verified/mismatch). */
   errors?: number;
   similarity?: number;
@@ -57,6 +66,8 @@ export interface TtsResult {
   providerCalls: number;
   /** Synthesis attempts behind this clip; empty for a cache hit or joined call. */
   attempts: VerificationAttempt[];
+  /** The request that produced this clip, also for a cache hit or joined call. */
+  request: SpeechRequestKind;
 }
 
 interface SpeechAudio {
@@ -64,17 +75,26 @@ interface SpeechAudio {
   contentType: string;
 }
 
+interface CachedSpeech extends SpeechAudio {
+  request: SpeechRequestKind;
+}
+
 interface SynthesizedClip extends SpeechAudio {
   seconds: number;
 }
 
-interface VerifiedSpeech extends SpeechAudio {
+interface VerifiedSpeech extends CachedSpeech {
   providerCalls: number;
   attempts: VerificationAttempt[];
 }
 
-/** Synthesis attempts per clip; each one is checked by speech recognition. */
-export const MAX_SYNTHESIS_ATTEMPTS = 3;
+/**
+ * Hard cap on synthesis attempts per clip; each one is checked by speech
+ * recognition. The time budget usually ends a run first: with typical 6–10 s
+ * attempts, canStartAttempt allows four or five within SYNTHESIS_BUDGET_MS.
+ * The cap bounds the provider calls one clip can cost at 10.
+ */
+export const MAX_SYNTHESIS_ATTEMPTS = 5;
 /**
  * Total time all attempts for one clip may use. The route's maxDuration is
  * 60 s and the client gives up at 60 s, so this leaves 10 s for parsing the
@@ -140,11 +160,11 @@ function messageOf(error: unknown): string {
 }
 
 const MAX_CACHE_BYTES = 24 * 1024 * 1024;
-const cache = new Map<string, SpeechAudio>();
+const cache = new Map<string, CachedSpeech>();
 const inflight = new Map<string, Promise<VerifiedSpeech>>();
 let cacheBytes = 0;
 
-function remember(key: string, audio: Buffer, contentType: string) {
+function remember(key: string, audio: Buffer, contentType: string, request: SpeechRequestKind) {
   if (audio.byteLength > MAX_CACHE_BYTES / 4) return;
   while (cacheBytes + audio.byteLength > MAX_CACHE_BYTES && cache.size) {
     const oldest = cache.keys().next().value;
@@ -155,7 +175,7 @@ function remember(key: string, audio: Buffer, contentType: string) {
   }
   const previous = cache.get(key);
   if (previous) cacheBytes -= previous.audio.byteLength;
-  cache.set(key, { audio, contentType });
+  cache.set(key, { audio, contentType, request });
   cacheBytes += audio.byteLength;
 }
 
@@ -261,22 +281,71 @@ function prosodyKey(preset?: string, prosody?: TtsProsody, fullLineProsody = fal
   });
 }
 
-function cacheKeyFor(
+interface SpeechRequests {
+  /** The normalized text, including any inline tags, and the caller's style. */
+  styled: { keyHash: string; style: string; text: string };
+  /** Absent when the plain request would send the same body as the styled one. */
+  plain?: { keyHash: string; style: string; text: string };
+  /** The words the clip must say: the text without inline tags. */
+  verifyText: string;
+}
+
+/**
+ * The styled request and its plain fallback for one clip, each with its own
+ * cache key. The plain request keeps the voice brief and preset delivery and
+ * drops the linking hints, the prosody clause and any inline tags. Its key is
+ * derived from the styled key with a "plain" marker: a plain clip is stored
+ * and found only as the fallback of the request that fell back to it, never
+ * under the styled key and never for a request with other instructions.
+ */
+function speechRequests(
+  model: string,
+  voice: string,
+  text: string,
+  style: string,
+  preset?: string,
+  prosody?: TtsProsody,
+  fullLineProsody = false,
+): SpeechRequests {
+  const verifyText = fullLineProsody ? stripFullLineTags(text) : text;
+  const keyHash = speechKey(text, voice, style, model, prosodyKey(preset, prosody, fullLineProsody));
+  const styled = { keyHash, style, text };
+  const plainStyle = ttsStyleForPreset(preset);
+  if (plainStyle === style && verifyText === text) return { styled, verifyText };
+  const plain = {
+    keyHash: createHash("sha256").update(`plain|${keyHash}`).digest("hex"),
+    style: plainStyle,
+    text: verifyText,
+  };
+  return { styled, plain, verifyText };
+}
+
+function requestsFor(
   text: string,
   voice?: string,
   hints?: string[],
   preset?: string,
   prosody?: TtsProsody,
   fullLineProsody = false,
-): string {
-  const model = process.env.TTS_MODEL || "mimo-v2.5-tts";
-  return speechKey(
-    normalizeTtsText(text),
+): SpeechRequests {
+  return speechRequests(
+    process.env.TTS_MODEL || "mimo-v2.5-tts",
     voiceForRequest(voice),
+    normalizeTtsText(text),
     styleForRequest(hints, preset, prosody),
-    model,
-    prosodyKey(preset, prosody, fullLineProsody),
+    preset,
+    prosody,
+    fullLineProsody,
   );
+}
+
+/** The cached clip for these requests: the styled one if any, else the plain one. */
+function cachedSpeech(requests: SpeechRequests): { keyHash: string; speech: CachedSpeech } | undefined {
+  for (const keyHash of [requests.styled.keyHash, requests.plain?.keyHash]) {
+    const speech = keyHash ? cache.get(keyHash) : undefined;
+    if (keyHash && speech) return { keyHash, speech };
+  }
+  return undefined;
 }
 
 /** Cache hits should not consume the synthesis rate budget. */
@@ -288,7 +357,7 @@ export function hasCachedSpeech(
   prosody?: TtsProsody,
   fullLineProsody = false,
 ): boolean {
-  return cache.has(cacheKeyFor(text, voice, hints, preset, prosody, fullLineProsody));
+  return cachedSpeech(requestsFor(text, voice, hints, preset, prosody, fullLineProsody)) !== undefined;
 }
 
 /**
@@ -303,7 +372,7 @@ export function hasInflightSpeech(
   prosody?: TtsProsody,
   fullLineProsody = false,
 ): boolean {
-  return inflight.has(cacheKeyFor(text, voice, hints, preset, prosody, fullLineProsody));
+  return inflight.has(requestsFor(text, voice, hints, preset, prosody, fullLineProsody).styled.keyHash);
 }
 
 const UPSTREAM_TIMEOUT_MS = 20_000;
@@ -337,28 +406,32 @@ async function untilAborted<T>(promise: Promise<T>, signal?: AbortSignal): Promi
 }
 
 interface UpstreamOptions {
-  keyHash: string;
   apiKey: string;
   base: string;
   model: string;
   voice: string;
+  requests: SpeechRequests;
+}
+
+interface SpeechRequest {
   style: string;
-  /** The normalized text sent to the voice, including any inline tags. */
   text: string;
-  /** The same text without inline tags; the transcript is checked against it. */
-  verifyText: string;
 }
 
 /**
  * One synthesis request. Throws on a network, HTTP, empty-audio or unreadable
  * MP3 failure.
  */
-async function requestAudio(options: UpstreamOptions, timeoutMs: number): Promise<SynthesizedClip> {
+async function requestAudio(
+  options: UpstreamOptions,
+  request: SpeechRequest,
+  timeoutMs: number,
+): Promise<SynthesizedClip> {
   const body = {
     model: options.model,
     messages: [
-      { role: "user", content: options.style },
-      { role: "assistant", content: options.text },
+      { role: "user", content: request.style },
+      { role: "assistant", content: request.text },
     ],
     audio: { format: "mp3", voice: options.voice },
   };
@@ -387,18 +460,27 @@ async function requestAudio(options: UpstreamOptions, timeoutMs: number): Promis
 
 /**
  * Synthesizes, then checks the clip before anyone hears it: the voice
- * sometimes repeats, drops or invents words. Up to MAX_SYNTHESIS_ATTEMPTS
- * synthesis requests. Each clip is first checked for length, because the
- * voice sometimes says the whole text twice and recognition then reports it
- * once, so the transcript check passes; a clip longer than
- * maxClipSeconds(words) is rejected without a recognition request. Every
- * other clip is checked by one recognition request. A failed synthesis
- * request, an unreadable MP3, an over-long clip, a recognition failure and a
- * transcript mismatch each use up one attempt. Attempts share
- * SYNTHESIS_BUDGET_MS: a new one starts only if canStartAttempt says it fits,
- * and every provider request's timeout is capped at the time left, so a hung
- * request cannot overrun the budget. Only a verified clip is cached or
- * returned.
+ * sometimes repeats, drops or invents words. Each clip is first checked for
+ * length, because the voice sometimes says the whole text twice and
+ * recognition then reports it once, so the transcript check passes; a clip
+ * longer than maxClipSeconds(words) is rejected without a recognition
+ * request. Every other clip is checked by one recognition request. A failed
+ * synthesis request, an unreadable MP3, an over-long clip, a recognition
+ * failure and a transcript mismatch each use up one attempt.
+ *
+ * The first attempt sends the styled request. After the first transcript
+ * mismatch, every later attempt sends the plain request instead: a misreading
+ * sticks to the text, voice and instructions, so the same request tends to
+ * fail again. Measured on 2026-12-13 for Dean/story reading "…major at NYU."
+ * (11 words): the styled request verified 0 of 3 times and the plain one 4 of
+ * 5. Other failures keep the current request, since they say nothing about
+ * how the voice read it.
+ *
+ * Attempts share SYNTHESIS_BUDGET_MS: a new one starts only if
+ * canStartAttempt says it fits, up to MAX_SYNTHESIS_ATTEMPTS, and every
+ * provider request's timeout is capped at the time left, so a hung request
+ * cannot overrun the budget. Only a verified clip is cached or returned, and
+ * a plain clip is cached under the plain request's key, never the styled one.
  */
 async function synthesizeUpstream(options: UpstreamOptions): Promise<VerifiedSpeech> {
   const started = Date.now();
@@ -408,7 +490,9 @@ async function synthesizeUpstream(options: UpstreamOptions): Promise<VerifiedSpe
   let providerCalls = 0;
   let lastSynthesisError: unknown;
   let slowestAttemptMs = 0;
-  const maxSeconds = maxClipSeconds(comparableWords(options.verifyText).length);
+  let kind: SpeechRequestKind = "styled";
+  const { styled, plain, verifyText } = options.requests;
+  const maxSeconds = maxClipSeconds(comparableWords(verifyText).length);
 
   for (let attempt = 0; attempt < MAX_SYNTHESIS_ATTEMPTS; attempt += 1) {
     if (attempt > 0 && !canStartAttempt(Date.now() - started, slowestAttemptMs)) break;
@@ -416,21 +500,22 @@ async function synthesizeUpstream(options: UpstreamOptions): Promise<VerifiedSpe
     const finishAttempt = () => {
       slowestAttemptMs = Math.max(slowestAttemptMs, Date.now() - attemptStarted);
     };
+    const sent = kind === "plain" && plain ? plain : styled;
 
     let speech: SynthesizedClip;
     providerCalls += 1;
     try {
-      speech = await requestAudio(options, timeLeft());
+      speech = await requestAudio(options, sent, timeLeft());
     } catch (error) {
       lastSynthesisError = error;
-      attempts.push({ outcome: "tts-failed", error: messageOf(error) });
+      attempts.push({ outcome: "tts-failed", request: kind, error: messageOf(error) });
       finishAttempt();
       if (attempt < MAX_SYNTHESIS_ATTEMPTS - 1) await new Promise((resolve) => setTimeout(resolve, 600));
       continue;
     }
 
     if (speech.seconds > maxSeconds) {
-      attempts.push({ outcome: "too-long", seconds: speech.seconds, maxSeconds });
+      attempts.push({ outcome: "too-long", request: kind, seconds: speech.seconds, maxSeconds });
       finishAttempt();
       continue;
     }
@@ -446,19 +531,21 @@ async function synthesizeUpstream(options: UpstreamOptions): Promise<VerifiedSpe
         timeoutMs: timeLeft(),
       });
     } catch (error) {
-      attempts.push({ outcome: "asr-failed", error: messageOf(error) });
+      attempts.push({ outcome: "asr-failed", request: kind, error: messageOf(error) });
       finishAttempt();
       continue;
     }
     finishAttempt();
 
-    const match = compareTranscript(options.verifyText, heard);
+    const match = compareTranscript(verifyText, heard);
+    const scores = { errors: match.errors, similarity: match.similarity, heard };
     if (match.ok) {
-      attempts.push({ outcome: "verified", errors: match.errors, similarity: match.similarity, heard });
-      remember(options.keyHash, speech.audio, speech.contentType);
-      return { audio: speech.audio, contentType: speech.contentType, providerCalls, attempts };
+      attempts.push({ outcome: "verified", request: kind, ...scores });
+      remember(sent.keyHash, speech.audio, speech.contentType, kind);
+      return { audio: speech.audio, contentType: speech.contentType, request: kind, providerCalls, attempts };
     }
-    attempts.push({ outcome: "mismatch", errors: match.errors, similarity: match.similarity, heard });
+    attempts.push({ outcome: "mismatch", request: kind, ...scores });
+    if (plain) kind = "plain";
   }
 
   if (attempts.every((attempt) => attempt.outcome === "tts-failed")) {
@@ -472,33 +559,35 @@ export async function synthesizeSpeech(options: TtsOptions): Promise<TtsResult> 
   const { key: apiKey, base, model } = config();
   const voice = voiceForRequest(options.voice);
   const style = options.style || styleForRequest(options.hints, options.preset, options.prosody);
-  const text = normalizeTtsText(options.text);
-  const verifyText = options.fullLineProsody ? stripFullLineTags(text) : text;
-  // A clip with no words to compare could never pass verification.
-  if (!verifyText || comparableWords(verifyText).length === 0) throw new Error("Nothing to say");
-
-  const keyHash = speechKey(
-    text,
-    voice,
-    style,
+  const requests = speechRequests(
     model,
-    prosodyKey(options.preset, options.prosody, options.fullLineProsody),
+    voice,
+    normalizeTtsText(options.text),
+    style,
+    options.preset,
+    options.prosody,
+    options.fullLineProsody,
   );
-  const hit = cache.get(keyHash);
+  // A clip with no words to compare could never pass verification.
+  if (!requests.verifyText || comparableWords(requests.verifyText).length === 0) throw new Error("Nothing to say");
+
+  const hit = cachedSpeech(requests);
   if (hit) {
     // Refresh LRU position.
-    cache.delete(keyHash);
-    cache.set(keyHash, hit);
-    return { audio: hit.audio, contentType: hit.contentType, cached: true, latencyMs: 0, providerCalls: 0, attempts: [] };
+    cache.delete(hit.keyHash);
+    cache.set(hit.keyHash, hit.speech);
+    const { audio, contentType, request } = hit.speech;
+    return { audio, contentType, request, cached: true, latencyMs: 0, providerCalls: 0, attempts: [] };
   }
   if (options.signal?.aborted) throw abortReason(options.signal);
 
+  const keyHash = requests.styled.keyHash;
   const existing = inflight.get(keyHash);
   let shared: Promise<VerifiedSpeech>;
   if (existing) {
     shared = existing;
   } else {
-    shared = synthesizeUpstream({ keyHash, apiKey, base, model, voice, style, text, verifyText });
+    shared = synthesizeUpstream({ apiKey, base, model, voice, requests });
     inflight.set(keyHash, shared);
     const report = options.onProviderCalls;
     shared
@@ -518,6 +607,7 @@ export async function synthesizeSpeech(options: TtsOptions): Promise<TtsResult> 
   return {
     audio: speech.audio,
     contentType: speech.contentType,
+    request: speech.request,
     cached: Boolean(existing),
     latencyMs: Date.now() - started,
     providerCalls: existing ? 0 : speech.providerCalls,

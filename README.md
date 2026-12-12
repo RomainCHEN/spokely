@@ -172,7 +172,7 @@ Keys stay **server-side**. Never prefix them with `NEXT_PUBLIC_`.
 | `RATE_LIMIT_REQUESTS_PER_HOUR` | 40 | per-IP annotation requests per hour |
 | `RATE_LIMIT_WORDS_PER_DAY` | 20,000 | per-IP annotation words per day |
 | `TTS_REQUESTS_PER_HOUR` | 240 | per-IP voice provider calls per hour; cache hits are free |
-| `DAILY_TTS_BUDGET` | 2,000 | per-instance voice provider calls per day; cache hits and in-flight joins are free. A clip usually costs 2 calls (synthesis + check), up to 6 with retries |
+| `DAILY_TTS_BUDGET` | 2,000 | per-instance voice provider calls per day; cache hits and in-flight joins are free. A clip usually costs 2 calls (synthesis + check), up to 10 with retries |
 
 </details>
 

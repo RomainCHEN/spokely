@@ -294,9 +294,9 @@ export function sentenceChunks(
  * single request.
  *
  * Why. The verifier rejects a clip longer than `maxClipSeconds` without
- * running speech recognition, and the voice is asked for the same text again
- * on every attempt, so a paragraph that runs long spends the server's whole
- * budget (three attempts, about 40 s) before the listener hears anything.
+ * running speech recognition, and a longer text runs long on every attempt,
+ * so a paragraph that runs long spends the server's whole budget (about
+ * 50 s) before the listener hears anything.
  * `estimateSeconds`, the same number the teleprompter shows, is what the
  * client can compare with the cap. At 85% of the cap a reading 18% slower
  * than estimated still fits. The two real paragraph clips in the verifier's
