@@ -4,6 +4,7 @@ import { useCallback, useEffect, useReducer, useRef, useState } from "react";
 import { ttsCacheKey, ttsLinkHints } from "@/lib/score/tts";
 import { SILENT_AUDIO, splitSpeechText, TTS_REQUEST_MAX } from "@/lib/speech";
 import { trimSpeechSilence, type SilenceRun } from "@/lib/audio-trim";
+import { storeClipUrl } from "@/lib/clip-cache";
 import { estimateLineStarts, groupsForLines, lineIndexAt } from "@/lib/score/line-timing";
 import { fallbackChunks, paragraphChunks, pauseGapMs, type PlaybackChunk } from "@/lib/score/playback";
 import { scaledGapMs, type PlaybackSpeed } from "@/lib/playback-speed";
@@ -103,6 +104,9 @@ export function usePlayback({ score, preset, voice, speed, fullLineProsody }: Pl
     failedAt?: number;
   } | null>(null);
   const playToken = useRef(0);
+  // Set when the hook unmounts, so a trim that resolves afterwards does not
+  // create a clip URL the unmount cleanup can no longer revoke.
+  const disposedRef = useRef(false);
   const pendingPauseRef = useRef(false);
   const gapTimerRef = useRef<number | null>(null);
   const checkingTimerRef = useRef<number | null>(null);
@@ -121,7 +125,11 @@ export function usePlayback({ score, preset, voice, speed, fullLineProsody }: Pl
   }, [speed]);
 
   useEffect(() => {
+    // React StrictMode runs this cleanup, then mounts the effect again in
+    // development, so the flag is cleared on mount as well as set on unmount.
+    disposedRef.current = false;
     return () => {
+      disposedRef.current = true;
       playToken.current += 1;
       if (gapTimerRef.current !== null) {
         window.clearTimeout(gapTimerRef.current);
@@ -239,7 +247,7 @@ export function usePlayback({ score, preset, voice, speed, fullLineProsody }: Pl
 
       // One request per chunk object, so replacing a chunk in `chunks` leaves
       // the requests already in flight for the chunks after it attached.
-      const tasks = new Map<PlaybackChunk, Promise<string>>();
+      const tasks = new Map<PlaybackChunk, Promise<string | null>>();
       let playIndex = startAt;
       let nextToPrefetch = startAt;
       // A paragraph and every piece it was re-read as count once toward
@@ -284,7 +292,7 @@ export function usePlayback({ score, preset, voice, speed, fullLineProsody }: Pl
         ttsCache.current.delete(cacheKey);
       };
 
-      const fetchChunk = (index: number): Promise<string> => {
+      const fetchChunk = (index: number): Promise<string | null> => {
         const chunk = chunks[index];
         if (!chunk) return Promise.reject(new Error(c.ttsUnavailable));
         const existing = tasks.get(chunk);
@@ -334,7 +342,18 @@ export function usePlayback({ score, preset, voice, speed, fullLineProsody }: Pl
             throw new Error(c.audioError);
           });
           const url = URL.createObjectURL(trimmed.blob);
-          if (ttsCache.current.size >= 128) {
+          // The trim can resolve after this read was cancelled, or after the
+          // hook unmounted and its cleanup revoked the cache. Revoke that URL
+          // instead of storing it where nothing would revoke it again.
+          const stored = storeClipUrl(ttsCache.current, cacheKey, url, {
+            stale: disposedRef.current || token !== playToken.current || controller.signal.aborted,
+            revoke: (clipUrl) => URL.revokeObjectURL(clipUrl),
+          });
+          if (stored.status === "stale") return null;
+          // First-wins: the URL already cached may be attached to an audio
+          // element, so a duplicate is revoked and the cached one is used.
+          if (stored.status === "cached") return stored.url;
+          if (ttsCache.current.size > 128) {
             const oldest = ttsCache.current.keys().next().value;
             if (oldest) {
               const oldUrl = ttsCache.current.get(oldest);
@@ -345,9 +364,8 @@ export function usePlayback({ score, preset, voice, speed, fullLineProsody }: Pl
               ttsCache.current.delete(oldest);
             }
           }
-          ttsCache.current.set(cacheKey, url);
-          clipTimings.current.set(url, { seconds: trimmed.seconds, silences: trimmed.silences });
-          return url;
+          clipTimings.current.set(stored.url, { seconds: trimmed.seconds, silences: trimmed.silences });
+          return stored.url;
         })();
         tasks.set(chunk, task);
         return task;
@@ -459,7 +477,9 @@ export function usePlayback({ score, preset, voice, speed, fullLineProsody }: Pl
         fetchChunk(index)
           .then((url) => {
             settled();
-            if (token !== playToken.current || controller.signal.aborted) return;
+            // A clip URL is null only when its read was already gone (cancel
+            // or unmount); the token check below would return too.
+            if (!url || token !== playToken.current || controller.signal.aborted) return;
             skips = tallyPlayed(skips);
             markLines(chunks[index]?.lineIds ?? [id], false);
             const audio = unlockRef.current ?? new Audio();
