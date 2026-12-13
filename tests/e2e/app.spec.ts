@@ -246,6 +246,102 @@ test("homepage film is click-to-play with captions", async ({ page }) => {
   await expect(page.getByRole("button", { name: "Play the film" })).toBeVisible();
 });
 
+type FilmCaption = { language: string; label: string; mode: TextTrackMode };
+
+function filmVideo(page: Page) {
+  return page.locator("#film video");
+}
+
+/** The browser's view of the film's caption tracks, keyed by base language. */
+async function filmCaptions(page: Page): Promise<FilmCaption[]> {
+  return filmVideo(page).evaluate((element: HTMLVideoElement) =>
+    Array.from(element.textTracks).map((track) => ({
+      language: track.language.toLowerCase().split("-")[0],
+      label: track.label,
+      mode: track.mode,
+    })),
+  );
+}
+
+/**
+ * Track creation can lag hydration, and the film is preload="none", so this
+ * waits for both TextTrack objects. If they are still missing, load() starts
+ * the track-processing model without playing or moving currentTime. In
+ * Chromium both tracks are normally present right after hydration, so this
+ * does not call load() in practice.
+ */
+async function ensureFilmCaptions(page: Page) {
+  const video = filmVideo(page);
+  if ((await video.evaluate((element: HTMLVideoElement) => element.textTracks.length)) < 2) {
+    await video.evaluate((element: HTMLVideoElement) => element.load());
+  }
+  await expect
+    .poll(() => video.evaluate((element: HTMLVideoElement) => element.textTracks.length), { timeout: 15_000 })
+    .toBe(2);
+}
+
+/** Poll the track modes, since the correcting effect runs after hydration. */
+async function expectFilmCaptionMode(page: Page, lang: "en" | "zh") {
+  const expected = [`en:${lang === "en" ? "showing" : "disabled"}`, `zh:${lang === "zh" ? "showing" : "disabled"}`].sort();
+  await expect
+    .poll(
+      async () =>
+        (await filmCaptions(page))
+          .map((track) => `${track.language}:${track.mode}`)
+          .sort(),
+      { timeout: 10_000 },
+    )
+    .toEqual(expected);
+}
+
+test("film captions follow a direct Chinese page load", async ({ page }) => {
+  await page.goto("/?lang=zh");
+  await expect(page.locator("h1")).toContainText("读出来");
+  // Hydration has applied the URL language (the document lang is only set once
+  // the provider's effect has run).
+  await expect.poll(() => page.evaluate(() => document.documentElement.lang)).toBe("zh-CN");
+
+  await ensureFilmCaptions(page);
+  const captions = await filmCaptions(page);
+  expect(captions.map((track) => track.language).sort()).toEqual(["en", "zh"]);
+  await expectFilmCaptionMode(page, "zh");
+});
+
+test("film captions follow in-page language switches", async ({ page }) => {
+  await page.goto("/?lang=zh");
+  await expect.poll(() => page.evaluate(() => document.documentElement.lang)).toBe("zh-CN");
+  await ensureFilmCaptions(page);
+  await expectFilmCaptionMode(page, "zh");
+
+  await page.getByRole("button", { name: /切换到英文/ }).click();
+  await expect(page.locator("h1")).toContainText("Give your");
+  await expectFilmCaptionMode(page, "en");
+
+  await page.getByRole("button", { name: /Switch to Chinese/ }).click();
+  await expect(page.locator("h1")).toContainText("读出来");
+  await expectFilmCaptionMode(page, "zh");
+});
+
+test("film captions switch without resetting playback", async ({ page }) => {
+  await page.goto("/");
+  const video = filmVideo(page);
+  await page.getByRole("button", { name: "Play the film" }).click();
+  await expect
+    .poll(() => video.evaluate((element: HTMLVideoElement) => element.currentTime), { timeout: 20_000 })
+    .toBeGreaterThan(1);
+  const before = await video.evaluate((element: HTMLVideoElement) => element.currentTime);
+  expect(await video.evaluate((element: HTMLVideoElement) => element.paused)).toBe(false);
+
+  await page.getByRole("button", { name: /Switch to Chinese/ }).click();
+  await expect(page.locator("h1")).toContainText("读出来");
+
+  const after = await video.evaluate((element: HTMLVideoElement) => element.currentTime);
+  expect(await video.evaluate((element: HTMLVideoElement) => element.paused)).toBe(false);
+  // A remount would restart near 0; a mode correction leaves playback running.
+  expect(after).toBeGreaterThanOrEqual(before - 0.5);
+  await expectFilmCaptionMode(page, "zh");
+});
+
 test("studio: score, toggle fusion, rehearse, and localize", async ({ page }) => {
   await mockStudio(page);
   await page.goto("/studio");
