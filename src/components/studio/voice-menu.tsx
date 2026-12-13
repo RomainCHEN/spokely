@@ -2,6 +2,7 @@
 
 import { Check, ChevronDown, Mic } from "lucide-react";
 import { buttonClass } from "@/components/ui";
+import { useViewportBoundMenu } from "@/components/studio/use-viewport-bound-menu";
 import { TTS_VOICES, type TtsVoice } from "@/lib/voices";
 import { cn } from "@/lib/cn";
 import { useLang } from "@/lib/i18n";
@@ -10,8 +11,10 @@ import { useLang } from "@/lib/i18n";
 export function VoiceMenu({ value, onChange }: { value: TtsVoice; onChange: (voice: TtsVoice) => void }) {
   const { t } = useLang();
   const c = t.studio;
+  const { detailsRef, panelRef } = useViewportBoundMenu();
   return (
     <details
+      ref={detailsRef}
       className="relative"
       onKeyDown={(event) => {
         if (event.key !== "Escape") return;
@@ -29,6 +32,7 @@ export function VoiceMenu({ value, onChange }: { value: TtsVoice; onChange: (voi
         <ChevronDown size={11} aria-hidden="true" />
       </summary>
       <div
+        ref={panelRef}
         role="group"
         aria-label={c.voiceModel}
         className="absolute right-0 z-20 mt-2 w-48 overflow-hidden rounded-xl border border-rule bg-paper-raise p-1 shadow-lift"

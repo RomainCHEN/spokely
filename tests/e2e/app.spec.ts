@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
-import { test, expect, type Page } from "@playwright/test";
+import { test, expect, type Locator, type Page } from "@playwright/test";
 import { COPY } from "../../src/lib/copy";
 import { DEMO_SCORE, DEMO_SCRIPT } from "../../src/lib/demo";
 import { buildScore } from "../../src/lib/score/assemble";
@@ -1832,4 +1832,177 @@ test("mobile export menu items have 44 px touch targets", async ({ page }) => {
     expect(box).not.toBeNull();
     expect(box!.height).toBeGreaterThanOrEqual(44);
   }
+});
+
+/**
+ * The menu panels used to anchor to the trigger's right edge, so a trigger
+ * near the left edge pushed the panel off-screen. These widths cover the
+ * breakpoint on both sides, the common phone sizes, and desktop.
+ */
+const STUDIO_MENU_WIDTHS = [320, 360, 375, 390, 430, 600, 640, 700, 768, 1440] as const;
+
+type MenuRect = { left: number; right: number; top: number; bottom: number };
+
+/** Wait until the page has stopped scrolling (the studio smooth-scrolls to its score). */
+async function waitForScrollToSettle(page: Page) {
+  await page.evaluate(
+    () =>
+      new Promise<void>((resolve) => {
+        let last = Number.NaN;
+        let stable = 0;
+        const tick = () => {
+          if (window.scrollY === last) {
+            stable += 1;
+            if (stable >= 4) {
+              resolve();
+              return;
+            }
+          } else {
+            last = window.scrollY;
+            stable = 0;
+          }
+          requestAnimationFrame(tick);
+        };
+        requestAnimationFrame(tick);
+      }),
+  );
+}
+
+async function expectMenuInsideViewport(panel: Locator, width: number): Promise<MenuRect> {
+  await expect(panel).toBeVisible();
+  const rect = await panel.evaluate((node) => {
+    const box = node.getBoundingClientRect();
+    return { left: box.left, right: box.right, top: box.top, bottom: box.bottom };
+  });
+  expect(rect.left).toBeGreaterThanOrEqual(0);
+  expect(rect.right).toBeLessThanOrEqual(width + 1);
+
+  const items = await panel.getByRole("button").evaluateAll((nodes) =>
+    nodes.map((node) => {
+      const box = node.getBoundingClientRect();
+      return { left: box.left, right: box.right };
+    }),
+  );
+  expect(items.length).toBeGreaterThan(0);
+  for (const item of items) {
+    expect(item.left).toBeGreaterThanOrEqual(0);
+    expect(item.right).toBeLessThanOrEqual(width + 1);
+  }
+  return rect;
+}
+
+for (const lang of ["en", "zh"] as const) {
+  test(`studio menus stay inside the viewport at every width (${lang})`, async ({ page }) => {
+    test.setTimeout(120_000);
+    await page.addInitScript(() => {
+      (window as unknown as { __printed?: boolean }).__printed = false;
+      window.print = () => {
+        (window as unknown as { __printed?: boolean }).__printed = true;
+      };
+    });
+    await mockStudio(page);
+    await page.goto("/studio");
+    await page.fill("#script", DEMO_SCRIPT);
+    await page.getByRole("button", { name: /Score this script/i }).click();
+    await page.waitForFunction(() => document.querySelectorAll(".score-line").length > 3);
+
+    if (lang === "zh") {
+      await page.getByRole("button", { name: /Switch to Chinese/ }).click();
+      await expect(page.locator("h1")).toContainText("把稿子标成");
+    }
+    const copy = COPY[lang].studio;
+    const exportSummary = page.locator(`summary[aria-label="${copy.export}"]`);
+    const exportPanel = page.locator(`summary[aria-label="${copy.export}"] + div`);
+    const voiceSummary = page.locator(`summary[aria-label^="${copy.voiceModel}:"]`);
+    const voicePanel = page.getByRole("group", { name: copy.voiceModel });
+
+    for (const width of STUDIO_MENU_WIDTHS) {
+      await test.step(`${width}px`, async () => {
+        await page.setViewportSize({ width, height: 844 });
+
+        // Export: the trigger sits near the left edge on narrow screens.
+        await exportSummary.click();
+        const exportRect = await expectMenuInsideViewport(exportPanel, width);
+        console.log(`[${lang} ${width}px] export panel ${JSON.stringify(exportRect)}`);
+        await page.evaluate(() => {
+          (window as unknown as { __printed?: boolean }).__printed = false;
+        });
+        await exportPanel.getByRole("button").first().click(); // Print / PDF sheet
+        expect(await page.evaluate(() => (window as unknown as { __printed?: boolean }).__printed)).toBe(true);
+        await page.keyboard.press("Escape");
+        await expect(exportPanel).toBeHidden();
+        await expect(exportSummary).toBeFocused();
+
+        // Reference voice: the same panel pattern in the playback toolbar.
+        await voiceSummary.click();
+        const voiceRect = await expectMenuInsideViewport(voicePanel, width);
+        console.log(`[${lang} ${width}px] voice panel ${JSON.stringify(voiceRect)}`);
+        await voicePanel.getByRole("button", { name: copy.voices.Dean, exact: true }).click();
+        await expect(voiceSummary).toHaveAttribute("aria-label", `${copy.voiceModel}: ${copy.voices.Dean}`);
+        await expect(voicePanel).toBeHidden();
+      });
+    }
+  });
+}
+
+test("an open studio menu follows its trigger when the page scrolls", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.addInitScript(() => {
+    (window as unknown as { __printed?: boolean }).__printed = false;
+    window.print = () => {
+      (window as unknown as { __printed?: boolean }).__printed = true;
+    };
+  });
+  await mockStudio(page);
+  await page.goto("/studio");
+  await page.fill("#script", DEMO_SCRIPT);
+  await page.getByRole("button", { name: /Score this script/i }).click();
+  await page.waitForFunction(() => document.querySelectorAll(".score-line").length > 3);
+
+  await page.locator('summary[aria-label="Export"]').click();
+  const panel = page.locator('summary[aria-label="Export"] + div');
+  await expect(panel).toBeVisible();
+  await waitForScrollToSettle(page);
+
+  const measure = () =>
+    page.evaluate(() => {
+      const summary = document.querySelector('summary[aria-label="Export"]');
+      const panel = document.querySelector('summary[aria-label="Export"] + div');
+      if (!summary || !panel) throw new Error("export menu is not open");
+      const summaryRect = summary.getBoundingClientRect();
+      const panelRect = panel.getBoundingClientRect();
+      return {
+        summaryBottom: summaryRect.bottom,
+        panelTop: panelRect.top,
+        panelLeft: panelRect.left,
+        panelRight: panelRect.right,
+      };
+    });
+
+  const before = await measure();
+  expect(before.panelTop - before.summaryBottom).toBeGreaterThanOrEqual(7);
+  expect(before.panelTop - before.summaryBottom).toBeLessThanOrEqual(9);
+
+  await page.evaluate(() => window.scrollBy(0, 200));
+  await waitForScrollToSettle(page);
+  const after = await measure();
+  // The absolute panel moves with the details instead of staying put.
+  expect(before.summaryBottom - after.summaryBottom).toBeGreaterThan(150);
+  expect(after.panelTop - after.summaryBottom).toBeGreaterThanOrEqual(7);
+  expect(after.panelTop - after.summaryBottom).toBeLessThanOrEqual(9);
+  expect(after.panelLeft).toBeGreaterThanOrEqual(0);
+  expect(after.panelRight).toBeLessThanOrEqual(391);
+
+  // A resize re-places the open panel instead of leaving it off-screen.
+  await page.setViewportSize({ width: 320, height: 844 });
+  await waitForScrollToSettle(page);
+  const resized = await measure();
+  expect(resized.panelLeft).toBeGreaterThanOrEqual(0);
+  expect(resized.panelRight).toBeLessThanOrEqual(321);
+
+  await page.evaluate(() => {
+    (window as unknown as { __printed?: boolean }).__printed = false;
+  });
+  await panel.getByRole("button").first().click();
+  expect(await page.evaluate(() => (window as unknown as { __printed?: boolean }).__printed)).toBe(true);
 });
