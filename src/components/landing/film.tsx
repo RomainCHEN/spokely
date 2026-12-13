@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ArrowRight, Play } from "lucide-react";
 import { useLang } from "@/lib/i18n";
 import { buttonClass } from "@/components/ui";
@@ -11,6 +11,31 @@ export function Film() {
   const c = t.film;
   const videoRef = useRef<HTMLVideoElement>(null);
   const [started, setStarted] = useState(false);
+
+  // The `default` attribute is only honoured when a track is first processed,
+  // so after a language switch the browser keeps the old track's mode. Correct
+  // it here instead of remounting the video (which would stop playback and
+  // reset currentTime). The track list may also change once loading starts,
+  // hence the loadstart/addtrack re-application.
+  useEffect(() => {
+    const video = videoRef.current;
+    if (!video) return;
+
+    const apply = () => {
+      for (const track of Array.from(video.textTracks)) {
+        const trackLang = track.language.toLowerCase().split("-")[0];
+        track.mode = trackLang === lang ? "showing" : "disabled";
+      }
+    };
+
+    apply();
+    video.addEventListener("loadstart", apply);
+    video.textTracks.addEventListener("addtrack", apply);
+    return () => {
+      video.removeEventListener("loadstart", apply);
+      video.textTracks.removeEventListener("addtrack", apply);
+    };
+  }, [lang]);
 
   return (
     <section id="film" aria-labelledby="film-heading" className="border-y border-rule/70 bg-paper-deep/25">

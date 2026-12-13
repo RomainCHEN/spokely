@@ -597,11 +597,6 @@ export function Teleprompter({
           </button>
         </div>
       </div>
-
-      <div className="flex items-center justify-between border-t border-white/10 px-5 py-2 font-mono text-[10px] uppercase tracking-[0.16em] text-white/55">
-        <span>{tp.footerLeft}</span>
-        <span className="hidden sm:inline">{tp.footerRight}</span>
-      </div>
     </div>
   );
 }

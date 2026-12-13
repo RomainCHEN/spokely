@@ -76,6 +76,51 @@ test("the step bar follows the session: paste, mark up, listen, rehearse", async
   await expect(current(page)).toContainText("Rehearse");
 });
 
+test("the step bar does not print a step hint under the strip", async ({ page }) => {
+  await mockStudio(page);
+  await page.goto("/studio");
+
+  const list = steps(page);
+  await expect(list).toBeVisible();
+  // The strip only reports progress; the decorative hint paragraph that used
+  // to sit immediately below it must not come back.
+  expect(
+    await list.evaluate((element) => {
+      const next = element.nextElementSibling;
+      return next === null || next.tagName !== "P";
+    }),
+  ).toBe(true);
+  await expect(page.getByText("Open the teleprompter and read it aloud yourself.")).toHaveCount(0);
+});
+
+test("the samples, the fine print and the teleprompter print no grey explanations", async ({ page }) => {
+  await mockStudio(page);
+  await page.goto("/studio");
+
+  await expect(page.getByRole("button", { name: "Product launch" })).toBeVisible();
+  await expect(page.getByText("Fictional examples")).toHaveCount(0);
+
+  await page.getByText("Fine print", { exact: true }).click();
+  await expect(page.getByRole("switch", { name: "Deep read" })).toBeVisible();
+  await expect(page.getByText("Slower, more deliberate phrasing")).toHaveCount(0);
+
+  await page.fill("#script", DEMO_SCRIPT);
+  await page.getByRole("button", { name: /Score this script/i }).click();
+  await page.waitForFunction(() => document.querySelectorAll(".score-line").length > 3);
+  await page.getByRole("button", { name: "Rehearse", exact: true }).click();
+  await expect(page.locator(".teleprompter")).toBeVisible();
+  await expect(page.getByText("Scroll to read", { exact: false })).toHaveCount(0);
+});
+
+test("the Chinese studio prints none of the removed explanations", async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem("spokely.lang.v1", "zh"));
+  await mockStudio(page);
+  await page.goto("/studio");
+
+  await expect(page.getByRole("list", { name: "当前进度" })).toBeVisible();
+  await expect(page.getByText("虚构示例，不代表真实客户案例或研究结论。")).toHaveCount(0);
+});
+
 test("a failed reference voice leaves the step bar on Listen", async ({ page }) => {
   await mockStudio(page);
   await page.route("**/api/tts", (route) =>

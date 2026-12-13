@@ -898,7 +898,6 @@ export function StudioClient() {
                 onClick={() => void handleScore()}
                 disabled={!canScore || scoreUnchanged}
                 title={scoreUnchanged ? c.scoreAgainHint : undefined}
-                aria-describedby={scoreUnchanged ? "score-again-hint" : undefined}
                 className={buttonClass(scoreUnchanged ? "secondary" : "primary", "lg", "mt-3 w-full justify-between px-5")}
               >
                 <span className="flex items-center gap-2">
@@ -911,11 +910,6 @@ export function StudioClient() {
                   <ArrowRight size={16} />
                 )}
               </button>
-              {scoreUnchanged ? (
-                <p id="score-again-hint" className="mt-1.5 text-[11px] leading-relaxed text-muted">
-                  {c.scoreAgainHint}
-                </p>
-              ) : null}
               {score ? (
                 <button
                   type="button"
@@ -946,7 +940,6 @@ export function StudioClient() {
                   </button>
                 ))}
               </div>
-              <p className="mt-2 text-[11px] leading-relaxed text-muted">{c.sampleNote}</p>
             </section>
 
             <section className="rounded-2xl border border-rule bg-paper-raise p-4 shadow-paper">
@@ -971,10 +964,7 @@ export function StudioClient() {
                 </summary>
                 <div className="mt-3 space-y-3">
                   <div className="flex items-center justify-between gap-3">
-                    <div>
-                      <p className="text-[12px] font-medium text-ink">{c.accentModel}</p>
-                      <p className="text-[10px] text-muted">{c.accentHint}</p>
-                    </div>
+                    <p className="text-[12px] font-medium text-ink">{c.accentModel}</p>
                     <div className="flex rounded-full border border-rule p-0.5">
                       {ACCENTS.map((value) => (
                         <button
@@ -994,10 +984,7 @@ export function StudioClient() {
                     </div>
                   </div>
                   <div className="flex items-center justify-between gap-3">
-                    <div>
-                      <p className="text-[12px] font-medium text-ink">{c.deepRead}</p>
-                      <p className="text-[10px] text-muted">{c.deepHint}</p>
-                    </div>
+                    <p className="text-[12px] font-medium text-ink">{c.deepRead}</p>
                     <button
                       type="button"
                       role="switch"
@@ -1020,10 +1007,7 @@ export function StudioClient() {
                     </button>
                   </div>
                   <div className="flex items-center justify-between gap-3">
-                    <div>
-                      <p className="text-[12px] font-medium text-ink">{c.fullLineProsody}</p>
-                      <p className="text-[10px] text-muted">{c.fullLineProsodyHint}</p>
-                    </div>
+                    <p className="text-[12px] font-medium text-ink">{c.fullLineProsody}</p>
                     <button
                       type="button"
                       role="switch"
