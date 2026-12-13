@@ -95,7 +95,7 @@ interface Session {
   deep: boolean;
   layers: ScoreLayers;
   speed: PlaybackSpeed;
-  fullLineProsody: boolean;
+  fullLineProsodyOn: boolean;
 }
 
 const TONE_GLYPH: Record<string, string> = {
@@ -199,7 +199,7 @@ export function StudioClient() {
   const [printedAt, setPrintedAt] = useState("");
   const [onboarded, setOnboarded] = useState(true);
   const [speed, setSpeed] = useState<PlaybackSpeed>(DEFAULT_PLAYBACK_SPEED);
-  const [fullLineProsody, setFullLineProsody] = useState(false);
+  const [fullLineProsody, setFullLineProsody] = useState(true);
   const [exportingScore, setExportingScore] = useState(false);
   const [exportProgress, setExportProgress] = useState<{ done: number; total: number } | null>(null);
   const [oversizedExport, setOversizedExport] = useState<{ score: Score; sizeMb: string } | null>(null);
@@ -291,7 +291,7 @@ export function StudioClient() {
         if (typeof data.scoredDeep === "boolean") setScoredDeep(data.scoredDeep);
         if (data.layers) setLayers({ ...DEFAULT_LAYERS, ...data.layers, links: true });
         if (isPlaybackSpeed(data.speed)) setSpeed(data.speed);
-        if (typeof data.fullLineProsody === "boolean") setFullLineProsody(data.fullLineProsody);
+        if (typeof data.fullLineProsodyOn === "boolean") setFullLineProsody(data.fullLineProsodyOn);
         if (data.score && Array.isArray(data.score.paragraphs) && data.score.version === 1) {
           setScore(data.score);
           setScoredScript(typeof data.scoredScript === "string" ? data.scoredScript : data.script ?? "");
@@ -324,7 +324,7 @@ export function StudioClient() {
           deep,
           layers,
           speed,
-          fullLineProsody,
+          fullLineProsodyOn: fullLineProsody,
         };
         window.localStorage.setItem(STORAGE_KEY, JSON.stringify(session));
       } catch {

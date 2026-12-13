@@ -469,12 +469,16 @@ async function requestAudio(
  * failure and a transcript mismatch each use up one attempt.
  *
  * The first attempt sends the styled request. After the first transcript
- * mismatch, every later attempt sends the plain request instead: a misreading
- * sticks to the text, voice and instructions, so the same request tends to
- * fail again. Measured on 2026-12-13 for Dean/story reading "…major at NYU."
- * (11 words): the styled request verified 0 of 3 times and the plain one 4 of
- * 5. Other failures keep the current request, since they say nothing about
- * how the voice read it.
+ * mismatch or over-long clip, every later attempt sends the plain request
+ * instead: a misreading sticks to the text, voice and instructions, so the
+ * same request tends to fail again. Measured on 2026-12-13 for Dean/story
+ * reading "…major at NYU." (11 words): the styled request verified 0 of 3
+ * times and the plain one 4 of 5. The full-line tags make clips about 11.5%
+ * longer on average, and the option starts on, so a clip over maxClipSeconds
+ * would come back over-long again from the same tagged request; the plain
+ * request carries no tags or prosody hints and yields a shorter clip. A
+ * synthesis or recognition failure keeps the current request, since it says
+ * nothing about how the voice read it.
  *
  * Attempts share SYNTHESIS_BUDGET_MS: a new one starts only if
  * canStartAttempt says it fits, up to MAX_SYNTHESIS_ATTEMPTS, and every
@@ -517,6 +521,7 @@ async function synthesizeUpstream(options: UpstreamOptions): Promise<VerifiedSpe
     if (speech.seconds > maxSeconds) {
       attempts.push({ outcome: "too-long", request: kind, seconds: speech.seconds, maxSeconds });
       finishAttempt();
+      if (plain) kind = "plain";
       continue;
     }
 

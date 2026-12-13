@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
-import { test, expect, type Page } from "@playwright/test";
+import { test, expect, type Locator, type Page } from "@playwright/test";
 import { COPY } from "../../src/lib/copy";
 import { DEMO_SCORE, DEMO_SCRIPT } from "../../src/lib/demo";
 import { buildScore } from "../../src/lib/score/assemble";
@@ -8,6 +8,7 @@ import { fallbackGroups } from "../../src/lib/score/fallback";
 import { groupChunks, paragraphChunks, passageChunks, pauseGapMs } from "../../src/lib/score/playback";
 import { tokenizeScript } from "../../src/lib/score/tokenize";
 import type { Score } from "../../src/lib/score/types";
+import { presetFullLineProsodyOff } from "../helpers/session";
 
 const LONG_SCORE = buildScore(
   Array.from({ length: 8 }, (_, copy) =>
@@ -511,6 +512,8 @@ test("teleprompter shows one reading time, in the stepper", async ({ page }) => 
 });
 
 test("rehearsal plays the reference voice per paragraph, follows the line, and stops when it closes", async ({ page }) => {
+  // Full-line prosody starts on; this test asserts the plain request text.
+  await presetFullLineProsodyOff(page);
   await mockStudio(page);
   await page.addInitScript(RECORD_MEDIA_PLAY);
   type TtsBody = { text?: string; voice?: string };
@@ -593,6 +596,8 @@ test("rehearsal shows the playback failure over the stage", async ({ page }) => 
 });
 
 test("offers full, paragraph, and sentence-group playback", async ({ page }) => {
+  // Full-line prosody starts on; this test asserts the plain request text.
+  await presetFullLineProsodyOff(page);
   await mockStudio(page);
   type TtsBody = { text?: string; hints?: string[]; preset?: string; prosody?: { nucleus?: string[]; tone?: string } };
   const ttsBodies: TtsBody[] = [];
@@ -634,9 +639,9 @@ test("offers full, paragraph, and sentence-group playback", async ({ page }) => 
   expect(bodyParagraph?.prosody?.tone).toBe("fall");
 });
 
-test("full-line prosody changes only the TTS request text", async ({ page }) => {
+test("full-line prosody is on by default and changes only the TTS request text", async ({ page }) => {
   await mockStudio(page);
-  type TtsBody = { text?: string };
+  type TtsBody = { text?: string; fullLineProsody?: boolean };
   const bodies: TtsBody[] = [];
   await page.route("**/api/tts", async (route) => {
     bodies.push((await route.request().postDataJSON()) as TtsBody);
@@ -648,33 +653,62 @@ test("full-line prosody changes only the TTS request text", async ({ page }) => 
   await page.waitForFunction(() => document.querySelectorAll(".score-line").length > 3);
   const pageText = await page.locator(".score-line-text").allInnerTexts();
 
-  // Off by default: one clean request per paragraph, as before the option.
-  await page.getByRole("button", { name: /Read the full script/i }).click();
-  const clean = DEMO_SCORE.paragraphs.flatMap((paragraph) => paragraphChunks(paragraph));
-  await expect.poll(() => bodies.length, { timeout: 15_000 }).toBe(clean.length);
-  expect(bodies.map((body) => body.text)).toEqual(clean.map((chunk) => chunk.text));
-  await expect(page.getByRole("button", { name: /Read the full script/i })).toBeVisible({ timeout: 15_000 });
-
+  // On by default: the same chunks carry the tags in the request only.
   await page.locator("summary").filter({ hasText: COPY.en.studio.finePrint }).click();
   const toggle = page.getByRole("switch", { name: COPY.en.studio.fullLineProsody });
-  await expect(toggle).toHaveAttribute("aria-checked", "false");
-  await toggle.click();
   await expect(toggle).toHaveAttribute("aria-checked", "true");
-
-  // On: the same chunks carry the tags in the request only.
-  bodies.length = 0;
   await page.getByRole("button", { name: /Read the full script/i }).click();
   const tagged = DEMO_SCORE.paragraphs.flatMap((paragraph) => paragraphChunks(paragraph, true));
   await expect.poll(() => bodies.length, { timeout: 15_000 }).toBe(tagged.length);
   expect(bodies.map((body) => body.text)).toEqual(tagged.map((chunk) => chunk.text));
+  expect(bodies.every((body) => body.fullLineProsody === true)).toBe(true);
   expect(bodies.every((body) => (body.text ?? "").includes("(emphasized)"))).toBe(true);
   expect(await page.locator(".score-line-text").allInnerTexts()).toEqual(pageText);
+  await expect(page.getByRole("button", { name: /Read the full script/i })).toBeVisible({ timeout: 15_000 });
 
-  // The choice is part of the session.
+  // Off: one clean request per paragraph, byte for byte the untagged text.
+  await toggle.click();
+  await expect(toggle).toHaveAttribute("aria-checked", "false");
+  bodies.length = 0;
+  await page.getByRole("button", { name: /Read the full script/i }).click();
+  const clean = DEMO_SCORE.paragraphs.flatMap((paragraph) => paragraphChunks(paragraph));
+  await expect.poll(() => bodies.length, { timeout: 15_000 }).toBe(clean.length);
+  expect(bodies.map((body) => body.text)).toEqual(clean.map((chunk) => chunk.text));
+  expect(bodies.every((body) => !(body.text ?? "").includes("(emphasized)"))).toBe(true);
+  expect(bodies.every((body) => body.fullLineProsody === undefined)).toBe(true);
+
+  // The choice is part of the session and survives a reload.
   await page.waitForFunction(
-    () => window.localStorage.getItem("spokely.session.v3")?.includes('"fullLineProsody":true') ?? false,
+    () => window.localStorage.getItem("spokely.session.v3")?.includes('"fullLineProsodyOn":false') ?? false,
   );
   await page.reload();
+  await page.locator("summary").filter({ hasText: COPY.en.studio.finePrint }).click();
+  await expect(page.getByRole("switch", { name: COPY.en.studio.fullLineProsody })).toHaveAttribute(
+    "aria-checked",
+    "false",
+  );
+
+  // Turned back on, the choice survives a reload as well.
+  await page.getByRole("switch", { name: COPY.en.studio.fullLineProsody }).click();
+  await page.waitForFunction(
+    () => window.localStorage.getItem("spokely.session.v3")?.includes('"fullLineProsodyOn":true') ?? false,
+  );
+  await page.reload();
+  await page.locator("summary").filter({ hasText: COPY.en.studio.finePrint }).click();
+  await expect(page.getByRole("switch", { name: COPY.en.studio.fullLineProsody })).toHaveAttribute(
+    "aria-checked",
+    "true",
+  );
+});
+
+test("a session saved before the default changed starts with full-line prosody on", async ({ page }) => {
+  await mockStudio(page);
+  await page.addInitScript((script) => {
+    // Older sessions saved `fullLineProsody: false` for everyone who never touched the switch.
+    window.localStorage.setItem("spokely.session.v3", JSON.stringify({ script, fullLineProsody: false }));
+  }, DEMO_SCRIPT);
+  await page.goto("/studio");
+  await expect(page.locator("#script")).toHaveValue(DEMO_SCRIPT);
   await page.locator("summary").filter({ hasText: COPY.en.studio.finePrint }).click();
   await expect(page.getByRole("switch", { name: COPY.en.studio.fullLineProsody })).toHaveAttribute(
     "aria-checked",
@@ -1112,6 +1146,8 @@ const COUNT_PLAYED = `
 const WITHHELD = { status: 502, contentType: "application/json", body: JSON.stringify({ error: "withheld", reason: "verification" }) };
 
 test("continuous playback skips a withheld clip, marks its line, and the line retries on its own", async ({ page }) => {
+  // Full-line prosody starts on; this test asserts the plain request text.
+  await presetFullLineProsodyOff(page);
   await mockStudio(page, PASSAGE_SCORE);
   await page.addInitScript(COUNT_PLAYED);
   const chunks = PASSAGE_SCORE.paragraphs.flatMap((paragraph) => passageChunks(paragraph.groups, paragraph.index));
@@ -1170,6 +1206,8 @@ test("a single line whose clip is withheld still stops with the message", async 
 });
 
 test("skips withheld clips at the start and the end of a continuous read", async ({ page }) => {
+  // Full-line prosody starts on; this test asserts the plain request text.
+  await presetFullLineProsodyOff(page);
   await mockStudio(page, PASSAGE_SCORE);
   await page.addInitScript(COUNT_PLAYED);
   const chunks = PASSAGE_SCORE.paragraphs.flatMap((paragraph) => passageChunks(paragraph.groups, paragraph.index));
@@ -1196,6 +1234,8 @@ test("skips withheld clips at the start and the end of a continuous read", async
 });
 
 test("a withheld paragraph clip is re-read as its sentence groups inside the full script", async ({ page }) => {
+  // Full-line prosody starts on; this test asserts the plain request text.
+  await presetFullLineProsodyOff(page);
   await mockStudio(page);
   await page.addInitScript(COUNT_PLAYED);
   const chunks = DEMO_SCORE.paragraphs.flatMap((paragraph) => passageChunks(paragraph.groups, paragraph.index));
@@ -1234,6 +1274,8 @@ test("a withheld paragraph clip is re-read as its sentence groups inside the ful
 });
 
 test("a long single paragraph is read as its sentence groups from the start", async ({ page }) => {
+  // Full-line prosody starts on; this test asserts the plain request text.
+  await presetFullLineProsodyOff(page);
   await mockStudio(page, LONG_PARAGRAPH_SCORE);
   await page.addInitScript(COUNT_PLAYED);
   const expected = paragraphChunks(LONG_PARAGRAPH_SCORE.paragraphs[0]);
@@ -1267,6 +1309,8 @@ test("a long single paragraph is read as its sentence groups from the start", as
 });
 
 test("a single paragraph withheld as a whole is re-read as its sentence groups", async ({ page }) => {
+  // Full-line prosody starts on; this test asserts the plain request text.
+  await presetFullLineProsodyOff(page);
   await mockStudio(page, SHORT_PARAGRAPH_SCORE);
   await page.addInitScript(COUNT_PLAYED);
   const [whole] = paragraphChunks(SHORT_PARAGRAPH_SCORE.paragraphs[0]);
@@ -1363,6 +1407,8 @@ test("a two-sentence paragraph whose every clip is withheld stops instead of rep
 });
 
 test("a withheld sentence group is re-read as its sentences, and only the lines nothing can voice are marked", async ({ page }) => {
+  // Full-line prosody starts on; this test asserts the plain request text.
+  await presetFullLineProsodyOff(page);
   await mockStudio(page, LONG_PARAGRAPH_SCORE);
   await page.addInitScript(COUNT_PLAYED);
   const paragraph = LONG_PARAGRAPH_SCORE.paragraphs[0];
@@ -1398,6 +1444,8 @@ test("a withheld sentence group is re-read as its sentences, and only the lines 
 });
 
 test("a paragraph that loses every piece does not stop the rest of the read", async ({ page }) => {
+  // Full-line prosody starts on; this test asserts the plain request text.
+  await presetFullLineProsodyOff(page);
   const followUp = "The hard part is the delivery. Then we rehearse it aloud.";
   const score = buildScore([paragraphOf(LONG_PARAGRAPH, 0), paragraphOf(followUp, 1)], "clear", "us");
   expect(score.paragraphs[0].groups).toHaveLength(15);
@@ -1784,4 +1832,177 @@ test("mobile export menu items have 44 px touch targets", async ({ page }) => {
     expect(box).not.toBeNull();
     expect(box!.height).toBeGreaterThanOrEqual(44);
   }
+});
+
+/**
+ * The menu panels used to anchor to the trigger's right edge, so a trigger
+ * near the left edge pushed the panel off-screen. These widths cover the
+ * breakpoint on both sides, the common phone sizes, and desktop.
+ */
+const STUDIO_MENU_WIDTHS = [320, 360, 375, 390, 430, 600, 640, 700, 768, 1440] as const;
+
+type MenuRect = { left: number; right: number; top: number; bottom: number };
+
+/** Wait until the page has stopped scrolling (the studio smooth-scrolls to its score). */
+async function waitForScrollToSettle(page: Page) {
+  await page.evaluate(
+    () =>
+      new Promise<void>((resolve) => {
+        let last = Number.NaN;
+        let stable = 0;
+        const tick = () => {
+          if (window.scrollY === last) {
+            stable += 1;
+            if (stable >= 4) {
+              resolve();
+              return;
+            }
+          } else {
+            last = window.scrollY;
+            stable = 0;
+          }
+          requestAnimationFrame(tick);
+        };
+        requestAnimationFrame(tick);
+      }),
+  );
+}
+
+async function expectMenuInsideViewport(panel: Locator, width: number): Promise<MenuRect> {
+  await expect(panel).toBeVisible();
+  const rect = await panel.evaluate((node) => {
+    const box = node.getBoundingClientRect();
+    return { left: box.left, right: box.right, top: box.top, bottom: box.bottom };
+  });
+  expect(rect.left).toBeGreaterThanOrEqual(0);
+  expect(rect.right).toBeLessThanOrEqual(width + 1);
+
+  const items = await panel.getByRole("button").evaluateAll((nodes) =>
+    nodes.map((node) => {
+      const box = node.getBoundingClientRect();
+      return { left: box.left, right: box.right };
+    }),
+  );
+  expect(items.length).toBeGreaterThan(0);
+  for (const item of items) {
+    expect(item.left).toBeGreaterThanOrEqual(0);
+    expect(item.right).toBeLessThanOrEqual(width + 1);
+  }
+  return rect;
+}
+
+for (const lang of ["en", "zh"] as const) {
+  test(`studio menus stay inside the viewport at every width (${lang})`, async ({ page }) => {
+    test.setTimeout(120_000);
+    await page.addInitScript(() => {
+      (window as unknown as { __printed?: boolean }).__printed = false;
+      window.print = () => {
+        (window as unknown as { __printed?: boolean }).__printed = true;
+      };
+    });
+    await mockStudio(page);
+    await page.goto("/studio");
+    await page.fill("#script", DEMO_SCRIPT);
+    await page.getByRole("button", { name: /Score this script/i }).click();
+    await page.waitForFunction(() => document.querySelectorAll(".score-line").length > 3);
+
+    if (lang === "zh") {
+      await page.getByRole("button", { name: /Switch to Chinese/ }).click();
+      await expect(page.locator("h1")).toContainText("把稿子标成");
+    }
+    const copy = COPY[lang].studio;
+    const exportSummary = page.locator(`summary[aria-label="${copy.export}"]`);
+    const exportPanel = page.locator(`summary[aria-label="${copy.export}"] + div`);
+    const voiceSummary = page.locator(`summary[aria-label^="${copy.voiceModel}:"]`);
+    const voicePanel = page.getByRole("group", { name: copy.voiceModel });
+
+    for (const width of STUDIO_MENU_WIDTHS) {
+      await test.step(`${width}px`, async () => {
+        await page.setViewportSize({ width, height: 844 });
+
+        // Export: the trigger sits near the left edge on narrow screens.
+        await exportSummary.click();
+        const exportRect = await expectMenuInsideViewport(exportPanel, width);
+        console.log(`[${lang} ${width}px] export panel ${JSON.stringify(exportRect)}`);
+        await page.evaluate(() => {
+          (window as unknown as { __printed?: boolean }).__printed = false;
+        });
+        await exportPanel.getByRole("button").first().click(); // Print / PDF sheet
+        expect(await page.evaluate(() => (window as unknown as { __printed?: boolean }).__printed)).toBe(true);
+        await page.keyboard.press("Escape");
+        await expect(exportPanel).toBeHidden();
+        await expect(exportSummary).toBeFocused();
+
+        // Reference voice: the same panel pattern in the playback toolbar.
+        await voiceSummary.click();
+        const voiceRect = await expectMenuInsideViewport(voicePanel, width);
+        console.log(`[${lang} ${width}px] voice panel ${JSON.stringify(voiceRect)}`);
+        await voicePanel.getByRole("button", { name: copy.voices.Dean, exact: true }).click();
+        await expect(voiceSummary).toHaveAttribute("aria-label", `${copy.voiceModel}: ${copy.voices.Dean}`);
+        await expect(voicePanel).toBeHidden();
+      });
+    }
+  });
+}
+
+test("an open studio menu follows its trigger when the page scrolls", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.addInitScript(() => {
+    (window as unknown as { __printed?: boolean }).__printed = false;
+    window.print = () => {
+      (window as unknown as { __printed?: boolean }).__printed = true;
+    };
+  });
+  await mockStudio(page);
+  await page.goto("/studio");
+  await page.fill("#script", DEMO_SCRIPT);
+  await page.getByRole("button", { name: /Score this script/i }).click();
+  await page.waitForFunction(() => document.querySelectorAll(".score-line").length > 3);
+
+  await page.locator('summary[aria-label="Export"]').click();
+  const panel = page.locator('summary[aria-label="Export"] + div');
+  await expect(panel).toBeVisible();
+  await waitForScrollToSettle(page);
+
+  const measure = () =>
+    page.evaluate(() => {
+      const summary = document.querySelector('summary[aria-label="Export"]');
+      const panel = document.querySelector('summary[aria-label="Export"] + div');
+      if (!summary || !panel) throw new Error("export menu is not open");
+      const summaryRect = summary.getBoundingClientRect();
+      const panelRect = panel.getBoundingClientRect();
+      return {
+        summaryBottom: summaryRect.bottom,
+        panelTop: panelRect.top,
+        panelLeft: panelRect.left,
+        panelRight: panelRect.right,
+      };
+    });
+
+  const before = await measure();
+  expect(before.panelTop - before.summaryBottom).toBeGreaterThanOrEqual(7);
+  expect(before.panelTop - before.summaryBottom).toBeLessThanOrEqual(9);
+
+  await page.evaluate(() => window.scrollBy(0, 200));
+  await waitForScrollToSettle(page);
+  const after = await measure();
+  // The absolute panel moves with the details instead of staying put.
+  expect(before.summaryBottom - after.summaryBottom).toBeGreaterThan(150);
+  expect(after.panelTop - after.summaryBottom).toBeGreaterThanOrEqual(7);
+  expect(after.panelTop - after.summaryBottom).toBeLessThanOrEqual(9);
+  expect(after.panelLeft).toBeGreaterThanOrEqual(0);
+  expect(after.panelRight).toBeLessThanOrEqual(391);
+
+  // A resize re-places the open panel instead of leaving it off-screen.
+  await page.setViewportSize({ width: 320, height: 844 });
+  await waitForScrollToSettle(page);
+  const resized = await measure();
+  expect(resized.panelLeft).toBeGreaterThanOrEqual(0);
+  expect(resized.panelRight).toBeLessThanOrEqual(321);
+
+  await page.evaluate(() => {
+    (window as unknown as { __printed?: boolean }).__printed = false;
+  });
+  await panel.getByRole("button").first().click();
+  expect(await page.evaluate(() => (window as unknown as { __printed?: boolean }).__printed)).toBe(true);
 });
