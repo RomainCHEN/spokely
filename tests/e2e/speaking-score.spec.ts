@@ -4,7 +4,9 @@ import { pathToFileURL } from "node:url";
 import { test, expect, type Page } from "@playwright/test";
 import { DEMO_SCORE, DEMO_SCRIPT } from "../../src/lib/demo";
 import { buildScore } from "../../src/lib/score/assemble";
+import { paragraphChunks } from "../../src/lib/score/playback";
 import type { Score } from "../../src/lib/score/types";
+import { presetFullLineProsodyOff } from "../helpers/session";
 
 const TONE = readFileSync(path.join(process.cwd(), "tests", "fixtures", "tone-a.mp3"));
 
@@ -91,6 +93,8 @@ async function scoreDemo(page: Page, score: Score = DEMO_SCORE, script: string =
 }
 
 test("export fetches two clips at a time and retries a rate-limited clip", async ({ page }) => {
+  // Full-line prosody starts on; this test is about the export, not the tagged text.
+  await presetFullLineProsodyOff(page);
   let active = 0;
   let peak = 0;
   let requests = 0;
@@ -127,6 +131,8 @@ test("export fetches two clips at a time and retries a rate-limited clip", async
 });
 
 test("offers a static download instead of an oversized speaking score", async ({ page }) => {
+  // Full-line prosody starts on; this test is about the export, not the tagged text.
+  await presetFullLineProsodyOff(page);
   await page.route("**/api/tts", (route) =>
     route.fulfill({ status: 200, contentType: "audio/wav", body: LONG_TONE }),
   );
@@ -158,19 +164,41 @@ test("speaking score follows the full-line prosody setting", async ({ page }) =>
   });
   await scoreDemo(page);
   await page.locator("summary").filter({ hasText: "Fine print" }).click();
-  await page.getByRole("switch", { name: /Full-line prosody/i }).click();
-  await page.locator('summary[aria-label="Export"]').click();
+  const toggle = page.getByRole("switch", { name: /Full-line prosody/i });
+  await expect(toggle).toHaveAttribute("aria-checked", "true");
 
-  const downloadPromise = page.waitForEvent("download");
+  // On by default: the export requests carry the flag and the tags.
+  await page.locator('summary[aria-label="Export"]').click();
+  let downloadPromise = page.waitForEvent("download");
   await page.getByRole("button", { name: /Speaking score \(\.svg\)/i }).click();
   await downloadPromise;
 
   expect(bodies.length).toBeGreaterThan(0);
   expect(bodies.every((body) => body.fullLineProsody === true)).toBe(true);
   expect(bodies.every((body) => (body.text ?? "").includes("(emphasized)"))).toBe(true);
+  const tagged = DEMO_SCORE.paragraphs.flatMap((paragraph) => paragraphChunks(paragraph, true)).map((chunk) => chunk.text);
+  expect(bodies.map((body) => body.text).sort()).toEqual([...tagged].sort());
+
+  // Off: no flag, and the text is byte for byte the untagged text.
+  await toggle.click();
+  await expect(toggle).toHaveAttribute("aria-checked", "false");
+  bodies.length = 0;
+  if (!(await page.getByRole("button", { name: /Speaking score \(\.svg\)/i }).isVisible())) {
+    await page.locator('summary[aria-label="Export"]').click();
+  }
+  downloadPromise = page.waitForEvent("download");
+  await page.getByRole("button", { name: /Speaking score \(\.svg\)/i }).click();
+  await downloadPromise;
+
+  const plain = DEMO_SCORE.paragraphs.flatMap((paragraph) => paragraphChunks(paragraph)).map((chunk) => chunk.text);
+  expect(bodies.length).toBeGreaterThan(0);
+  expect(bodies.every((body) => body.fullLineProsody === undefined)).toBe(true);
+  expect(bodies.map((body) => body.text).sort()).toEqual([...plain].sort());
 });
 
 test("export menu downloads a self-contained speaking score that plays when opened", async ({ page }) => {
+  // Full-line prosody starts on; this test is about the export, not the tagged text.
+  await presetFullLineProsodyOff(page);
   const ttsBodies: { text?: string; preset?: string; voice?: string }[] = [];
   await page.route("**/api/tts", async (route) => {
     ttsBodies.push(route.request().postDataJSON() as { text?: string; preset?: string; voice?: string });
