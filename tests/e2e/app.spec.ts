@@ -1902,14 +1902,11 @@ test("Score again stays disabled until the script changes", async ({ page }) => 
 
   const again = page.getByRole("button", { name: "Score again", exact: true }).first();
   await expect(again).toBeDisabled();
-  await expect(again).toHaveAttribute("aria-describedby", "score-again-hint");
-  const hint = page.getByText("This score already matches the script and settings. Change either to score again.");
-  await expect(hint).toBeVisible();
+  await expect(again).toHaveAttribute("title", COPY.en.studio.scoreAgainHint);
 
   await page.fill("#script", `${DEMO_SCRIPT} One more sentence.`);
   await expect(page.getByText("The script or settings changed after this score was made.")).toBeVisible();
   await expect(again).toBeEnabled();
-  await expect(hint).toHaveCount(0);
 });
 
 test("mobile export menu items have 44 px touch targets", async ({ page }) => {
