@@ -2,6 +2,7 @@
 
 import { ChevronDown, Copy, Download, FileText, Loader2, Printer, Volume2 } from "lucide-react";
 import { buttonClass } from "@/components/ui";
+import { useViewportBoundMenu } from "@/components/studio/use-viewport-bound-menu";
 import { useLang } from "@/lib/i18n";
 
 const ITEM =
@@ -24,8 +25,10 @@ export function ExportMenu(props: ExportMenuProps) {
   const { t } = useLang();
   const c = t.studio;
   const { disabled, copied, exportingScore, exportProgress } = props;
+  const { detailsRef, panelRef } = useViewportBoundMenu();
   return (
     <details
+      ref={detailsRef}
       className="relative"
       onKeyDown={(event) => {
         if (event.key !== "Escape") return;
@@ -42,7 +45,13 @@ export function ExportMenu(props: ExportMenuProps) {
         <Download size={14} /> <span className="hidden sm:inline">{c.export}</span>
         <ChevronDown size={11} className="hidden sm:inline" aria-hidden="true" />
       </summary>
-      <div className="absolute right-0 z-20 mt-2 w-48 overflow-hidden rounded-xl border border-rule bg-paper-raise p-1 shadow-lift">
+      {/* The trigger can sit near either viewport edge depending on the
+          toolbar wrap, so useViewportBoundMenu() clamps the 12rem panel's left
+          edge on every width instead of anchoring it blindly. */}
+      <div
+        ref={panelRef}
+        className="absolute right-0 z-20 mt-2 w-48 overflow-hidden rounded-xl border border-rule bg-paper-raise p-1 shadow-lift"
+      >
         <button type="button" onClick={props.onPrint} disabled={disabled} className={ITEM}>
           <Printer size={14} /> {c.print}
         </button>
