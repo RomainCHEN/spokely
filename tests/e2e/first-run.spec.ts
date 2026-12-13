@@ -76,6 +76,23 @@ test("the step bar follows the session: paste, mark up, listen, rehearse", async
   await expect(current(page)).toContainText("Rehearse");
 });
 
+test("the step bar does not print a step hint under the strip", async ({ page }) => {
+  await mockStudio(page);
+  await page.goto("/studio");
+
+  const list = steps(page);
+  await expect(list).toBeVisible();
+  // The strip only reports progress; the decorative hint paragraph that used
+  // to sit immediately below it must not come back.
+  expect(
+    await list.evaluate((element) => {
+      const next = element.nextElementSibling;
+      return next === null || next.tagName !== "P";
+    }),
+  ).toBe(true);
+  await expect(page.getByText("Open the teleprompter and read it aloud yourself.")).toHaveCount(0);
+});
+
 test("a failed reference voice leaves the step bar on Listen", async ({ page }) => {
   await mockStudio(page);
   await page.route("**/api/tts", (route) =>

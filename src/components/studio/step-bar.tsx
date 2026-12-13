@@ -47,7 +47,6 @@ export function StepBar({ current }: { current: StudioStep }) {
           );
         })}
       </ol>
-      <p className="mt-2 text-[13px] leading-relaxed text-ink-soft">{c.stepHints[current]}</p>
     </div>
   );
 }
