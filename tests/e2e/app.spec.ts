@@ -687,6 +687,18 @@ test("full-line prosody is on by default and changes only the TTS request text",
     "aria-checked",
     "false",
   );
+
+  // Turned back on, the choice survives a reload as well.
+  await page.getByRole("switch", { name: COPY.en.studio.fullLineProsody }).click();
+  await page.waitForFunction(
+    () => window.localStorage.getItem("spokely.session.v3")?.includes('"fullLineProsodyOn":true') ?? false,
+  );
+  await page.reload();
+  await page.locator("summary").filter({ hasText: COPY.en.studio.finePrint }).click();
+  await expect(page.getByRole("switch", { name: COPY.en.studio.fullLineProsody })).toHaveAttribute(
+    "aria-checked",
+    "true",
+  );
 });
 
 test("a session saved before the default changed starts with full-line prosody on", async ({ page }) => {
