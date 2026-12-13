@@ -8,6 +8,7 @@ import { fallbackGroups } from "../../src/lib/score/fallback";
 import { groupChunks, paragraphChunks, passageChunks, pauseGapMs } from "../../src/lib/score/playback";
 import { tokenizeScript } from "../../src/lib/score/tokenize";
 import type { Score } from "../../src/lib/score/types";
+import { presetFullLineProsodyOff } from "../helpers/session";
 
 const LONG_SCORE = buildScore(
   Array.from({ length: 8 }, (_, copy) =>
@@ -511,6 +512,8 @@ test("teleprompter shows one reading time, in the stepper", async ({ page }) => 
 });
 
 test("rehearsal plays the reference voice per paragraph, follows the line, and stops when it closes", async ({ page }) => {
+  // Full-line prosody starts on; this test asserts the plain request text.
+  await presetFullLineProsodyOff(page);
   await mockStudio(page);
   await page.addInitScript(RECORD_MEDIA_PLAY);
   type TtsBody = { text?: string; voice?: string };
@@ -593,6 +596,8 @@ test("rehearsal shows the playback failure over the stage", async ({ page }) => 
 });
 
 test("offers full, paragraph, and sentence-group playback", async ({ page }) => {
+  // Full-line prosody starts on; this test asserts the plain request text.
+  await presetFullLineProsodyOff(page);
   await mockStudio(page);
   type TtsBody = { text?: string; hints?: string[]; preset?: string; prosody?: { nucleus?: string[]; tone?: string } };
   const ttsBodies: TtsBody[] = [];
@@ -634,9 +639,9 @@ test("offers full, paragraph, and sentence-group playback", async ({ page }) => 
   expect(bodyParagraph?.prosody?.tone).toBe("fall");
 });
 
-test("full-line prosody changes only the TTS request text", async ({ page }) => {
+test("full-line prosody is on by default and changes only the TTS request text", async ({ page }) => {
   await mockStudio(page);
-  type TtsBody = { text?: string };
+  type TtsBody = { text?: string; fullLineProsody?: boolean };
   const bodies: TtsBody[] = [];
   await page.route("**/api/tts", async (route) => {
     bodies.push((await route.request().postDataJSON()) as TtsBody);
@@ -648,33 +653,62 @@ test("full-line prosody changes only the TTS request text", async ({ page }) => 
   await page.waitForFunction(() => document.querySelectorAll(".score-line").length > 3);
   const pageText = await page.locator(".score-line-text").allInnerTexts();
 
-  // Off by default: one clean request per paragraph, as before the option.
-  await page.getByRole("button", { name: /Read the full script/i }).click();
-  const clean = DEMO_SCORE.paragraphs.flatMap((paragraph) => paragraphChunks(paragraph));
-  await expect.poll(() => bodies.length, { timeout: 15_000 }).toBe(clean.length);
-  expect(bodies.map((body) => body.text)).toEqual(clean.map((chunk) => chunk.text));
-  await expect(page.getByRole("button", { name: /Read the full script/i })).toBeVisible({ timeout: 15_000 });
-
+  // On by default: the same chunks carry the tags in the request only.
   await page.locator("summary").filter({ hasText: COPY.en.studio.finePrint }).click();
   const toggle = page.getByRole("switch", { name: COPY.en.studio.fullLineProsody });
-  await expect(toggle).toHaveAttribute("aria-checked", "false");
-  await toggle.click();
   await expect(toggle).toHaveAttribute("aria-checked", "true");
-
-  // On: the same chunks carry the tags in the request only.
-  bodies.length = 0;
   await page.getByRole("button", { name: /Read the full script/i }).click();
   const tagged = DEMO_SCORE.paragraphs.flatMap((paragraph) => paragraphChunks(paragraph, true));
   await expect.poll(() => bodies.length, { timeout: 15_000 }).toBe(tagged.length);
   expect(bodies.map((body) => body.text)).toEqual(tagged.map((chunk) => chunk.text));
+  expect(bodies.every((body) => body.fullLineProsody === true)).toBe(true);
   expect(bodies.every((body) => (body.text ?? "").includes("(emphasized)"))).toBe(true);
   expect(await page.locator(".score-line-text").allInnerTexts()).toEqual(pageText);
+  await expect(page.getByRole("button", { name: /Read the full script/i })).toBeVisible({ timeout: 15_000 });
 
-  // The choice is part of the session.
+  // Off: one clean request per paragraph, byte for byte the untagged text.
+  await toggle.click();
+  await expect(toggle).toHaveAttribute("aria-checked", "false");
+  bodies.length = 0;
+  await page.getByRole("button", { name: /Read the full script/i }).click();
+  const clean = DEMO_SCORE.paragraphs.flatMap((paragraph) => paragraphChunks(paragraph));
+  await expect.poll(() => bodies.length, { timeout: 15_000 }).toBe(clean.length);
+  expect(bodies.map((body) => body.text)).toEqual(clean.map((chunk) => chunk.text));
+  expect(bodies.every((body) => !(body.text ?? "").includes("(emphasized)"))).toBe(true);
+  expect(bodies.every((body) => body.fullLineProsody === undefined)).toBe(true);
+
+  // The choice is part of the session and survives a reload.
   await page.waitForFunction(
-    () => window.localStorage.getItem("spokely.session.v3")?.includes('"fullLineProsody":true') ?? false,
+    () => window.localStorage.getItem("spokely.session.v3")?.includes('"fullLineProsodyOn":false') ?? false,
   );
   await page.reload();
+  await page.locator("summary").filter({ hasText: COPY.en.studio.finePrint }).click();
+  await expect(page.getByRole("switch", { name: COPY.en.studio.fullLineProsody })).toHaveAttribute(
+    "aria-checked",
+    "false",
+  );
+
+  // Turned back on, the choice survives a reload as well.
+  await page.getByRole("switch", { name: COPY.en.studio.fullLineProsody }).click();
+  await page.waitForFunction(
+    () => window.localStorage.getItem("spokely.session.v3")?.includes('"fullLineProsodyOn":true') ?? false,
+  );
+  await page.reload();
+  await page.locator("summary").filter({ hasText: COPY.en.studio.finePrint }).click();
+  await expect(page.getByRole("switch", { name: COPY.en.studio.fullLineProsody })).toHaveAttribute(
+    "aria-checked",
+    "true",
+  );
+});
+
+test("a session saved before the default changed starts with full-line prosody on", async ({ page }) => {
+  await mockStudio(page);
+  await page.addInitScript((script) => {
+    // Older sessions saved `fullLineProsody: false` for everyone who never touched the switch.
+    window.localStorage.setItem("spokely.session.v3", JSON.stringify({ script, fullLineProsody: false }));
+  }, DEMO_SCRIPT);
+  await page.goto("/studio");
+  await expect(page.locator("#script")).toHaveValue(DEMO_SCRIPT);
   await page.locator("summary").filter({ hasText: COPY.en.studio.finePrint }).click();
   await expect(page.getByRole("switch", { name: COPY.en.studio.fullLineProsody })).toHaveAttribute(
     "aria-checked",
@@ -1112,6 +1146,8 @@ const COUNT_PLAYED = `
 const WITHHELD = { status: 502, contentType: "application/json", body: JSON.stringify({ error: "withheld", reason: "verification" }) };
 
 test("continuous playback skips a withheld clip, marks its line, and the line retries on its own", async ({ page }) => {
+  // Full-line prosody starts on; this test asserts the plain request text.
+  await presetFullLineProsodyOff(page);
   await mockStudio(page, PASSAGE_SCORE);
   await page.addInitScript(COUNT_PLAYED);
   const chunks = PASSAGE_SCORE.paragraphs.flatMap((paragraph) => passageChunks(paragraph.groups, paragraph.index));
@@ -1170,6 +1206,8 @@ test("a single line whose clip is withheld still stops with the message", async 
 });
 
 test("skips withheld clips at the start and the end of a continuous read", async ({ page }) => {
+  // Full-line prosody starts on; this test asserts the plain request text.
+  await presetFullLineProsodyOff(page);
   await mockStudio(page, PASSAGE_SCORE);
   await page.addInitScript(COUNT_PLAYED);
   const chunks = PASSAGE_SCORE.paragraphs.flatMap((paragraph) => passageChunks(paragraph.groups, paragraph.index));
@@ -1196,6 +1234,8 @@ test("skips withheld clips at the start and the end of a continuous read", async
 });
 
 test("a withheld paragraph clip is re-read as its sentence groups inside the full script", async ({ page }) => {
+  // Full-line prosody starts on; this test asserts the plain request text.
+  await presetFullLineProsodyOff(page);
   await mockStudio(page);
   await page.addInitScript(COUNT_PLAYED);
   const chunks = DEMO_SCORE.paragraphs.flatMap((paragraph) => passageChunks(paragraph.groups, paragraph.index));
@@ -1234,6 +1274,8 @@ test("a withheld paragraph clip is re-read as its sentence groups inside the ful
 });
 
 test("a long single paragraph is read as its sentence groups from the start", async ({ page }) => {
+  // Full-line prosody starts on; this test asserts the plain request text.
+  await presetFullLineProsodyOff(page);
   await mockStudio(page, LONG_PARAGRAPH_SCORE);
   await page.addInitScript(COUNT_PLAYED);
   const expected = paragraphChunks(LONG_PARAGRAPH_SCORE.paragraphs[0]);
@@ -1267,6 +1309,8 @@ test("a long single paragraph is read as its sentence groups from the start", as
 });
 
 test("a single paragraph withheld as a whole is re-read as its sentence groups", async ({ page }) => {
+  // Full-line prosody starts on; this test asserts the plain request text.
+  await presetFullLineProsodyOff(page);
   await mockStudio(page, SHORT_PARAGRAPH_SCORE);
   await page.addInitScript(COUNT_PLAYED);
   const [whole] = paragraphChunks(SHORT_PARAGRAPH_SCORE.paragraphs[0]);
@@ -1363,6 +1407,8 @@ test("a two-sentence paragraph whose every clip is withheld stops instead of rep
 });
 
 test("a withheld sentence group is re-read as its sentences, and only the lines nothing can voice are marked", async ({ page }) => {
+  // Full-line prosody starts on; this test asserts the plain request text.
+  await presetFullLineProsodyOff(page);
   await mockStudio(page, LONG_PARAGRAPH_SCORE);
   await page.addInitScript(COUNT_PLAYED);
   const paragraph = LONG_PARAGRAPH_SCORE.paragraphs[0];
@@ -1398,6 +1444,8 @@ test("a withheld sentence group is re-read as its sentences, and only the lines 
 });
 
 test("a paragraph that loses every piece does not stop the rest of the read", async ({ page }) => {
+  // Full-line prosody starts on; this test asserts the plain request text.
+  await presetFullLineProsodyOff(page);
   const followUp = "The hard part is the delivery. Then we rehearse it aloud.";
   const score = buildScore([paragraphOf(LONG_PARAGRAPH, 0), paragraphOf(followUp, 1)], "clear", "us");
   expect(score.paragraphs[0].groups).toHaveLength(15);

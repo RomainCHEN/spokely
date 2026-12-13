@@ -67,13 +67,10 @@ describe("plain request after a misread", () => {
     expect(result.request).toBe("plain");
   });
 
-  it("keeps the styled request after failures that are not a misreading", async () => {
+  it("keeps the styled request after a synthesis or recognition failure", async () => {
     vi.stubEnv("MIMO_API_KEY", "test-key");
     const mimo = stubMimoFetch({
-      tts: (n) => {
-        if (n === 0) return Response.json({ error: "busy" }, { status: 500 });
-        return ttsAudioResponse(n === 1 ? longClip() : toneClip(n));
-      },
+      tts: (n) => (n === 0 ? Response.json({ error: "busy" }, { status: 500 }) : ttsAudioResponse(toneClip(n))),
       heard: (n, said) => (n === 0 ? Response.json({ error: "asr down" }, { status: 503 }) : said),
     });
 
@@ -81,11 +78,50 @@ describe("plain request after a misread", () => {
 
     expect(result.attempts.map(({ outcome, request }) => [outcome, request])).toEqual([
       ["tts-failed", "styled"],
-      ["too-long", "styled"],
       ["asr-failed", "styled"],
       ["verified", "styled"],
     ]);
     expect(sentRequests(mimo).every((sent) => sent.style.includes("connect these word pairs"))).toBe(true);
+    expect(result.request).toBe("styled");
+  });
+
+  it("sends the plain request after an over-long clip, without tags or prosody hints", async () => {
+    vi.stubEnv("MIMO_API_KEY", "test-key");
+    const mimo = stubMimoFetch({
+      tts: (n) => ttsAudioResponse(n === 0 ? longClip() : toneClip(n)),
+    });
+
+    const tagged = "(emphasized) Plain retry probe too long.";
+    const result = await synthesizeSpeech({ text: tagged, hints, prosody, preset: "story", fullLineProsody: true });
+
+    const sent = sentRequests(mimo);
+    expect(sent).toHaveLength(2);
+    expect(sent[0].text).toBe(tagged);
+    expect(sent[0].style).toContain("connect these word pairs");
+    expect(sent[1].text).toBe("Plain retry probe too long.");
+    expect(sent[1].style).toBe(ttsStyleForPreset("story"));
+    expect(result.attempts.map(({ outcome, request }) => [outcome, request])).toEqual([
+      ["too-long", "styled"],
+      ["verified", "plain"],
+    ]);
+    expect(result.request).toBe("plain");
+    expect(mimo.asrCalls).toBe(1);
+    expect(hasCachedSpeech("Plain retry probe too long.", undefined, hints, "story", prosody)).toBe(false);
+    expect(hasCachedSpeech(tagged, undefined, hints, "story", prosody, true)).toBe(true);
+  });
+
+  it("repeats the styled request after an over-long clip when the plain one would send the same body", async () => {
+    vi.stubEnv("MIMO_API_KEY", "test-key");
+    const mimo = stubMimoFetch({ tts: (n) => ttsAudioResponse(n === 0 ? longClip() : toneClip(n)) });
+
+    const result = await synthesizeSpeech({ text: "Plain retry probe long, nothing to drop.", preset: "clear" });
+
+    const [first, second] = sentRequests(mimo);
+    expect(second).toEqual(first);
+    expect(result.attempts.map(({ outcome, request }) => [outcome, request])).toEqual([
+      ["too-long", "styled"],
+      ["verified", "styled"],
+    ]);
     expect(result.request).toBe("styled");
   });
 
