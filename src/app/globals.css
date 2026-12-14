@@ -95,6 +95,20 @@
     border-radius: 999px;
   }
 
+  /* A 44 px tall hit area around a control drawn smaller. */
+  .tap-44 {
+    position: relative;
+  }
+
+  .tap-44::after {
+    content: "";
+    position: absolute;
+    inset-inline: 0;
+    top: 50%;
+    height: max(100%, 44px);
+    transform: translateY(-50%);
+  }
+
   button,
   a,
   input,

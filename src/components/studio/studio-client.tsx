@@ -915,7 +915,7 @@ export function StudioClient() {
                 <button
                   type="button"
                   onClick={() => void handleScore(true)}
-                  className="mt-2 flex h-9 w-full items-center justify-center gap-2 rounded-full text-[11px] font-medium text-muted transition hover:text-accent-ink"
+                  className="tap-44 mt-2 flex h-9 w-full items-center justify-center gap-2 rounded-full text-[11px] font-medium text-muted transition hover:text-accent-ink"
                 >
                   <Shuffle size={11} /> {c.anotherReading}
                 </button>
@@ -935,7 +935,7 @@ export function StudioClient() {
                     title={lang === "zh" ? sample.hintZh : sample.hint}
                     disabled={phase === "scoring"}
                     onClick={() => replaceScript(sample.script)}
-                    className="inline-flex h-9 items-center rounded-full border border-rule px-3 text-[11px] text-ink-soft transition hover:border-ink hover:bg-paper disabled:opacity-40"
+                    className="tap-44 inline-flex h-9 items-center rounded-full border border-rule px-3 text-[11px] text-ink-soft transition hover:border-ink hover:bg-paper disabled:opacity-40"
                   >
                     {lang === "zh" ? sample.labelZh : sample.label}
                   </button>
@@ -975,7 +975,7 @@ export function StudioClient() {
                           disabled={phase === "scoring"}
                           aria-pressed={accent === value}
                           className={cn(
-                            "h-9 rounded-full px-3 font-mono text-[11px] uppercase leading-none tracking-[0.08em] transition-colors",
+                            "tap-44 h-9 rounded-full px-3 font-mono text-[9px] uppercase leading-none tracking-wider transition-colors",
                             accent === value ? "bg-ink/90 text-paper" : "text-muted hover:text-ink",
                           )}
                         >
@@ -1037,7 +1037,7 @@ export function StudioClient() {
               <button
                 type="button"
                 onClick={reset}
-                className="inline-flex h-9 items-center gap-2 rounded-full px-1 text-[11px] text-muted transition hover:text-accent-ink"
+                className="tap-44 inline-flex h-9 items-center gap-2 rounded-full px-1 text-[11px] text-muted transition hover:text-accent-ink"
               >
                 <Trash2 size={12} /> {c.clearSession}
               </button>
@@ -1215,7 +1215,7 @@ export function StudioClient() {
                           onClick={() => setView(mode)}
                           aria-pressed={view === mode}
                           className={cn(
-                            "h-9 rounded-full px-3 font-mono text-[11px] uppercase leading-none tracking-[0.08em] transition-colors",
+                            "tap-44 h-9 rounded-full px-3 font-mono text-[9px] uppercase leading-none tracking-[0.1em] transition-colors",
                             view === mode ? "bg-ink/90 text-paper" : "text-muted hover:text-ink",
                           )}
                         >
