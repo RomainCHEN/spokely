@@ -3,8 +3,9 @@
 export const MIN_TARGET_SECONDS = 10;
 export const MAX_TARGET_SECONDS = 30 * 60;
 
+/** Keeps a duration between 10 seconds and 30 minutes. Fractions are kept so a typed pace reads back exactly. */
 export function clampSeconds(seconds: number): number {
-  return Math.min(MAX_TARGET_SECONDS, Math.max(MIN_TARGET_SECONDS, Math.round(seconds)));
+  return Math.min(MAX_TARGET_SECONDS, Math.max(MIN_TARGET_SECONDS, seconds));
 }
 
 /** "m:ss", e.g. 90 → "1:30". */

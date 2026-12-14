@@ -1,6 +1,13 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type CSSProperties,
+  type KeyboardEvent as ReactKeyboardEvent,
+} from "react";
 import {
   FlipHorizontal2,
   Info,
@@ -17,7 +24,17 @@ import {
   X,
 } from "lucide-react";
 import type { ParagraphScore, Score } from "@/lib/score/types";
-import { ScoreView } from "@/components/score/score-view";
+import { TeleprompterScript } from "@/components/studio/teleprompter-script";
+import {
+  MAX_TARGET_SECONDS,
+  MIN_TARGET_SECONDS,
+  clampSeconds,
+  formatClock,
+  parseDuration,
+  parsePace,
+  secondsForPace,
+  wordsPerMinute,
+} from "@/lib/score/teleprompter-pace";
 import { PRESETS, isPresetId } from "@/lib/score/presets";
 import { useLang } from "@/lib/i18n";
 import { cn } from "@/lib/cn";
@@ -43,9 +60,36 @@ interface TeleprompterProps {
   onDismissNotice: () => void;
 }
 
-function formatClock(totalSeconds: number): string {
-  const seconds = Math.max(0, Math.round(totalSeconds));
-  return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
+/** Height of the reading line, as a share of the stage, where the spoken sentence rests. */
+const READING_LINE = 0.36;
+
+const PREF_KEYS = {
+  wpm: "spokely.teleprompter.wpm.v1",
+  fontScale: "spokely.teleprompter.fontScale.v1",
+  mirror: "spokely.teleprompter.mirror.v1",
+} as const;
+
+function readPref(key: string): string | null {
+  try {
+    return window.localStorage.getItem(key);
+  } catch {
+    // Storage can be blocked (private mode, site data off); the defaults apply.
+    return null;
+  }
+}
+
+function writePref(key: string, value: string) {
+  try {
+    window.localStorage.setItem(key, value);
+  } catch {
+    // Storage can be blocked or full; the setting still applies for this visit.
+  }
+}
+
+/** The saved pace, if any, as a duration for this script. */
+function savedSeconds(words: number): number | null {
+  const wpm = Number(readPref(PREF_KEYS.wpm));
+  return words > 0 && Number.isFinite(wpm) && wpm > 0 ? secondsForPace(words, wpm) : null;
 }
 
 export function Teleprompter({
@@ -82,14 +126,18 @@ export function Teleprompter({
   const targetSecondsRef = useRef(targetSeconds);
   targetSecondsRef.current = targetSeconds;
   playingRef.current = playing;
-  const estimatedSeconds = score?.stats.estimatedSeconds ?? 0;
-  const minSeconds = Math.max(10, Math.round(estimatedSeconds * 0.4));
-  const maxSeconds = Math.round(estimatedSeconds * 2.5);
+  const words = score?.stats.words ?? 0;
+  const recommendedSeconds = clampSeconds(Math.max(15, Math.round(score?.stats.estimatedSeconds ?? 15)));
   const [fontScale, setFontScale] = useState(1);
   const [mirror, setMirror] = useState(false);
   const [guides, setGuides] = useState(false);
   const [cues, setCues] = useState(true);
   const [audioIndex, setAudioIndex] = useState(0);
+  const [durationDraft, setDurationDraft] = useState<string | null>(null);
+  const [paceDraft, setPaceDraft] = useState<string | null>(null);
+  const [invalidField, setInvalidField] = useState<"duration" | "pace" | null>(null);
+  const cancelEditRef = useRef(false);
+  const followedSentenceRef = useRef<string | null>(null);
   const paragraphs = score?.paragraphs ?? [];
   const playingParagraphId = playingGroup?.startsWith("para-") ? playingGroup : null;
   const playingParagraphIndex = playingParagraphId
@@ -116,15 +164,60 @@ export function Teleprompter({
     // clamp bites, the target duration is approximated rather than ignored.
     const distance = Math.max(0, element.scrollHeight - element.clientHeight);
     const seconds = Math.max(1, targetSecondsRef.current);
-    pxPerSecondRef.current = Math.min(400, Math.max(4, distance / seconds));
+    // No lower clamp beyond a hair above zero: a reader may ask for a very slow
+    // pace, and the frame loop accumulates fractional pixels.
+    pxPerSecondRef.current = Math.min(400, Math.max(0.1, distance / seconds));
   }, []);
 
-  const stepSeconds = useCallback(
-    (delta: number) => {
-      setTargetSeconds((value) => Math.min(maxSeconds, Math.max(minSeconds, value + delta)));
+  /** Sets a reading time chosen by the reader and remembers the pace it implies. */
+  const applySeconds = useCallback(
+    (seconds: number) => {
+      const next = clampSeconds(seconds);
+      setTargetSeconds(next);
+      if (words > 0) writePref(PREF_KEYS.wpm, String(wordsPerMinute(words, next)));
     },
-    [maxSeconds, minSeconds],
+    [words],
   );
+
+  const stepSeconds = useCallback(
+    (delta: number) => applySeconds(Math.round(targetSecondsRef.current) + delta),
+    [applySeconds],
+  );
+
+  const flagInvalid = useCallback((field: "duration" | "pace") => {
+    setInvalidField(field);
+    window.setTimeout(() => setInvalidField((current) => (current === field ? null : current)), 1200);
+  }, []);
+
+  /** Enter applies the typed value, Esc drops it; both leave the field. */
+  const onFieldKey = useCallback((event: ReactKeyboardEvent<HTMLInputElement>, cancel: () => void) => {
+    if (event.key === "Enter") {
+      event.preventDefault();
+      event.currentTarget.blur();
+    } else if (event.key === "Escape") {
+      event.preventDefault();
+      event.stopPropagation();
+      cancelEditRef.current = true;
+      cancel();
+      event.currentTarget.blur();
+    }
+  }, []);
+
+  const commitDuration = useCallback(() => {
+    if (durationDraft === null) return;
+    const seconds = parseDuration(durationDraft);
+    setDurationDraft(null);
+    if (seconds === null) flagInvalid("duration");
+    else applySeconds(seconds);
+  }, [applySeconds, durationDraft, flagInvalid]);
+
+  const commitPace = useCallback(() => {
+    if (paceDraft === null) return;
+    const wpm = parsePace(paceDraft);
+    setPaceDraft(null);
+    if (wpm === null || words === 0) flagInvalid("pace");
+    else applySeconds(secondsForPace(words, wpm));
+  }, [applySeconds, flagInvalid, paceDraft, words]);
 
   const scrollToParagraph = useCallback((paragraph: ParagraphScore) => {
     const container = scrollRef.current;
@@ -186,9 +279,38 @@ export function Teleprompter({
 
   useEffect(() => {
     if (!open || !score) return;
-    setTargetSeconds(Math.max(15, Math.round(score.stats.estimatedSeconds)));
+    const recommended = clampSeconds(Math.max(15, Math.round(score.stats.estimatedSeconds)));
+    setTargetSeconds(savedSeconds(score.stats.words) ?? recommended);
     hasStartedRef.current = false;
   }, [open, score]);
+
+  useEffect(() => {
+    if (!open) return;
+    const scale = Number(readPref(PREF_KEYS.fontScale));
+    if (Number.isFinite(scale) && scale >= 0.7 && scale <= 1.9) setFontScale(scale);
+    setMirror(readPref(PREF_KEYS.mirror) === "1");
+  }, [open]);
+
+  const changeFontScale = useCallback((delta: number) => {
+    setFontScale((value) => {
+      const next = Math.min(1.9, Math.max(0.7, Number((value + delta).toFixed(2))));
+      writePref(PREF_KEYS.fontScale, String(next));
+      return next;
+    });
+  }, []);
+
+  const toggleMirror = useCallback(() => {
+    setMirror((value) => {
+      writePref(PREF_KEYS.mirror, value ? "0" : "1");
+      return !value;
+    });
+  }, []);
+
+  /** Scales the scroll speed by `factor`: a faster pace is a shorter reading time. */
+  const scaleSpeed = useCallback(
+    (factor: number) => applySeconds(targetSecondsRef.current / factor),
+    [applySeconds],
+  );
 
   useEffect(() => {
     if (!open) return;
@@ -231,21 +353,28 @@ export function Teleprompter({
   }, [open, playing]);
 
   useEffect(() => {
-    // Keep the spoken line on screen while the reference voice runs. Scroll
-    // mode owns the viewport when it is on, so it is left alone.
+    // Keep the spoken sentence on the reading line while the reference voice
+    // runs. Scroll mode owns the viewport when it is on, so it is left alone.
+    // The scroll moves once per sentence, not once per sense group.
     if (!open || !audioActive || !currentLine || playing) return;
     const container = scrollRef.current;
     const line = container?.querySelector<HTMLElement>(".score-line--current");
     if (!container || !line) return;
+    const sentence = line.dataset.sentence ?? null;
+    if (sentence === followedSentenceRef.current) return;
+    followedSentenceRef.current = sentence;
     const containerRect = container.getBoundingClientRect();
     const lineRect = line.getBoundingClientRect();
-    if (lineRect.top >= containerRect.top + 80 && lineRect.bottom <= containerRect.bottom - 120) return;
     const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     container.scrollTo({
-      top: container.scrollTop + lineRect.top - containerRect.top - containerRect.height * 0.36,
+      top: container.scrollTop + lineRect.top - containerRect.top - containerRect.height * READING_LINE,
       behavior: reduceMotion ? "auto" : "smooth",
     });
   }, [open, audioActive, currentLine, playing]);
+
+  useEffect(() => {
+    if (!audioActive) followedSentenceRef.current = null;
+  }, [audioActive]);
 
   useEffect(() => {
     if (!countdown) return;
@@ -265,11 +394,13 @@ export function Teleprompter({
   }, [countdown, computePace]);
 
   useEffect(() => {
-    // Recompute for a font-size change while playing. Pausing and resuming must
-    // keep the pace, so this deliberately does not run on the playing transition.
-    if (!playingRef.current) return;
+    // Recompute for a font-size or reading-time change once scrolling has
+    // started: the scroll continues from where it is, at the new speed.
+    // Pausing and resuming must keep the pace, so this deliberately does not
+    // run on the playing transition.
+    if (!hasStartedRef.current) return;
     computePace();
-  }, [fontScale, computePace]);
+  }, [fontScale, targetSeconds, computePace]);
 
   const toggle = useCallback(() => {
     if (playing) {
@@ -314,18 +445,23 @@ export function Teleprompter({
         event.preventDefault();
         toggle();
       } else if (event.key === "+" || event.key === "=") {
-        setFontScale((v) => Math.min(1.9, Number((v + 0.1).toFixed(2))));
+        changeFontScale(0.1);
       } else if (event.key === "-") {
-        setFontScale((v) => Math.max(0.7, Number((v - 0.1).toFixed(2))));
+        changeFontScale(-0.1);
+      } else if (event.key === "ArrowUp" || event.key === "ArrowDown") {
+        event.preventDefault();
+        scaleSpeed(event.key === "ArrowUp" ? 1.05 : 1 / 1.05);
+      } else if (event.key === "0") {
+        applySeconds(recommendedSeconds);
       } else if (event.key.toLowerCase() === "m") {
-        setMirror((v) => !v);
+        toggleMirror();
       } else if (event.key.toLowerCase() === "g") {
         setGuides((v) => !v);
       }
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [open, onClose, toggle]);
+  }, [open, onClose, toggle, changeFontScale, scaleSpeed, applySeconds, recommendedSeconds, toggleMirror]);
 
   const referenceLabel = audioBusy
     ? t.score.loadingAudio
@@ -353,7 +489,7 @@ export function Teleprompter({
         <div className="flex flex-wrap items-center gap-1">
           <button
             type="button"
-            onClick={() => setFontScale((v) => Math.max(0.7, Number((v - 0.1).toFixed(2))))}
+            onClick={() => changeFontScale(-0.1)}
             className="tp-button"
             aria-label={tp.smaller}
           >
@@ -362,7 +498,7 @@ export function Teleprompter({
           <span className="hidden w-9 text-center font-mono text-[10px] text-white/70 sm:block">{Math.round(fontScale * 100)}%</span>
           <button
             type="button"
-            onClick={() => setFontScale((v) => Math.min(1.9, Number((v + 0.1).toFixed(2))))}
+            onClick={() => changeFontScale(0.1)}
             className="tp-button"
             aria-label={tp.larger}
           >
@@ -372,29 +508,65 @@ export function Teleprompter({
           <div className="flex items-center gap-1" role="group" aria-label={tp.speed}>
             <button
               type="button"
-              onClick={() => stepSeconds(-15)}
-              disabled={targetSeconds <= minSeconds}
+              onClick={(event) => stepSeconds(event.shiftKey ? -30 : -5)}
+              disabled={targetSeconds <= MIN_TARGET_SECONDS}
               className="tp-button disabled:opacity-40"
               aria-label={tp.paceShorter}
             >
               <Minus size={15} />
             </button>
-            <span className="min-w-[3.25rem] text-center font-mono text-[10px] tracking-wider text-white/70">
-              {formatClock(targetSeconds)}
-            </span>
+            <input
+              type="text"
+              inputMode="numeric"
+              autoComplete="off"
+              spellCheck={false}
+              aria-label={tp.duration}
+              aria-invalid={invalidField === "duration" || undefined}
+              className={cn("tp-field w-[3.75rem]", invalidField === "duration" && "tp-field--invalid")}
+              value={durationDraft ?? formatClock(targetSeconds)}
+              onFocus={(event) => {
+                cancelEditRef.current = false;
+                setDurationDraft(formatClock(targetSeconds));
+                event.currentTarget.select();
+              }}
+              onChange={(event) => setDurationDraft(event.currentTarget.value)}
+              onKeyDown={(event) => onFieldKey(event, () => setDurationDraft(null))}
+              onBlur={() => (cancelEditRef.current ? setDurationDraft(null) : commitDuration())}
+            />
             <button
               type="button"
-              onClick={() => stepSeconds(15)}
-              disabled={targetSeconds >= maxSeconds}
+              onClick={(event) => stepSeconds(event.shiftKey ? 30 : 5)}
+              disabled={targetSeconds >= MAX_TARGET_SECONDS}
               className="tp-button disabled:opacity-40"
               aria-label={tp.paceLonger}
             >
               <Plus size={15} />
             </button>
+            <label className="flex items-center gap-1 pl-1 font-mono text-[11px] text-white/55">
+              <input
+                type="text"
+                inputMode="numeric"
+                autoComplete="off"
+                spellCheck={false}
+                aria-label={tp.pace}
+                aria-invalid={invalidField === "pace" || undefined}
+                className={cn("tp-field w-[3rem]", invalidField === "pace" && "tp-field--invalid")}
+                value={paceDraft ?? String(wordsPerMinute(words, targetSeconds))}
+                onFocus={(event) => {
+                  cancelEditRef.current = false;
+                  setPaceDraft(String(wordsPerMinute(words, targetSeconds)));
+                  event.currentTarget.select();
+                }}
+                onChange={(event) => setPaceDraft(event.currentTarget.value)}
+                onKeyDown={(event) => onFieldKey(event, () => setPaceDraft(null))}
+                onBlur={() => (cancelEditRef.current ? setPaceDraft(null) : commitPace())}
+              />
+              <span aria-hidden="true">{tp.paceUnit}</span>
+            </label>
           </div>
           <button
             type="button"
-            onClick={() => setMirror((v) => !v)}
+            onClick={toggleMirror}
             className={cn("tp-button tp-mobile-hide", mirror && "bg-white/15 text-white")}
             aria-label={tp.mirror}
             aria-pressed={mirror}
@@ -500,13 +672,9 @@ export function Teleprompter({
           onKeyDown={(event) => {
             const element = event.currentTarget;
             const step = element.clientHeight * 0.7;
-            if (event.key === "ArrowDown") {
-              event.preventDefault();
-              element.scrollTop += 80;
-            } else if (event.key === "ArrowUp") {
-              event.preventDefault();
-              element.scrollTop -= 80;
-            } else if (event.key === "PageDown") {
+            // ↑ and ↓ change the scroll speed (handled on the window); the
+            // page keys move the text by hand.
+            if (event.key === "PageDown") {
               event.preventDefault();
               element.scrollTop += step;
             } else if (event.key === "PageUp") {
@@ -543,14 +711,10 @@ export function Teleprompter({
                   : score.preset,
               )}
             </div>
-            <ScoreView
+            <TeleprompterScript
               score={score}
-              className="tp-score"
-              size="lg"
               layers={{ focus: true, weak: cues, chunks: cues, links: cues, tones: cues, pauses: true }}
               playingGroup={playingGroup}
-              loadingGroup={loadingGroup}
-              paused={paused}
               activeParagraph={activeParagraph}
               currentLine={currentLine}
             />

@@ -38,7 +38,7 @@ describe("clampSeconds", () => {
     expect(clampSeconds(5)).toBe(10);
     expect(clampSeconds(0)).toBe(10);
     expect(clampSeconds(4000)).toBe(1800);
-    expect(clampSeconds(90.4)).toBe(90);
+    expect(clampSeconds(90.4)).toBe(90.4);
   });
 
   it("clamps a parsed short value up to the minimum", () => {
@@ -54,7 +54,13 @@ describe("pace and duration", () => {
 
   it("converts a pace back into a duration", () => {
     expect(secondsForPace(210, 140)).toBe(90);
-    expect(secondsForPace(43, 140)).toBe(18);
+    expect(secondsForPace(43, 140)).toBeCloseTo(18.43, 2);
+  });
+
+  it("reads a typed pace back exactly", () => {
+    for (const wpm of [90, 140, 151, 200]) {
+      expect(wordsPerMinute(43, secondsForPace(43, wpm))).toBe(wpm);
+    }
   });
 
   it("round-trips within one second", () => {
