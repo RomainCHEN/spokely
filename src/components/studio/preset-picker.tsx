@@ -46,7 +46,7 @@ export function PresetPicker({ value, onChange, disabled }: { value: PresetId; o
             }}
             disabled={disabled}
             className={cn(
-              "group relative rounded-xl border p-3 text-left transition duration-200 disabled:cursor-not-allowed disabled:opacity-60",
+              "group relative flex flex-col items-stretch justify-start rounded-xl border p-3 text-left transition duration-200 disabled:cursor-not-allowed disabled:opacity-60",
               selected
                 ? "border-ink bg-paper shadow-[0_1px_0_rgba(25,21,16,0.06)]"
                 : "border-rule bg-paper-raise/40 hover:border-muted/60 hover:bg-paper-raise",
@@ -62,7 +62,7 @@ export function PresetPicker({ value, onChange, disabled }: { value: PresetId; o
                 <span className="h-1.5 w-1.5 rounded-full bg-rule transition group-hover:bg-muted" />
               )}
             </span>
-            <span className="mt-1.5 block text-[11px] leading-[1.45] text-muted">{short}</span>
+            <span className="mt-1 block text-[11px] leading-[1.45] text-muted">{short}</span>
           </button>
         );
       })}

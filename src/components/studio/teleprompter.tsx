@@ -481,12 +481,15 @@ export function Teleprompter({
       aria-modal="true"
       aria-label={tp.rehearsal}
     >
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/10 px-3 py-2.5 sm:px-5">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/10 px-3 py-2 sm:px-6">
         <div className="hidden items-center gap-3 sm:flex">
           <span className="font-mono text-[10px] uppercase tracking-[0.18em] text-white/65">{tp.rehearsal}</span>
           <span className="hidden text-[11px] text-white/55 sm:inline">{tp.keyboard}</span>
         </div>
-        <div className="flex flex-wrap items-center gap-1">
+        {/* Each set of controls is one inline-flex group, 12 px from the next,
+            so a wrapped row never carries a stray divider. */}
+        <div className="flex flex-wrap items-center gap-3">
+          <div className="inline-flex items-center gap-2">
           <button
             type="button"
             onClick={() => changeFontScale(-0.1)}
@@ -504,8 +507,9 @@ export function Teleprompter({
           >
             <Plus size={15} />
           </button>
-          <span className="mx-1 hidden h-4 w-px bg-white/15 sm:block" />
-          <div className="flex items-center gap-1" role="group" aria-label={tp.speed}>
+          </div>
+          <div className="inline-flex flex-wrap items-center gap-3" role="group" aria-label={tp.speed}>
+            <div className="inline-flex items-center gap-2">
             <button
               type="button"
               onClick={(event) => stepSeconds(event.shiftKey ? -30 : -5)}
@@ -542,7 +546,8 @@ export function Teleprompter({
             >
               <Plus size={15} />
             </button>
-            <label className="flex items-center gap-1 pl-1 font-mono text-[11px] text-white/55">
+            </div>
+            <label className="inline-flex items-center gap-2 font-mono text-[11px] leading-none text-white/55">
               <input
                 type="text"
                 inputMode="numeric"
@@ -564,6 +569,7 @@ export function Teleprompter({
               <span aria-hidden="true">{tp.paceUnit}</span>
             </label>
           </div>
+          <div className="inline-flex items-center gap-2">
           <button
             type="button"
             onClick={toggleMirror}
@@ -590,8 +596,8 @@ export function Teleprompter({
           >
             {tp.cues}
           </button>
-          <span className="mx-1 hidden h-4 w-px bg-white/15 sm:block" />
-          <div className="flex items-center gap-1" role="group" aria-label={tp.referenceAudio}>
+          </div>
+          <div className="inline-flex items-center gap-2" role="group" aria-label={tp.referenceAudio}>
             <button
               type="button"
               onClick={() => skipParagraph(-1)}
@@ -643,7 +649,7 @@ export function Teleprompter({
               <Square size={13} />
             </button>
           </div>
-          <span className="mx-1 hidden h-4 w-px bg-white/15 sm:block" />
+          <div className="inline-flex items-center gap-2">
           <button type="button" onClick={reset} className="tp-button tp-mobile-hide" aria-label={tp.backToStart}>
             <RotateCcw size={15} />
           </button>
@@ -651,7 +657,7 @@ export function Teleprompter({
             ref={startRef}
             type="button"
             onClick={toggle}
-            className="hidden h-9 items-center gap-2 rounded-full bg-paper px-4 text-[12px] font-medium text-ink transition hover:bg-accent hover:text-white sm:inline-flex"
+            className="hidden h-9 items-center gap-2 rounded-full bg-paper px-4 text-[12px] font-medium leading-none text-ink transition hover:bg-accent hover:text-white sm:inline-flex"
           >
             {playing ? <Pause size={14} /> : <Play size={14} />}
             {playing ? tp.pause : tp.start}
@@ -659,6 +665,7 @@ export function Teleprompter({
           <button ref={closeRef} type="button" onClick={onClose} className="tp-button" aria-label={tp.exit}>
             <X size={16} />
           </button>
+          </div>
         </div>
       </div>
 
@@ -740,7 +747,7 @@ export function Teleprompter({
               <button
                 type="button"
                 onClick={onDismissNotice}
-                className="tp-button -my-1.5 -mr-2 h-8 min-w-8 shrink-0"
+                className="tp-button -my-2 -mr-2 shrink-0"
                 aria-label={t.studio.dismiss}
               >
                 <X size={14} />

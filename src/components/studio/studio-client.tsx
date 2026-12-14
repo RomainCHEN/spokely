@@ -30,6 +30,7 @@ import { studioStep } from "@/lib/studio-steps";
 import Link from "next/link";
 import { PresetBasis, PresetPicker } from "@/components/studio/preset-picker";
 import { LayerToggles } from "@/components/studio/layer-toggles";
+import { CollapsePanel } from "@/components/studio/collapse-panel";
 import { ExportMenu } from "@/components/studio/export-menu";
 import { VoiceMenu } from "@/components/studio/voice-menu";
 import { Teleprompter } from "@/components/studio/teleprompter";
@@ -844,8 +845,8 @@ export function StudioClient() {
   return (
     <div className="min-h-screen bg-paper">
       <SiteHeader showNav={false} studio className="no-print" />
-      <main id="main-content" tabIndex={-1} className="container-page pb-28 pt-7 sm:pb-20">
-        <div className="no-print mb-7 flex flex-wrap items-end justify-between gap-4">
+      <main id="main-content" tabIndex={-1} className="container-page pb-28 pt-8 sm:pb-20">
+        <div className="no-print mb-8 flex flex-wrap items-end justify-between gap-4">
           <div>
             <h1 className="font-serif text-[2.6rem] leading-none tracking-[-0.03em] sm:text-5xl">
               {lang === "zh" ? (
@@ -863,8 +864,8 @@ export function StudioClient() {
 
         <StepBar current={step} />
 
-        <div className="studio-layout grid gap-5 lg:grid-cols-[370px_minmax(0,1fr)] xl:grid-cols-[405px_minmax(0,1fr)]">
-          <aside className="no-print space-y-4 lg:sticky lg:top-[88px] lg:max-h-[calc(100dvh-7rem)] lg:self-start lg:overflow-y-auto lg:overscroll-contain lg:pb-3 lg:[scrollbar-gutter:stable]">
+        <div className="studio-layout grid gap-6 lg:grid-cols-[370px_minmax(0,1fr)] xl:grid-cols-[405px_minmax(0,1fr)]">
+          <aside className="no-print space-y-4 lg:sticky lg:top-[88px] lg:max-h-[calc(100dvh-7rem)] lg:self-start lg:overflow-y-auto lg:overscroll-contain lg:pb-4 lg:[scrollbar-gutter:stable]">
             <section className="rounded-2xl border border-rule bg-paper-raise p-4 shadow-paper">
               <div className="flex items-center justify-between">
                 <label htmlFor="script" className="font-mono text-[10px] uppercase tracking-[0.16em] text-ink">
@@ -881,15 +882,15 @@ export function StudioClient() {
                 maxLength={14000}
                 spellCheck
                 placeholder={c.placeholder}
-                className="mt-3 min-h-[210px] w-full resize-y rounded-lg border border-transparent bg-transparent px-0 py-1 text-[15px] leading-[1.7] text-ink placeholder:text-muted focus:border-transparent focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent focus-visible:outline-offset-2"
+                className="mt-3 min-h-[210px] w-full resize-y rounded-xl border border-transparent bg-transparent px-0 py-1 text-[15px] leading-[1.7] text-ink placeholder:text-muted focus:border-transparent focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent focus-visible:outline-offset-2"
               />
               {showShortHint ? (
-                <p className="mt-1 rounded-md bg-paper px-2 py-1.5 text-[11px] leading-relaxed text-muted">
+                <p className="mt-1 rounded-xl bg-paper px-3 py-2 text-[11px] leading-relaxed text-muted">
                   {scriptLooksChinese ? c.englishHint : c.tooShort}
                 </p>
               ) : null}
               {tooLong ? (
-                <p className="mt-1 rounded-md bg-accent-soft/50 px-2 py-1.5 text-[11px] text-accent-ink">
+                <p className="mt-1 rounded-xl bg-accent-soft/50 px-3 py-2 text-[11px] text-accent-ink">
                   {c.tooLong}
                 </p>
               ) : null}
@@ -914,19 +915,19 @@ export function StudioClient() {
                 <button
                   type="button"
                   onClick={() => void handleScore(true)}
-                  className="mt-2 flex min-h-9 w-full items-center justify-center gap-1.5 text-[11px] font-medium text-muted transition hover:text-accent-ink"
+                  className="tap-44 mt-2 flex h-9 w-full items-center justify-center gap-2 rounded-full text-[11px] font-medium text-muted transition hover:text-accent-ink"
                 >
                   <Shuffle size={11} /> {c.anotherReading}
                 </button>
               ) : (
-                <p className="mt-2.5 text-center text-[11px] leading-relaxed text-muted">
+                <p className="mt-2 text-center text-[11px] leading-relaxed text-muted">
                   {c.latency}{" "}
                   <Link href="/privacy" className="underline decoration-rule underline-offset-2 hover:text-ink">
                     {c.privacyLink}
                   </Link>
                 </p>
               )}
-              <div className="mt-3 flex flex-wrap items-center gap-1.5 border-t border-rule/70 pt-3">
+              <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-rule/70 pt-3">
                 {SAMPLES.map((sample) => (
                   <button
                     key={sample.id}
@@ -934,7 +935,7 @@ export function StudioClient() {
                     title={lang === "zh" ? sample.hintZh : sample.hint}
                     disabled={phase === "scoring"}
                     onClick={() => replaceScript(sample.script)}
-                    className="min-h-9 rounded-full border border-rule px-2.5 py-1 text-[11px] text-ink-soft transition hover:border-ink hover:bg-paper disabled:opacity-40"
+                    className="tap-44 inline-flex h-9 items-center rounded-full border border-rule px-3 text-[11px] text-ink-soft transition hover:border-ink hover:bg-paper disabled:opacity-40"
                   >
                     {lang === "zh" ? sample.labelZh : sample.label}
                   </button>
@@ -955,7 +956,7 @@ export function StudioClient() {
               </div>
 
               <details className="group mt-3 border-t border-rule/70 pt-3">
-                <summary className="flex min-h-10 cursor-pointer list-none items-center justify-between gap-3 text-[11px] font-medium text-muted transition hover:text-ink">
+                <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 rounded-xl text-[11px] font-medium text-muted transition hover:text-ink">
                   <span>{c.finePrint}</span>
                   <span className="flex items-center gap-2 font-mono text-[9px] uppercase tracking-[0.08em]">
                     {accent === "us" ? c.us : c.uk}{deep ? ` · ${c.deepRead}` : ""}
@@ -965,7 +966,7 @@ export function StudioClient() {
                 <div className="mt-3 space-y-3">
                   <div className="flex items-center justify-between gap-3">
                     <p className="text-[12px] font-medium text-ink">{c.accentModel}</p>
-                    <div className="flex rounded-full border border-rule p-0.5">
+                    <div className="flex h-11 items-center rounded-full border border-rule p-[3px]">
                       {ACCENTS.map((value) => (
                         <button
                           key={value}
@@ -974,8 +975,8 @@ export function StudioClient() {
                           disabled={phase === "scoring"}
                           aria-pressed={accent === value}
                           className={cn(
-                            "h-6 rounded-full px-2.5 font-mono text-[9px] uppercase tracking-wider transition",
-                            accent === value ? "bg-ink text-paper" : "text-muted hover:text-ink",
+                            "tap-44 h-9 rounded-full px-3 font-mono text-[9px] uppercase leading-none tracking-wider transition-colors",
+                            accent === value ? "bg-ink/90 text-paper" : "text-muted hover:text-ink",
                           )}
                         >
                           {value === "us" ? c.us : c.uk}
@@ -1036,7 +1037,7 @@ export function StudioClient() {
               <button
                 type="button"
                 onClick={reset}
-                className="inline-flex min-h-9 items-center gap-1.5 px-1 text-[11px] text-muted transition hover:text-accent-ink"
+                className="tap-44 inline-flex h-9 items-center gap-2 rounded-full px-1 text-[11px] text-muted transition hover:text-accent-ink"
               >
                 <Trash2 size={12} /> {c.clearSession}
               </button>
@@ -1084,9 +1085,9 @@ export function StudioClient() {
                   {shownScore ? c.scoreTitle : c.emptyTitle}
                 </h2>
               </div>
-              <div className="no-print flex flex-wrap items-center justify-end gap-1.5 sm:gap-2">
+              <div className="score-actions no-print flex flex-wrap items-center justify-end gap-2">
                 {phase === "scoring" ? (
-                  <span className="hidden h-9 items-center gap-2 rounded-full border border-rule bg-paper px-4 text-[11px] text-muted sm:inline-flex">
+                  <span className="hidden h-11 items-center gap-2 rounded-full border border-rule bg-paper px-4 text-[11px] text-muted sm:inline-flex">
                     <Loader2 size={13} className="animate-spin" />
                     {c.scoring} {partial.size}/{meta.total || "…"}
                     <button type="button" onClick={stop} className="underline decoration-rule underline-offset-2 hover:text-ink">
@@ -1103,7 +1104,7 @@ export function StudioClient() {
                       className={buttonClass(
                         step === "listen" ? "primary" : "secondary",
                         "sm",
-                        "h-12 shrink-0 gap-2 whitespace-nowrap sm:h-11",
+                        "h-11 shrink-0 gap-2 whitespace-nowrap",
                       )}
                       aria-label={
                         playingGroup === "full"
@@ -1142,7 +1143,7 @@ export function StudioClient() {
                     <button
                       type="button"
                       onClick={() => setSpeed((current) => nextPlaybackSpeed(current))}
-                      className={buttonClass("secondary", "sm", "h-11 shrink-0 gap-1.5 whitespace-nowrap tabular-nums")}
+                      className={buttonClass("secondary", "sm", "h-11 shrink-0 gap-2 whitespace-nowrap tabular-nums")}
                       aria-label={`${t.score.playbackSpeed}: ${formatPlaybackSpeed(speed)}`}
                       title={t.score.playbackSpeed}
                     >
@@ -1152,7 +1153,7 @@ export function StudioClient() {
                     <button
                       type="button"
                       onClick={() => setRehearsal(true)}
-                      className={buttonClass(step === "rehearse" ? "primary" : "secondary", "sm", "h-12 gap-2 sm:h-11")}
+                      className={buttonClass(step === "rehearse" ? "primary" : "secondary", "sm", "h-11 gap-2")}
                     >
                       <MonitorPlay size={14} /> {c.rehearse}
                     </button>
@@ -1204,9 +1205,9 @@ export function StudioClient() {
               </div>
 
               {shownScore ? (
-                <div className="no-print grid gap-3 rounded-t-2xl border-b border-rule bg-paper/40 px-4 py-3 sm:flex sm:flex-wrap sm:items-center sm:justify-between">
+                <div className="score-toolbar no-print grid gap-2 rounded-t-2xl border-b border-rule bg-paper/40 px-4 py-3 sm:flex sm:px-8 sm:flex-wrap sm:items-center sm:justify-between">
                   <div className="flex items-center gap-3">
-                    <div className="flex rounded-full border border-rule bg-paper-raise p-0.5">
+                    <div className="view-switch flex h-11 items-center rounded-full border border-rule bg-paper-raise p-[3px]">
                       {(["score", "plain"] as const).map((mode) => (
                         <button
                           key={mode}
@@ -1214,8 +1215,8 @@ export function StudioClient() {
                           onClick={() => setView(mode)}
                           aria-pressed={view === mode}
                           className={cn(
-                            "h-8 rounded-full px-3 font-mono text-[9px] uppercase tracking-[0.1em] transition",
-                            view === mode ? "bg-ink text-paper" : "text-muted hover:text-ink",
+                            "tap-44 h-9 rounded-full px-3 font-mono text-[9px] uppercase leading-none tracking-[0.1em] transition-colors",
+                            view === mode ? "bg-ink/90 text-paper" : "text-muted hover:text-ink",
                           )}
                         >
                           {mode === "score" ? c.scoreTab : c.plainTab}
@@ -1232,7 +1233,7 @@ export function StudioClient() {
                       <button
                         type="button"
                         onClick={() => setLayers({ ...layers, weak: true, links: true })}
-                        className="hidden h-7 items-center gap-1 rounded-full border border-accent/30 bg-accent-soft/40 px-2.5 font-mono text-[9px] uppercase tracking-[0.08em] text-accent-ink transition hover:border-accent sm:inline-flex"
+                        className="hidden h-11 items-center gap-1 rounded-full border border-accent/30 bg-accent-soft/40 px-3.5 font-mono text-[11px] uppercase leading-none tracking-[0.08em] text-accent-ink transition hover:border-accent sm:inline-flex"
                       >
                         {c.addFlow}
                       </button>
@@ -1263,12 +1264,16 @@ export function StudioClient() {
                 </div>
               ) : null}
               {shownScore ? (
-                <div id="layer-panel" hidden={!layersOpen} className="no-print border-b border-rule bg-paper/40 px-4 pb-3">
-                  <LayerToggles value={layers} onChange={setLayers} disabled={view === "plain"} />
-                </div>
+                <CollapsePanel id="layer-panel" open={layersOpen} className="no-print border-b border-rule bg-paper/40">
+                  {/* Same side padding as the toolbar above, so the first switch
+                      lines up with the Score/Plain frame. */}
+                  <div className="px-4 py-3 sm:px-8">
+                    <LayerToggles value={layers} onChange={setLayers} disabled={view === "plain"} />
+                  </div>
+                </CollapsePanel>
               ) : null}
 
-              <div className="print-sheet-body px-5 py-6 sm:px-8 sm:py-8 lg:px-10 lg:py-10">
+              <div className="print-sheet-body px-4 py-6 sm:px-8 sm:py-8">
                 {isStale && phase !== "scoring" ? (
                   <div className="no-print mb-6 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[#d9b98a] bg-[#f7ecd8] px-3 py-2 text-[11px] text-[#6e4a12]">
                     <span>{c.stale}</span>
@@ -1457,16 +1462,20 @@ export function StudioClient() {
               </div>
 
               {shownScore ? (
-                <div className="no-print flex flex-col gap-2 rounded-b-2xl border-t border-rule bg-paper/35 px-5 py-4 sm:px-8">
-                  <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                    <div className="flex items-center gap-2 text-[11px] text-muted">
-                      <Info size={12} className="shrink-0" />
+                <div className="score-footnote no-print rounded-b-2xl border-t border-rule bg-paper/35 px-4 py-4 sm:px-8">
+                  <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
+                    <div className="flex items-start gap-2 text-[11px] leading-4 text-muted">
+                      {/* A 16 px line box with the 12 px icon centred in it, so the
+                          icon sits on the first line of text however it wraps. */}
+                      <span className="flex h-4 shrink-0 items-center" aria-hidden="true">
+                        <Info size={12} />
+                      </span>
                       <span>
                         {c.aiNote}{" "}
                         {fallbacks > 0 ? `${fallbacks} ${c.fallbackNote}` : ""}
                       </span>
                     </div>
-                    <div className="flex items-center gap-4 font-mono text-[10px] uppercase tracking-[0.1em] text-muted">
+                    <div className="flex shrink-0 items-center gap-4 font-mono text-[10px] uppercase leading-4 tracking-[0.1em] text-muted">
                       <span>
                         {shownScore.stats.words} {c.words}
                       </span>
@@ -1484,14 +1493,16 @@ export function StudioClient() {
                   aria-expanded={legendOpen}
                   aria-controls="legend-panel"
                   onClick={() => setLegendOpen((open) => !open)}
-                  className="inline-flex min-h-11 items-center gap-1.5 rounded-full px-3 text-[12px] font-medium text-ink-soft transition hover:text-ink"
+                  className="inline-flex h-11 items-center gap-2 rounded-full px-4 text-[12px] font-medium text-ink-soft transition hover:text-ink"
                 >
                   {c.legendButton}
                   <ChevronDown size={12} className={cn("transition", legendOpen && "rotate-180")} aria-hidden="true" />
                 </button>
-                <div id="legend-panel" hidden={!legendOpen} className="mt-1 rounded-xl border border-rule/70 bg-paper/50 px-4 py-3">
-                  <Legend compact entries={legendEntries} />
-                </div>
+                <CollapsePanel id="legend-panel" open={legendOpen}>
+                  <div className="mt-2 rounded-2xl border border-rule/70 bg-paper/50 px-4 py-3">
+                    <Legend compact entries={legendEntries} />
+                  </div>
+                </CollapsePanel>
               </div>
             ) : null}
           </section>

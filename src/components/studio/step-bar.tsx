@@ -15,7 +15,7 @@ export function StepBar({ current }: { current: StudioStep }) {
   const currentIndex = STUDIO_STEPS.indexOf(current);
   return (
     <div className="no-print mb-6">
-      <ol aria-label={c.stepsLabel} className="grid grid-cols-4 gap-1.5 sm:gap-2">
+      <ol aria-label={c.stepsLabel} className="grid grid-cols-4 gap-2">
         {STUDIO_STEPS.map((step, index) => {
           const done = index < currentIndex;
           const active = index === currentIndex;

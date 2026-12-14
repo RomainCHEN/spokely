@@ -360,9 +360,9 @@ const en = {
     chunkLayer: "Chunks",
     onboardingTitle: "How to read the score",
     onboardingBody:
-      "One line per breath. Bold with a contour is the nucleus; a hollow dot is the anchor; small, light words are weak; arcs are links; ‿ joins words read as one unit; extra space is a pause. A small ? means another reading may fit. On a narrow screen a long group wraps; the rule at its left stays one piece.",
+      "One line per sentence. A faint bar marks where to take a breath: one bar is a short pause, two a full breath. Bold with a contour is the nucleus; a hollow dot is the anchor; small, light words are weak; arcs are links; ‿ joins words read as one unit. A small ? means another reading may fit.",
     onboardingBodyCompact:
-      "One line per breath. Bold + contour = nucleus; hollow dot = anchor; small, light = weak; arcs = links; ‿ = read as one unit; space = pause. A small ? means another reading may fit.",
+      "One line per sentence. Faint bar = breathe here. Bold + contour = nucleus; hollow dot = anchor; small, light = weak; arcs = links; ‿ = read as one unit. A small ? means another reading may fit.",
     gotIt: "Got it",
     stale: "The script or settings changed after this score was made.",
     skeleton: "Reading the script, finding the thought groups…",
@@ -381,7 +381,7 @@ const en = {
       weak: "small, light = weak",
       links: "arcs = links",
       joins: "‿ = read as one unit",
-      pauses: "space = pause",
+      pauses: "| = breathe here",
       uncertain: "? = another reading",
     },
     dismiss: "Dismiss",
@@ -865,9 +865,9 @@ COPY.zh = {
     chunkLayer: "合读",
     onboardingTitle: "怎么看这些标注",
     onboardingBody:
-      "一行读一口气。加粗、下面带语调线的是调核；空心点是次峰；偏小偏细的词读轻；词间的弧线是连读；‿ 表示连在一起读；行间留白是停顿。手机屏幕上长意群会折到下一行，左边的竖线表示还是同一组。小问号表示这里不止一种读法。",
+      "一句话一行。淡淡的竖线是换气的地方：一条是稍停，两条是换一口气。加粗、下面带语调线的是调核；空心点是次峰；偏小偏细的词读轻；词间的弧线是连读；‿ 表示连在一起读。小问号表示这里不止一种读法。",
     onboardingBodyCompact:
-      "一行读一口气。调核加粗并带语调线，次峰是空心点，偏小偏细的词读轻，弧线是连读，‿ 是连在一起读，留白是停顿。小问号表示不止一种读法。",
+      "一句话一行。淡竖线是换气处。调核加粗并带语调线，次峰是空心点，偏小偏细的词读轻，弧线是连读，‿ 是连在一起读。小问号表示不止一种读法。",
     gotIt: "知道了",
     stale: "稿子或设置改过了，这份标注稿不是最新的。",
     skeleton: "正在划分意群…",
@@ -886,7 +886,7 @@ COPY.zh = {
       weak: "偏小偏细 = 读轻",
       links: "弧线 = 连读",
       joins: "‿ = 连着读",
-      pauses: "留白 = 停顿",
+      pauses: "| = 换气处",
       uncertain: "? = 另一种读法",
     },
     dismiss: "关闭",
