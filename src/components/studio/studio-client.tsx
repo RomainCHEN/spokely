@@ -845,8 +845,8 @@ export function StudioClient() {
   return (
     <div className="min-h-screen bg-paper">
       <SiteHeader showNav={false} studio className="no-print" />
-      <main id="main-content" tabIndex={-1} className="container-page pb-28 pt-7 sm:pb-20">
-        <div className="no-print mb-7 flex flex-wrap items-end justify-between gap-4">
+      <main id="main-content" tabIndex={-1} className="container-page pb-28 pt-8 sm:pb-20">
+        <div className="no-print mb-8 flex flex-wrap items-end justify-between gap-4">
           <div>
             <h1 className="font-serif text-[2.6rem] leading-none tracking-[-0.03em] sm:text-5xl">
               {lang === "zh" ? (
@@ -864,7 +864,7 @@ export function StudioClient() {
 
         <StepBar current={step} />
 
-        <div className="studio-layout grid gap-5 lg:grid-cols-[370px_minmax(0,1fr)] xl:grid-cols-[405px_minmax(0,1fr)]">
+        <div className="studio-layout grid gap-6 lg:grid-cols-[370px_minmax(0,1fr)] xl:grid-cols-[405px_minmax(0,1fr)]">
           <aside className="no-print space-y-4 lg:sticky lg:top-[88px] lg:max-h-[calc(100dvh-7rem)] lg:self-start lg:overflow-y-auto lg:overscroll-contain lg:pb-3 lg:[scrollbar-gutter:stable]">
             <section className="rounded-2xl border border-rule bg-paper-raise p-4 shadow-paper">
               <div className="flex items-center justify-between">
@@ -1273,7 +1273,7 @@ export function StudioClient() {
                 </CollapsePanel>
               ) : null}
 
-              <div className="print-sheet-body px-5 py-6 sm:px-8 sm:py-8 lg:px-10 lg:py-10">
+              <div className="print-sheet-body px-4 py-6 sm:px-8 sm:py-8">
                 {isStale && phase !== "scoring" ? (
                   <div className="no-print mb-6 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[#d9b98a] bg-[#f7ecd8] px-3 py-2 text-[11px] text-[#6e4a12]">
                     <span>{c.stale}</span>
@@ -1462,16 +1462,20 @@ export function StudioClient() {
               </div>
 
               {shownScore ? (
-                <div className="no-print flex flex-col gap-2 rounded-b-2xl border-t border-rule bg-paper/35 px-5 py-4 sm:px-8">
-                  <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                    <div className="flex items-center gap-2 text-[11px] text-muted">
-                      <Info size={12} className="shrink-0" />
+                <div className="score-footnote no-print rounded-b-2xl border-t border-rule bg-paper/35 px-4 py-4 sm:px-8">
+                  <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
+                    <div className="flex items-start gap-2 text-[11px] leading-4 text-muted">
+                      {/* A 16 px line box with the 12 px icon centred in it, so the
+                          icon sits on the first line of text however it wraps. */}
+                      <span className="flex h-4 shrink-0 items-center" aria-hidden="true">
+                        <Info size={12} />
+                      </span>
                       <span>
                         {c.aiNote}{" "}
                         {fallbacks > 0 ? `${fallbacks} ${c.fallbackNote}` : ""}
                       </span>
                     </div>
-                    <div className="flex items-center gap-4 font-mono text-[10px] uppercase tracking-[0.1em] text-muted">
+                    <div className="flex shrink-0 items-center gap-4 font-mono text-[10px] uppercase leading-4 tracking-[0.1em] text-muted">
                       <span>
                         {shownScore.stats.words} {c.words}
                       </span>
@@ -1489,14 +1493,16 @@ export function StudioClient() {
                   aria-expanded={legendOpen}
                   aria-controls="legend-panel"
                   onClick={() => setLegendOpen((open) => !open)}
-                  className="inline-flex min-h-11 items-center gap-1.5 rounded-full px-3 text-[12px] font-medium text-ink-soft transition hover:text-ink"
+                  className="inline-flex h-11 items-center gap-2 rounded-full px-4 text-[12px] font-medium text-ink-soft transition hover:text-ink"
                 >
                   {c.legendButton}
                   <ChevronDown size={12} className={cn("transition", legendOpen && "rotate-180")} aria-hidden="true" />
                 </button>
-                <div id="legend-panel" hidden={!legendOpen} className="mt-1 rounded-xl border border-rule/70 bg-paper/50 px-4 py-3">
-                  <Legend compact entries={legendEntries} />
-                </div>
+                <CollapsePanel id="legend-panel" open={legendOpen}>
+                  <div className="mt-2 rounded-2xl border border-rule/70 bg-paper/50 px-4 py-3">
+                    <Legend compact entries={legendEntries} />
+                  </div>
+                </CollapsePanel>
               </div>
             ) : null}
           </section>
