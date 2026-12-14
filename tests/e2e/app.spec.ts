@@ -538,8 +538,11 @@ test("teleprompter scroll pace follows the chosen reading duration", async ({ pa
   await page.getByRole("button", { name: /Rehearse/i }).click();
 
   const shorten = page.getByRole("button", { name: "Shorten reading time" });
-  await shorten.click();
-  await expect(page.locator(".teleprompter").getByText("0:10", { exact: true })).toBeVisible();
+  const duration = page.getByRole("textbox", { name: "Reading time" });
+  await duration.fill("0:10");
+  await duration.press("Enter");
+  await expect(duration).toHaveValue("0:10");
+  // 10 seconds is the floor of the range.
   await expect(shorten).toBeDisabled();
   // One reading time on screen: the header names words and preset, not a rounded duration.
   await expect(page.locator(".teleprompter")).toContainText(/\d+ words · /);
@@ -585,6 +588,7 @@ test("teleprompter shows one reading time, in the stepper", async ({ page }) => 
   await page.getByRole("button", { name: /Rehearse/i }).click();
   const pane = page.locator(".teleprompter");
   const longer = page.getByRole("button", { name: "Lengthen reading time" });
+  const duration = page.getByRole("textbox", { name: "Reading time" });
 
   const initial = Math.max(15, Math.round(LONG_SCORE.stats.estimatedSeconds));
   // The header used to repeat the time rounded to whole minutes, which read
@@ -593,17 +597,18 @@ test("teleprompter shows one reading time, in the stepper", async ({ page }) => 
     await expect(pane).toContainText(`${LONG_SCORE.stats.words} words · `);
     await expect(pane).not.toContainText(/about \d+ min/);
   };
-  await expect(pane.getByText(clock(initial), { exact: true })).toBeVisible();
+  await expect(duration).toHaveValue(clock(initial));
   await noSecondDuration();
 
+  // Plus adds 5 seconds; with Shift it adds 30.
   for (let i = 0; i < 4; i += 1) await longer.click();
-  const firstStep = initial + 60;
-  await expect(pane.getByText(clock(firstStep), { exact: true })).toBeVisible();
+  const firstStep = initial + 20;
+  await expect(duration).toHaveValue(clock(firstStep));
   await noSecondDuration();
 
-  for (let i = 0; i < 4; i += 1) await longer.click();
+  for (let i = 0; i < 2; i += 1) await longer.click({ modifiers: ["Shift"] });
   const secondStep = firstStep + 60;
-  await expect(pane.getByText(clock(secondStep), { exact: true })).toBeVisible();
+  await expect(duration).toHaveValue(clock(secondStep));
   await noSecondDuration();
 });
 
