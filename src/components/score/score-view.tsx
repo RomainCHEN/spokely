@@ -238,8 +238,11 @@ const PAUSE_BARS = { none: 0, micro: 1, breath: 2, beat: 3 } as const;
 
 /** The space between two thought groups of one line: a narrow gap with one to three faint bars for the pause. */
 function GroupGap({ pause }: { pause: ScoreGroup["pause"] }) {
+  // The word joiner keeps the gap on the line of the group it follows, so a
+  // wrapped sentence never starts its next line with a pause bar.
   return (
     <>
+      {"⁠"}
       <span className="score-gap" data-pause={pause} aria-hidden="true">
         {Array.from({ length: PAUSE_BARS[pause] }, (_, index) => (
           <i key={index} />
