@@ -49,7 +49,7 @@ function decideBreaks(texts: string[]): number[] {
       /^(and|but|so|because|which|that|who|when|if|or|then|now|well|actually|look|okay)[,;:]?$/i.test(
         next,
       );
-    const tooLong = length >= 9;
+    const tooLong = length >= 15;
     const canBreak =
       !next ||
       hard ||
