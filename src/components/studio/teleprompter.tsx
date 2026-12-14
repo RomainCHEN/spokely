@@ -486,7 +486,10 @@ export function Teleprompter({
           <span className="font-mono text-[10px] uppercase tracking-[0.18em] text-white/65">{tp.rehearsal}</span>
           <span className="hidden text-[11px] text-white/55 sm:inline">{tp.keyboard}</span>
         </div>
-        <div className="flex flex-wrap items-center gap-1">
+        {/* Each set of controls is one inline-flex group, 12 px from the next,
+            so a wrapped row never carries a stray divider. */}
+        <div className="flex flex-wrap items-center gap-3">
+          <div className="inline-flex items-center gap-2">
           <button
             type="button"
             onClick={() => changeFontScale(-0.1)}
@@ -504,8 +507,9 @@ export function Teleprompter({
           >
             <Plus size={15} />
           </button>
-          <span className="mx-1 hidden h-4 w-px bg-white/15 sm:block" />
-          <div className="flex items-center gap-1" role="group" aria-label={tp.speed}>
+          </div>
+          <div className="inline-flex flex-wrap items-center gap-3" role="group" aria-label={tp.speed}>
+            <div className="inline-flex items-center gap-2">
             <button
               type="button"
               onClick={(event) => stepSeconds(event.shiftKey ? -30 : -5)}
@@ -542,7 +546,8 @@ export function Teleprompter({
             >
               <Plus size={15} />
             </button>
-            <label className="flex items-center gap-2 pl-1 font-mono text-[11px] leading-none text-white/55">
+            </div>
+            <label className="inline-flex items-center gap-2 font-mono text-[11px] leading-none text-white/55">
               <input
                 type="text"
                 inputMode="numeric"
@@ -564,6 +569,7 @@ export function Teleprompter({
               <span aria-hidden="true">{tp.paceUnit}</span>
             </label>
           </div>
+          <div className="inline-flex items-center gap-2">
           <button
             type="button"
             onClick={toggleMirror}
@@ -590,8 +596,8 @@ export function Teleprompter({
           >
             {tp.cues}
           </button>
-          <span className="mx-1 hidden h-4 w-px bg-white/15 sm:block" />
-          <div className="flex items-center gap-1" role="group" aria-label={tp.referenceAudio}>
+          </div>
+          <div className="inline-flex items-center gap-2" role="group" aria-label={tp.referenceAudio}>
             <button
               type="button"
               onClick={() => skipParagraph(-1)}
@@ -643,7 +649,7 @@ export function Teleprompter({
               <Square size={13} />
             </button>
           </div>
-          <span className="mx-1 hidden h-4 w-px bg-white/15 sm:block" />
+          <div className="inline-flex items-center gap-2">
           <button type="button" onClick={reset} className="tp-button tp-mobile-hide" aria-label={tp.backToStart}>
             <RotateCcw size={15} />
           </button>
@@ -659,6 +665,7 @@ export function Teleprompter({
           <button ref={closeRef} type="button" onClick={onClose} className="tp-button" aria-label={tp.exit}>
             <X size={16} />
           </button>
+          </div>
         </div>
       </div>
 
