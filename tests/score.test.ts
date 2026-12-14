@@ -158,10 +158,11 @@ describe("normalizePlan", () => {
   });
 
   it("splits an over-long group into readable units", () => {
-    const tokens = "one two three four five six seven eight nine ten eleven twelve".split(" ");
-    const raw: RawGroup[] = [{ start: 0, end: 11, nucleus: 11, tone: "fall", pause: "breath" }];
+    const tokens = "one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty".split(" ");
+    const raw: RawGroup[] = [{ start: 0, end: 19, nucleus: 19, tone: "fall", pause: "breath" }];
     const { groups } = normalizePlan(raw, tokens);
-    expect(groups.every((group) => group.tokens.length <= 9)).toBe(true);
+    expect(groups.length).toBeGreaterThan(1);
+    expect(groups.every((group) => group.tokens.length <= 14)).toBe(true);
     expect(flatten(groups)).toEqual(tokens);
   });
 
@@ -294,13 +295,13 @@ describe("prosody repair regressions", () => {
   });
 
   it("keeps the hard group cap after late moves", () => {
-    const tokens = "alpha beta gamma delta in that which of to and the a one two".split(" ");
+    const tokens = "alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu nu in that which of to and the a one two three".split(" ");
     const raw: RawGroup[] = [
-      { start: 0, end: 8, nucleus: 4, tone: "fall", pause: "breath" },
-      { start: 9, end: 13, nucleus: 13, tone: "fall", pause: "breath" },
+      { start: 0, end: 15, nucleus: 4, tone: "fall", pause: "breath" },
+      { start: 16, end: 23, nucleus: 23, tone: "fall", pause: "breath" },
     ];
     const groups = normalizePlan(raw, tokens).groups;
-    expect(groups.every((group) => group.tokens.length <= 9)).toBe(true);
+    expect(groups.every((group) => group.tokens.length <= 16)).toBe(true);
   });
 });
 
@@ -395,7 +396,7 @@ describe("forced-split boundaries", () => {
   ];
 
   it("keeps a verb with its object pronoun when an over-long group is split", () => {
-    const tokens = "Tomorrow morning the new team will help them settle in quickly.".split(" ");
+    const tokens = "Tomorrow morning the new team will help them settle in quickly before the long meeting with the board starts.".split(" ");
     const groups = normalizePlan(oneGroup(tokens), tokens).groups;
     expect(groups.length).toBeGreaterThan(1);
     expect(groups.some((group) => group.tokens.at(-1)?.text === "help")).toBe(false);
@@ -403,14 +404,14 @@ describe("forced-split boundaries", () => {
   });
 
   it("does not split a verb from a possessive her", () => {
-    const tokens = "Next spring the whole family will meet her parents in Lisbon.".split(" ");
+    const tokens = "Next spring the whole family will meet her parents in Lisbon for a long weekend by the sea and the old harbour.".split(" ");
     const groups = normalizePlan(oneGroup(tokens), tokens).groups;
     expect(groups.length).toBeGreaterThan(1);
     expect(groups.some((group) => ["meet", "her"].includes(group.tokens.at(-1)?.text ?? ""))).toBe(false);
   });
 
   it("keeps a noun-noun compound together when an over-long group is split", () => {
-    const tokens = "Last quarter our team cut support ticket volume by forty percent.".split(" ");
+    const tokens = "Last quarter our team in the Lisbon office cut support ticket volume by forty percent across every region.".split(" ");
     const groups = normalizePlan(oneGroup(tokens), tokens).groups;
     expect(groups.length).toBeGreaterThan(1);
     expect(texts(groups).some((text) => text.includes("support ticket volume"))).toBe(true);
@@ -432,7 +433,7 @@ describe("forced-split boundaries", () => {
     const groups = normalizePlan(raw, tokens).groups;
     expect(flatten(groups)).toEqual(tokens);
     expect(groups.some((group) => group.tokens.at(-1)?.text === "teach")).toBe(false);
-    expect(texts(groups)).toContain("and how we can teach it");
+    expect(texts(groups)).toContain("and how we can teach it in about ten minutes.");
   });
 
   it("does not breathe inside delivery time in the real interview plan", () => {
@@ -482,13 +483,11 @@ describe("pause and tone at group ends", () => {
     { start: 23, end: 32, nucleus: 32, tone: "fall", pause: "breath" },
   ];
 
-  it("gives a forced cut inside a sentence no pause and no final fall in the real interview plan", () => {
+  it("keeps the ten-word final clause of the real interview plan as one group", () => {
     const groups = normalizePlan(interviewRaw, interviewTokens).groups;
     expect(flatten(groups)).toEqual(interviewTokens);
-    const stops = endingOn(groups, "stops");
-    expect(stops?.pause).toBe("none");
-    expect(stops?.tone).toBe("level");
-    expect(texts(groups).at(-1)).toBe("agreeing with the spreadsheet.");
+    expect(endingOn(groups, "stops")).toBeUndefined();
+    expect(texts(groups).at(-1)).toBe("the part where the data stops agreeing with the spreadsheet.");
     expect(groups.at(-1)?.pause).toBe("breath");
     expect(groups.at(-1)?.tone).toBe("fall");
   });
@@ -512,15 +511,14 @@ describe("pause and tone at group ends", () => {
     ];
     const groups = normalizePlan(raw, tokens).groups;
     expect(flatten(groups)).toEqual(tokens);
-    const completely = endingOn(groups, "completely");
-    expect(completely?.pause).toBe("none");
-    expect(completely?.tone).toBe("level");
+    expect(endingOn(groups, "completely")).toBeUndefined();
+    expect(texts(groups)).toContain("Why do some non-native speakers sound completely convincing in a meeting,");
     expect(endingOn(groups, "meeting,")?.pause).toBe("micro");
     expect(endingOn(groups, "interrupted?")?.pause).toBe("breath");
   });
 
   it("gives every forced cut at a bare word pause none and a continuing tone", () => {
-    const tokens = "Tomorrow morning the new team will help them settle in quickly.".split(" ");
+    const tokens = "Tomorrow morning the new team will help them settle in quickly before the long meeting with the board starts.".split(" ");
     const raw: RawGroup[] = [{ start: 0, end: tokens.length - 1, nucleus: tokens.length - 1, tone: "fall", pause: "breath" }];
     const groups = normalizePlan(raw, tokens).groups;
     expect(flatten(groups)).toEqual(tokens);
@@ -559,10 +557,10 @@ describe("pause and tone at group ends", () => {
   });
 
   it("keeps the model's pause when a trailing determiner moves to the next group", () => {
-    const tokens = "Everyone cheered loudly when she finally opened the old wooden gate behind the house.".split(" ");
+    const tokens = "Everyone cheered loudly when she finally opened the old wooden gate behind the house on the hill.".split(" ");
     const raw: RawGroup[] = [
       { start: 0, end: 7, nucleus: 6, tone: "rise", pause: "beat" },
-      { start: 8, end: 13, nucleus: 13, tone: "fall", pause: "breath" },
+      { start: 8, end: 16, nucleus: 13, tone: "fall", pause: "breath" },
     ];
     const groups = normalizePlan(raw, tokens).groups;
     expect(flatten(groups)).toEqual(tokens);
@@ -572,7 +570,7 @@ describe("pause and tone at group ends", () => {
   });
 
   it("does not cut after an abbreviation or give it a sentence-end pause", () => {
-    const tokens = "We asked the visiting surgeon Dr. Smith about the long recovery process after surgery today.".split(" ");
+    const tokens = "We asked the visiting surgeon Dr. Smith about the long recovery process after surgery today and the risks for older patients.".split(" ");
     const raw: RawGroup[] = [{ start: 0, end: tokens.length - 1, nucleus: tokens.length - 1, tone: "fall", pause: "breath" }];
     const groups = normalizePlan(raw, tokens).groups;
     expect(flatten(groups)).toEqual(tokens);
@@ -588,7 +586,7 @@ describe("pause and tone at group ends", () => {
 
   it("never cuts between a title and the name after it", () => {
     for (const title of ["Dr.", "Mr.", "Mrs.", "Ms.", "Prof."]) {
-      const tokens = `We asked the visiting surgeon ${title} Smith about the long recovery process after surgery today.`.split(" ");
+      const tokens = `We asked the visiting surgeon ${title} Smith about the long recovery process after surgery today and the risks for older patients.`.split(" ");
       const raw: RawGroup[] = [{ start: 0, end: tokens.length - 1, nucleus: tokens.length - 1, tone: "fall", pause: "breath" }];
       const groups = normalizePlan(raw, tokens).groups;
       expect(flatten(groups)).toEqual(tokens);
@@ -618,10 +616,10 @@ describe("pause and tone at group ends", () => {
   });
 
   it("keeps the model's pause when a merged group is cut again at the edge the model drew", () => {
-    const tokens = "So today, I'm going to show you how that delivery works, and why it matters.".split(" ");
+    const tokens = "So today, I'm going to show you how that delivery works in every region and every city of the country.".split(" ");
     const raw: RawGroup[] = [
       { start: 0, end: 6, nucleus: 6, tone: "fall", pause: "beat" },
-      { start: 7, end: 13, nucleus: 13, tone: "fall", pause: "breath" },
+      { start: 7, end: 19, nucleus: 13, tone: "fall", pause: "breath" },
     ];
     const groups = normalizePlan(raw, tokens).groups;
     expect(flatten(groups)).toEqual(tokens);
@@ -726,27 +724,27 @@ describe("pause and tone at group ends", () => {
   });
 
   it("takes the pause of the last raw group when a bad boundary is merged and the line is cut again", () => {
-    const tokens = "We are going to talk to the new customers about the delivery plan.".split(" ");
+    const tokens = "We are going to talk to the new customers in the northern region about the delivery plan for next year.".split(" ");
     const raw: RawGroup[] = [
       { start: 0, end: 5, nucleus: 4, tone: "level", pause: "none" },
-      { start: 6, end: 11, nucleus: 11, tone: "fall", pause: "breath" },
+      { start: 6, end: 19, nucleus: 19, tone: "fall", pause: "breath" },
     ];
     const groups = normalizePlan(raw, tokens).groups;
     expect(flatten(groups)).toEqual(tokens);
-    expect(texts(groups)).toEqual(["We are going to talk", "to the new customers about the delivery plan."]);
+    expect(texts(groups)).toEqual(["We are going to talk to the new customers", "in the northern region about the delivery plan for next year."]);
     expect(groups[0].pause).toBe("none");
     expect(groups[1].pause).toBe("breath");
     expect(groups[1].tone).toBe("fall");
   });
 
   it("does not carry an explicit pause and tone onto the piece of a forced cut", () => {
-    const tokens = "When the quarterly numbers from the finance team finally came in yesterday afternoon, nobody said a word.".split(" ");
+    const tokens = "When the quarterly numbers from the finance team and the sales department finally came in late yesterday afternoon, nobody said a word.".split(" ");
     const raw: RawGroup[] = [{ start: 0, end: tokens.length - 1, nucleus: tokens.length - 1, tone: "fall", pause: "beat" }];
     const groups = normalizePlan(raw, tokens).groups;
     expect(flatten(groups)).toEqual(tokens);
     expect(texts(groups)).toEqual([
       "When the quarterly numbers from the finance team",
-      "finally came in yesterday afternoon,",
+      "and the sales department finally came in late yesterday afternoon,",
       "nobody said a word.",
     ]);
     expect(groups[0].pause).toBe("none");
@@ -784,26 +782,29 @@ describe("annotation v2: merge and split agree", () => {
   });
 
   it("never merges two groups into one longer than the cap", () => {
-    const tokens = "The committee approved the new budget in the third quarter.".split(" ");
+    const tokens = "The committee from the regional office approved the new budget for the northern schools in the third quarter.".split(" ");
     const raw: RawGroup[] = [
-      { start: 0, end: 5, nucleus: 5, tone: "level", pause: "none" },
-      { start: 6, end: 9, nucleus: 9, tone: "fall", pause: "breath" },
+      { start: 0, end: 13, nucleus: 13, tone: "level", pause: "none" },
+      { start: 14, end: 17, nucleus: 17, tone: "fall", pause: "breath" },
     ];
     const { groups } = normalizePlan(raw, tokens);
-    expect(texts(groups)).toEqual(["The committee approved the new budget", "in the third quarter."]);
+    expect(texts(groups)).toEqual([
+      "The committee from the regional office approved the new budget for the northern schools",
+      "in the third quarter.",
+    ]);
   });
 
   it("keeps a currency amount with its scale word when three groups would exceed the cap", () => {
-    const tokens = "Revenue grew 12 percent to $4.5 million in the third quarter.".split(" ");
+    const tokens = "Revenue from our European and Asian markets grew 12 percent to $4.5 million in the third quarter of this year.".split(" ");
     const raw: RawGroup[] = [
-      { start: 0, end: 3, nucleus: 3, tone: "level", pause: "none" },
-      { start: 4, end: 6, nucleus: 6, tone: "level", pause: "none" },
-      { start: 7, end: 10, nucleus: 10, tone: "fall", pause: "breath" },
+      { start: 0, end: 9, nucleus: 9, tone: "level", pause: "none" },
+      { start: 10, end: 12, nucleus: 12, tone: "level", pause: "none" },
+      { start: 13, end: 19, nucleus: 19, tone: "fall", pause: "breath" },
     ];
     const { groups } = normalizePlan(raw, tokens);
     expect(endsOn(groups, "$4.5")).toBe(false);
     expect(endsOn(groups, "12")).toBe(false);
-    expect(groups.every((group) => group.tokens.length <= 8)).toBe(true);
+    expect(groups.every((group) => group.tokens.length <= 14)).toBe(true);
     expect(groups.flatMap((group) => group.tokens.map((token) => token.text))).toEqual(tokens);
   });
 
@@ -841,6 +842,49 @@ describe("annotation v2: merge and split agree", () => {
   });
 });
 
+describe("annotation v2: breath-length groups", () => {
+  const texts = (groups: ReturnType<typeof normalizePlan>["groups"]) =>
+    groups.map((group) => group.tokens.map((token) => token.text).join(" "));
+  const whole = (sentence: string) => {
+    const tokens = sentence.split(" ");
+    const raw: RawGroup[] = [{ start: 0, end: tokens.length - 1, nucleus: tokens.length - 1, tone: "fall", pause: "breath" }];
+    return { tokens, groups: normalizePlan(raw, tokens).groups };
+  };
+
+  it("keeps a 10- to 14-word clause the model drew as one group", () => {
+    for (const sentence of [
+      "Our team finally shipped the new search feature after six weeks.",
+      "Our team finally shipped the new search feature after six long weeks.",
+      "I started in finance and moved into operations at a logistics startup.",
+      "I started in finance and moved into operations at a logistics startup in Shenzhen.",
+    ]) {
+      const { tokens, groups } = whole(sentence);
+      expect(tokens.length).toBeGreaterThanOrEqual(10);
+      expect(tokens.length).toBeLessThanOrEqual(14);
+      expect(texts(groups)).toEqual([sentence]);
+    }
+  });
+
+  it("still cuts a group of 15 or more words at a clause edge", () => {
+    const because = whole("The whole team stayed late on Thursday because the client moved the launch date forward again by two weeks.");
+    expect(because.tokens.length).toBeGreaterThanOrEqual(15);
+    expect(texts(because.groups)).toEqual([
+      "The whole team stayed late on Thursday",
+      "because the client moved the launch date forward again by two weeks.",
+    ]);
+    const which = whole("We spent the whole summer rebuilding the route planner, which nobody outside the team ever noticed or thanked us for.");
+    expect(texts(which.groups)).toEqual([
+      "We spent the whole summer rebuilding the route planner,",
+      "which nobody outside the team ever noticed or thanked us for.",
+    ]);
+    const when = whole("What exactly do you think the client will say when the whole project is late again for the third time?");
+    expect(texts(when.groups)).toEqual([
+      "What exactly do you think the client will say",
+      "when the whole project is late again for the third time?",
+    ]);
+  });
+});
+
 describe("annotation v2: clause boundaries", () => {
   const texts = (groups: ReturnType<typeof normalizePlan>["groups"]) =>
     groups.map((group) => group.tokens.map((token) => token.text).join(" "));
@@ -848,7 +892,7 @@ describe("annotation v2: clause boundaries", () => {
     groups.some((group) => group.tokens.at(-1)?.text === word);
 
   it("cuts an over-long group before because, not at the length budget", () => {
-    const tokens = "nobody celebrated, because everyone was already thinking about the next deadline.".split(" ");
+    const tokens = "nobody celebrated, because everyone in the office was already thinking about the next deadline for the big launch in Berlin.".split(" ");
     const raw: RawGroup[] = [{ start: 0, end: tokens.length - 1, nucleus: tokens.length - 1, tone: "fall", pause: "breath" }];
     const { groups } = normalizePlan(raw, tokens);
     expect(endsOn(groups, "celebrated,")).toBe(true);
@@ -857,7 +901,7 @@ describe("annotation v2: clause boundaries", () => {
   });
 
   it("cuts before a subordinating conjunction that has no comma", () => {
-    const tokens = "The whole team stayed late on Thursday because the client moved the launch date forward.".split(" ");
+    const tokens = "The whole team stayed late on Thursday because the client moved the launch date forward again by two weeks.".split(" ");
     const raw: RawGroup[] = [{ start: 0, end: tokens.length - 1, nucleus: tokens.length - 1, tone: "fall", pause: "breath" }];
     const { groups } = normalizePlan(raw, tokens);
     expect(texts(groups)[0]).toBe("The whole team stayed late on Thursday");
@@ -874,8 +918,8 @@ describe("annotation v2: clause boundaries", () => {
     ];
     const { groups } = normalizePlan(raw, tokens);
     expect(endsOn(groups, "thinking")).toBe(false);
-    expect(endsOn(groups, "celebrated,")).toBe(true);
-    expect(groups.every((group) => group.tokens.length <= 9)).toBe(true);
+    expect(texts(groups).at(-1)).toBe("nobody celebrated, because everyone was already thinking about the next deadline.");
+    expect(groups.every((group) => group.tokens.length <= 14)).toBe(true);
     expect(groups.flatMap((group) => group.tokens.map((token) => token.text))).toEqual(tokens);
   });
 });
@@ -967,7 +1011,7 @@ describe("annotation v2: question tones", () => {
   });
 
   it("gives the non-final part of a split wh-question no question tone and its final part a fall", () => {
-    const tokens = "What exactly do you think the client will say when the whole project is late again?".split(" ");
+    const tokens = "What exactly do you think the client will say when the whole project is late again for the third time?".split(" ");
     const { groups } = normalizePlan([{ start: 0, end: tokens.length - 1, nucleus: 0 }], tokens);
     expect(groups.length).toBeGreaterThan(1);
     for (const group of groups.slice(0, -1)) expect(group.tone).not.toBe("rise");
