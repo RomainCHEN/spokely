@@ -125,6 +125,7 @@ function GroupText({
   layers,
   unavailable,
   previousText,
+  gapAfter,
 }: {
   group: ScoreGroup;
   groupId: string;
@@ -132,6 +133,8 @@ function GroupText({
   unavailable: boolean;
   /** Last token of the group before this one, to tell a name from a sentence start. */
   previousText?: string;
+  /** Pause bars drawn after the last word, inside its no-wrap tail so a wrap never moves them to the next line. */
+  gapAfter?: ScoreGroup["pause"];
 }) {
   const { t } = useLang();
   const cues = tokenCues(group, layers, previousText);
@@ -224,6 +227,7 @@ function GroupText({
                     !
                   </span>
                 ) : null}
+                {isLastRun && gapAfter ? <GroupGap pause={gapAfter} /> : null}
               </span>
               {!isLastRun && !noSpaceBefore(lastIndex + 1) ? " " : null}
             </Fragment>
@@ -236,21 +240,14 @@ function GroupText({
 
 const PAUSE_BARS = { none: 0, micro: 1, breath: 2, beat: 3 } as const;
 
-/** The space between two thought groups of one line: a narrow gap with one to three faint bars for the pause. */
+/** The space after a thought group that another group of the line follows: one to three faint bars for its pause. */
 function GroupGap({ pause }: { pause: ScoreGroup["pause"] }) {
-  // The word joiner keeps the gap on the line of the group it follows, so a
-  // wrapped sentence never starts its next line with a pause bar.
   return (
-    <>
-      {"⁠"}
-      <span className="score-gap" data-pause={pause} aria-hidden="true">
-        {Array.from({ length: PAUSE_BARS[pause] }, (_, index) => (
-          <i key={index} />
-        ))}
-      </span>
-      <span className="sr-only"> </span>
-      <wbr />
-    </>
+    <span className="score-gap" data-pause={pause} aria-hidden="true">
+      {Array.from({ length: PAUSE_BARS[pause] }, (_, index) => (
+        <i key={index} />
+      ))}
+    </span>
   );
 }
 
@@ -334,13 +331,19 @@ function Sentence({
           const index = line.startGroup + offset;
           return (
             <Fragment key={ids[offset]}>
-              {offset > 0 ? <GroupGap pause={layers.pauses ? lineGroups[offset - 1].pause : "none"} /> : null}
+              {offset > 0 ? (
+                <>
+                  <span className="sr-only"> </span>
+                  <wbr />
+                </>
+              ) : null}
               <GroupText
                 group={group}
                 groupId={ids[offset]}
                 layers={layers}
                 unavailable={unavailableLines?.has(ids[offset]) ?? false}
                 previousText={index > 0 ? groups[index - 1].tokens.at(-1)?.text : undefined}
+                gapAfter={offset < lineGroups.length - 1 ? (layers.pauses ? group.pause : "none") : undefined}
               />
             </Fragment>
           );
