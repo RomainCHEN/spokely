@@ -987,6 +987,26 @@ body::after {
   line-height: 1.62;
 }
 
+/* One sentence per line; its sense groups run on and wrap naturally. */
+.tp-script .tp-sentence {
+  display: block;
+}
+
+.tp-group {
+  display: inline;
+}
+
+/* The breath between sense groups: about 0.5em with the following space,
+   and a faint rule in the middle. */
+.tp-breath {
+  display: inline-block;
+  width: 1px;
+  height: 0.9em;
+  margin-left: 0.22em;
+  vertical-align: -0.08em;
+  background: color-mix(in srgb, var(--score-ink-soft) 22%, transparent);
+}
+
 .tp-guides::before,
 .tp-guides::after {
   content: "";
@@ -1035,6 +1055,37 @@ summary::-webkit-details-marker {
 .tp-button:hover {
   background: rgba(255, 255, 255, 0.1);
   color: #f4ede0;
+}
+
+/* Typed reading time and pace in the teleprompter bar. */
+.tp-field {
+  height: 2.25rem;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 0.5rem;
+  background: rgba(255, 255, 255, 0.04);
+  color: rgba(244, 237, 224, 0.88);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  letter-spacing: 0.04em;
+  text-align: center;
+  transition: border-color 160ms ease, background-color 160ms ease;
+}
+
+.tp-field:hover {
+  border-color: rgba(255, 255, 255, 0.28);
+}
+
+.tp-field:focus {
+  border-color: rgba(255, 255, 255, 0.5);
+  background: rgba(255, 255, 255, 0.08);
+  outline: none;
+}
+
+.tp-field--invalid,
+.tp-field--invalid:hover,
+.tp-field--invalid:focus {
+  border-color: #ff6a45;
+  background: rgba(255, 106, 69, 0.16);
 }
 
 
