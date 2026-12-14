@@ -156,7 +156,7 @@ export const RESEARCH: { en: ResearchCopy; zh: ResearchCopy } = {
       {
         n: "01",
         title: "Group first",
-        body: "Phrasing is the base of the pyramid. Target 3–8 words per line, hard cap 9; split at clause and punctuation boundaries.",
+        body: "Phrasing is the base of the pyramid. A group is one breath, usually 4–12 words and never more than 14; a clause that fits one breath stays whole. Groups are cut only at clause and punctuation boundaries.",
       },
       {
         n: "02",
@@ -339,7 +339,7 @@ export const RESEARCH: { en: ResearchCopy; zh: ResearchCopy } = {
       {
         n: "01",
         title: "先划分意群",
-        body: "意群是基础。一行目标 3–8 个词；只有实在找不到合适断点时，才允许到 9 个词。优先在从句和标点处断开。",
+        body: "意群是基础。一组就是一口气，通常 4–12 个词，最多 14 个；能一口气读完的从句不拆开，只在从句和标点处断开。",
       },
       {
         n: "02",

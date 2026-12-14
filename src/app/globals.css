@@ -384,6 +384,33 @@ body::after {
   display: inline;
 }
 
+.score-group {
+  display: inline;
+}
+
+/* Between two thought groups of one sentence line: one (micro), two (breath)
+   or three (beat) faint bars with the same 0.25em of space on each side. A
+   group with no pause leaves the space empty. */
+.score-gap {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.09em;
+  margin: 0 0.25em;
+  height: 0.9em;
+  text-indent: 0;
+  vertical-align: -0.06em;
+  color: var(--score-muted);
+  opacity: 0.45;
+}
+
+.score-gap i {
+  display: block;
+  width: 1px;
+  height: 100%;
+  background: currentColor;
+}
+
 .score-run--linked,
 .score-tail {
   white-space: nowrap;

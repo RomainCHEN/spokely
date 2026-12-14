@@ -33,7 +33,7 @@ function normalise(text: string): string {
 
 const FALLBACK_SENTENCE = /(?<=[.!?…])["'”’)\]]*\s+(?=[A-Z0-9"'“¿¡])/;
 
-function splitSentences(text: string): string[] {
+export function splitSentences(text: string): string[] {
   if (typeof Intl !== "undefined" && "Segmenter" in Intl) {
     const segmenter = new Intl.Segmenter("en", { granularity: "sentence" });
     return Array.from(segmenter.segment(text), (s) => s.segment.trim()).filter(Boolean);
