@@ -538,8 +538,11 @@ test("teleprompter scroll pace follows the chosen reading duration", async ({ pa
   await page.getByRole("button", { name: /Rehearse/i }).click();
 
   const shorten = page.getByRole("button", { name: "Shorten reading time" });
-  await shorten.click();
-  await expect(page.locator(".teleprompter").getByText("0:10", { exact: true })).toBeVisible();
+  const duration = page.getByRole("textbox", { name: "Reading time" });
+  await duration.fill("0:10");
+  await duration.press("Enter");
+  await expect(duration).toHaveValue("0:10");
+  // 10 seconds is the floor of the range.
   await expect(shorten).toBeDisabled();
   // One reading time on screen: the header names words and preset, not a rounded duration.
   await expect(page.locator(".teleprompter")).toContainText(/\d+ words · /);
@@ -585,6 +588,7 @@ test("teleprompter shows one reading time, in the stepper", async ({ page }) => 
   await page.getByRole("button", { name: /Rehearse/i }).click();
   const pane = page.locator(".teleprompter");
   const longer = page.getByRole("button", { name: "Lengthen reading time" });
+  const duration = page.getByRole("textbox", { name: "Reading time" });
 
   const initial = Math.max(15, Math.round(LONG_SCORE.stats.estimatedSeconds));
   // The header used to repeat the time rounded to whole minutes, which read
@@ -593,17 +597,18 @@ test("teleprompter shows one reading time, in the stepper", async ({ page }) => 
     await expect(pane).toContainText(`${LONG_SCORE.stats.words} words · `);
     await expect(pane).not.toContainText(/about \d+ min/);
   };
-  await expect(pane.getByText(clock(initial), { exact: true })).toBeVisible();
+  await expect(duration).toHaveValue(clock(initial));
   await noSecondDuration();
 
+  // Plus adds 5 seconds; with Shift it adds 30.
   for (let i = 0; i < 4; i += 1) await longer.click();
-  const firstStep = initial + 60;
-  await expect(pane.getByText(clock(firstStep), { exact: true })).toBeVisible();
+  const firstStep = initial + 20;
+  await expect(duration).toHaveValue(clock(firstStep));
   await noSecondDuration();
 
-  for (let i = 0; i < 4; i += 1) await longer.click();
+  for (let i = 0; i < 2; i += 1) await longer.click({ modifiers: ["Shift"] });
   const secondStep = firstStep + 60;
-  await expect(pane.getByText(clock(secondStep), { exact: true })).toBeVisible();
+  await expect(duration).toHaveValue(clock(secondStep));
   await noSecondDuration();
 });
 
@@ -1247,7 +1252,7 @@ test("continuous playback skips a withheld clip, marks its line, and the line re
   await mockStudio(page, PASSAGE_SCORE);
   await page.addInitScript(COUNT_PLAYED);
   const chunks = PASSAGE_SCORE.paragraphs.flatMap((paragraph) => passageChunks(paragraph.groups, paragraph.index));
-  const skippedText = chunks[1].text; // "Most of us can write the words." = line 1-0
+  const skippedText = chunks[1].text; // "Most of us can write the words." = group 1-0, sentence line 1
   const requested: string[] = [];
   let withhold = true;
   await page.route("**/api/tts", async (route) => {
@@ -1270,17 +1275,18 @@ test("continuous playback skips a withheld clip, marks its line, and the line re
   // No Try again: the summary is a notice, not a stopped session.
   await expect(page.getByRole("button", { name: "Try again", exact: true })).toHaveCount(0);
 
-  // The marker sits on exactly the withheld line (paragraph 2, line 1).
+  // The marker sits on exactly the withheld line: paragraph 2's one sentence,
+  // the second sentence line of the page.
   const lines = page.locator(".score-line");
   await expect(page.locator(".score-unavailable")).toHaveCount(1);
-  await expect(lines.nth(2).locator(".score-unavailable")).toHaveAttribute(
+  await expect(lines.nth(1).locator(".score-unavailable")).toHaveAttribute(
     "aria-label",
     "The reference voice couldn't confirm this line, so it was skipped. Play the line to try again.",
   );
 
   // That line's own play button retries just that line; success clears the mark.
   withhold = false;
-  await lines.nth(2).getByRole("button", { name: "Hear this line" }).click();
+  await lines.nth(1).getByRole("button", { name: "Hear this line" }).click();
   await expect.poll(() => requested.length).toBe(chunks.length + 1);
   expect(requested.at(-1)).toBe(skippedText);
   await expect(page.locator(".score-unavailable")).toHaveCount(0);
@@ -1325,8 +1331,9 @@ test("skips withheld clips at the start and the end of a continuous read", async
   const marked = await page
     .locator(".score-line")
     .evaluateAll((nodes) => nodes.map((node, index) => (node.querySelector(".score-unavailable") ? index : -1)).filter((index) => index >= 0));
-  // Lines in order: 0-0, 0-1, 1-0, 2-0, 3-0, 3-1.
-  expect(marked).toEqual([0, 1, 4, 5]);
+  // Sentence lines in order: 0-0..0-1, 1-0, 2-0, 3-0 (closed by its
+  // semicolon), 3-1. The first chunk is line 0, the last chunk lines 3 and 4.
+  expect(marked).toEqual([0, 3, 4]);
 });
 
 test("a withheld paragraph clip is re-read as its sentence groups inside the full script", async ({ page }) => {
@@ -1526,17 +1533,19 @@ test("a withheld sentence group is re-read as its sentences, and only the lines 
   await page.getByRole("button", { name: /Read the full script/i }).click();
 
   // Four sentence groups, then their eight sentences. Five sentences play;
-  // three run to several lines that share a micro pause or none, so one
-  // breath group already reads them and they are skipped as they are.
+  // three run to several thought groups that share a micro pause or none, so
+  // one breath group already reads them and they are skipped as they are:
+  // 3 + 2 + 2 thought groups, each marked.
   await expect(
-    page.getByText("Finished. 9 lines couldn't be confirmed, so they were skipped. They're marked ! in the score."),
+    page.getByText("Finished. 7 lines couldn't be confirmed, so they were skipped. They're marked ! in the score."),
   ).toBeVisible({ timeout: 30_000 });
   expect(requested).toHaveLength(12);
   expect(await page.evaluate(() => new Set((window as unknown as { __played: string[] }).__played).size)).toBe(5);
   const marked = await page
     .locator(".score-line")
     .evaluateAll((nodes) => nodes.map((node, index) => (node.querySelector(".score-unavailable") ? index : -1)).filter((index) => index >= 0));
-  expect(marked).toEqual([1, 2, 3, 4, 5, 6, 7, 10, 11]);
+  // Sentence lines 1, 2 and 4 hold the three skipped sentences.
+  expect(marked).toEqual([1, 2, 4]);
 });
 
 test("a paragraph that loses every piece does not stop the rest of the read", async ({ page }) => {
@@ -1544,7 +1553,7 @@ test("a paragraph that loses every piece does not stop the rest of the read", as
   await presetFullLineProsodyOff(page);
   const followUp = "The hard part is the delivery. Then we rehearse it aloud.";
   const score = buildScore([paragraphOf(LONG_PARAGRAPH, 0), paragraphOf(followUp, 1)], "clear", "us");
-  expect(score.paragraphs[0].groups).toHaveLength(15);
+  expect(score.paragraphs[0].groups).toHaveLength(13);
   expect(score.paragraphs[1].groups).toHaveLength(2);
 
   await mockStudio(page, score);
@@ -1566,11 +1575,11 @@ test("a paragraph that loses every piece does not stop the rest of the read", as
   // One bad paragraph counts once toward the skip limit, so the read reaches
   // the next paragraph and plays it.
   await expect(
-    page.getByText("Finished. 15 lines couldn't be confirmed, so they were skipped. They're marked ! in the score."),
+    page.getByText("Finished. 13 lines couldn't be confirmed, so they were skipped. They're marked ! in the score."),
   ).toBeVisible({ timeout: 30_000 });
   expect(requested).toContain("The hard part is the delivery. Then we rehearse it aloud.");
   expect(await page.evaluate(() => new Set((window as unknown as { __played: string[] }).__played).size)).toBe(1);
-  await expect(page.locator(".score-unavailable")).toHaveCount(15);
+  await expect(page.locator(".score-unavailable")).toHaveCount(13);
 });
 
 test("a read spends at most twelve requests re-reading withheld clips", async ({ page }) => {

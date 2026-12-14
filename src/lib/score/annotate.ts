@@ -116,7 +116,7 @@ async function annotateChunk(
       user,
       signal,
       deep,
-      temperature: variation ? 0.72 : 0.3,
+      temperature: variation ? 0.72 : 0.1,
       timeoutMs: primaryTimeoutMs,
       attempts: primaryAttempts,
     });

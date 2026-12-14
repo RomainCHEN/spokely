@@ -60,7 +60,7 @@ Spokely is a **pre-speech layout layer**, not an accent score. It does not grade
 | Small `?` | more than one plausible reading | try another reading |
 | Small `!` | the reference audio for this line couldn't be confirmed, so playback skipped it | play the line to try again |
 
-One group is one breath: **3–8 words**. A 9-word group is allowed only when every possible break would cut a phrase. On a narrow screen a long group may continue with a hanging indent; the left rule marks it as one group.
+One group is one breath: usually **4–12 words**, never more than 14; a clause that fits one breath stays whole, and groups are cut only at clause and punctuation boundaries. One line is one sentence, with a very faint bar between groups where you can breathe; a long sentence wraps inside its line.
 
 ## How it works
 

@@ -7,6 +7,7 @@ import type { Score, ScoreGroup, ScoreToken } from "@/lib/score/types";
 import { isPunctuationToken } from "@/lib/score/lexicon";
 import { isUncertain, tokenCues } from "@/lib/score/cues";
 import { speechUnits } from "@/lib/score/speech-units";
+import { sentenceLines, type SentenceLine } from "@/lib/score/sentence-lines";
 import { ttsLinkHints } from "@/lib/score/tts";
 import { prosodyFromGroup, type TtsProsody } from "@/lib/score/tts-prosody";
 import { paragraphChunks, passageChunks, type PlaybackChunk } from "@/lib/score/playback";
@@ -117,86 +118,28 @@ function BlockPlay({
   );
 }
 
-function Line({
+/** One thought group, inline inside its sentence line. */
+function GroupText({
   group,
   groupId,
   layers,
-  showPlay,
-  onPlayGroup,
-  playing,
-  loading,
-  paused,
-  blockActive,
-  current,
   unavailable,
   previousText,
+  gapAfter,
 }: {
   group: ScoreGroup;
   groupId: string;
   layers: ScoreLayers;
-  showPlay: boolean;
   unavailable: boolean;
   /** Last token of the group before this one, to tell a name from a sentence start. */
   previousText?: string;
-  onPlayGroup?: (
-    id: string,
-    text: string,
-    hints?: string[],
-    prosody?: TtsProsody,
-    chunks?: PlaybackChunk[],
-  ) => void;
-  playing: boolean;
-  loading: boolean;
-  paused: boolean;
-  blockActive: boolean;
-  /** The voice is speaking this line (inside a block that is playing). */
-  current: boolean;
+  /** Pause bars drawn after the last word, inside its no-wrap tail so a wrap never moves them to the next line. */
+  gapAfter?: ScoreGroup["pause"];
 }) {
-  const { t, lang } = useLang();
-  const text = group.tokens.map((token) => token.text).join(" ");
+  const { t } = useLang();
   const cues = tokenCues(group, layers, previousText);
-  const chars = group.tokens.reduce((sum, token) => sum + token.text.length, 0) + Math.max(0, group.tokens.length - 1);
   return (
-    <div
-      role="listitem"
-      className={clsx(
-        "score-line",
-        playing && "score-line--playing",
-        blockActive && "score-line--block-active",
-        current && "score-line--current",
-        chars >= 52 && "score-line--xlong",
-        chars >= 43 && chars < 52 && "score-line--long",
-        chars >= 34 && chars < 43 && "score-line--dense",
-      )}
-      // Set on this line only. aria-current is not a live region, so moving it
-      // from line to line announces nothing; it is read when a screen-reader
-      // user walks the list.
-      aria-current={current ? "true" : undefined}
-      data-pause={layers.pauses ? group.pause : "none"}
-      data-tokens={group.tokens.length}
-      data-chars={chars}
-    >
-      {showPlay && onPlayGroup ? (
-        <button
-          type="button"
-          className="score-play no-print"
-          data-active={playing}
-          onClick={() => onPlayGroup(groupId, text, ttsLinkHints([group]), prosodyFromGroup(group))}
-          aria-label={playing ? (paused ? t.score.resumeLine : t.score.pauseLine) : t.score.hearLine}
-          aria-pressed={playing && !paused}
-          aria-busy={loading}
-          lang={lang === "zh" ? "zh-CN" : "en"}
-        >
-          {loading ? (
-            <Loader2 size={13} strokeWidth={2.2} className="animate-spin" />
-          ) : playing && !paused ? (
-            <Pause size={13} strokeWidth={2.2} />
-          ) : (
-            <Play size={13} strokeWidth={2.2} className="ml-px" />
-          )}
-        </button>
-      ) : null}
-      <span className="score-line-text">
+    <span className="score-group" data-group={groupId} data-tokens={group.tokens.length}>
       {(() => {
         const tokens = group.tokens;
         const noSpaceBefore = (index: number) => index < tokens.length && cues[index].join;
@@ -284,12 +227,127 @@ function Line({
                     !
                   </span>
                 ) : null}
+                {isLastRun && gapAfter ? <GroupGap pause={gapAfter} /> : null}
               </span>
               {!isLastRun && !noSpaceBefore(lastIndex + 1) ? " " : null}
             </Fragment>
           );
         });
       })()}
+    </span>
+  );
+}
+
+const PAUSE_BARS = { none: 0, micro: 1, breath: 2, beat: 3 } as const;
+
+/** The space after a thought group that another group of the line follows: one to three faint bars for its pause. */
+function GroupGap({ pause }: { pause: ScoreGroup["pause"] }) {
+  return (
+    <span className="score-gap" data-pause={pause} aria-hidden="true">
+      {Array.from({ length: PAUSE_BARS[pause] }, (_, index) => (
+        <i key={index} />
+      ))}
+    </span>
+  );
+}
+
+/** One sentence, or one clause closed by a semicolon or colon, on one line with one play button. */
+function Sentence({
+  line,
+  groups,
+  layers,
+  showPlay,
+  onPlayGroup,
+  playingGroup,
+  loadingGroup,
+  paused,
+  blockActive,
+  currentLine,
+  unavailableLines,
+}: {
+  line: SentenceLine;
+  /** All groups of the paragraph; the line reads `startGroup..endGroup`. */
+  groups: ScoreGroup[];
+  layers: ScoreLayers;
+  showPlay: boolean;
+  onPlayGroup?: ScoreViewProps["onPlayGroup"];
+  playingGroup?: string | null;
+  loadingGroup?: string | null;
+  paused: boolean;
+  blockActive: boolean;
+  currentLine: string | null;
+  unavailableLines?: ReadonlySet<string>;
+}) {
+  const { t, lang } = useLang();
+  const lineGroups = groups.slice(line.startGroup, line.endGroup + 1);
+  const groupId = (offset: number) => `${line.paragraphIndex}-${line.startGroup + offset}`;
+  // The line plays through the single-line path under its first group's id,
+  // so a withheld clip marks that group.
+  const id = groupId(0);
+  const playing = playingGroup === id;
+  const loading = loadingGroup === id;
+  const ids = lineGroups.map((_, offset) => groupId(offset));
+  const current = blockActive && currentLine !== null && ids.includes(currentLine);
+  const last = lineGroups[lineGroups.length - 1];
+  const text = lineGroups.map((group) => group.tokens.map((token) => token.text).join(" ")).join(" ");
+  return (
+    <div
+      role="listitem"
+      className={clsx(
+        "score-line",
+        playing && "score-line--playing",
+        blockActive && "score-line--block-active",
+        current && "score-line--current",
+      )}
+      // Set on this line only. aria-current is not a live region, so moving it
+      // from line to line announces nothing; it is read when a screen-reader
+      // user walks the list.
+      aria-current={current ? "true" : undefined}
+      data-pause={layers.pauses ? last.pause : "none"}
+      data-groups={lineGroups.length}
+    >
+      {showPlay && onPlayGroup ? (
+        <button
+          type="button"
+          className="score-play no-print"
+          data-active={playing}
+          onClick={() => onPlayGroup(id, text, ttsLinkHints(lineGroups), prosodyFromGroup(last))}
+          aria-label={playing ? (paused ? t.score.resumeLine : t.score.pauseLine) : t.score.hearLine}
+          aria-pressed={playing && !paused}
+          aria-busy={loading}
+          lang={lang === "zh" ? "zh-CN" : "en"}
+        >
+          {loading ? (
+            <Loader2 size={13} strokeWidth={2.2} className="animate-spin" />
+          ) : playing && !paused ? (
+            <Pause size={13} strokeWidth={2.2} />
+          ) : (
+            <Play size={13} strokeWidth={2.2} className="ml-px" />
+          )}
+        </button>
+      ) : null}
+      <span className="score-line-text">
+        {lineGroups.map((group, offset) => {
+          const index = line.startGroup + offset;
+          return (
+            <Fragment key={ids[offset]}>
+              {offset > 0 ? (
+                <>
+                  <span className="sr-only"> </span>
+                  <wbr />
+                </>
+              ) : null}
+              <GroupText
+                group={group}
+                groupId={ids[offset]}
+                layers={layers}
+                unavailable={unavailableLines?.has(ids[offset]) ?? false}
+                previousText={index > 0 ? groups[index - 1].tokens.at(-1)?.text : undefined}
+                gapAfter={offset < lineGroups.length - 1 ? (layers.pauses ? group.pause : "none") : undefined}
+              />
+            </Fragment>
+          );
+        })}
       </span>
     </div>
   );
@@ -385,36 +443,32 @@ export function ScoreView({
               </div>
             ) : null}
             <div role="list" aria-current={paragraphCurrent ? "true" : undefined}>
-            {paragraph.groups.map((group, groupIndex) => {
-              const id = `${paragraph.index}-${groupIndex}`;
+            {sentenceLines(paragraph).map((line) => {
               const paraId = `para-${paragraph.index}`;
               const activeUnit = units.find((unit) => unit.id === playingGroup);
               const blockActive =
-                playingGroup === id ||
+                playingGroup === `${paragraph.index}-${line.startGroup}` ||
                 playingGroup === paraId ||
                 activeParagraph === paragraph.index ||
                 Boolean(
                   activeUnit &&
-                    groupIndex >= activeUnit.startGroup &&
-                    groupIndex <= activeUnit.endGroup,
+                    line.startGroup <= activeUnit.endGroup &&
+                    line.endGroup >= activeUnit.startGroup,
                 );
               return (
-                <Line
-                  key={id}
-                  group={group}
-                  groupId={id}
+                <Sentence
+                  key={`${paragraph.index}-${line.startGroup}`}
+                  line={line}
+                  groups={paragraph.groups}
                   layers={layers}
                   showPlay={showPlay}
                   onPlayGroup={onPlayGroup}
-                  playing={playingGroup === id}
-                  loading={loadingGroup === id}
+                  playingGroup={playingGroup}
+                  loadingGroup={loadingGroup}
                   paused={paused}
                   blockActive={blockActive}
-                  current={blockActive && currentLine === id}
-                  unavailable={unavailableLines?.has(id) ?? false}
-                  previousText={
-                    groupIndex > 0 ? paragraph.groups[groupIndex - 1].tokens.at(-1)?.text : undefined
-                  }
+                  currentLine={currentLine}
+                  unavailableLines={unavailableLines}
                 />
               );
             })}

@@ -24,8 +24,8 @@ import type { Stress, ScoreGroup, ScoreToken, Tone, Pause } from "./types";
 import { PAUSES, TONES } from "./types";
 import type { LinkType } from "./types";
 
-const MAX_GROUP_TOKENS = 8;
-const SOFT_GROUP_TOKENS = 9;
+const MAX_GROUP_TOKENS = 14;
+const SOFT_GROUP_TOKENS = 16;
 const MIN_NEXT_FOR_MOVE = 10;
 const MAX_SAY = 18;
 const MAX_LINK_HINT = 16;
@@ -326,7 +326,7 @@ function repairShortGroups(ranges: Range[], tokens: ScoreToken[]): Range[] {
     if (prev && length <= 2) {
       const prevLength = prev.end - prev.start + 1;
       const prevText = tokens[prev.end].text;
-      if (!STRONG_END_ALL.test(prevText) && !SOFT_END_ALL.test(prevText) && prevLength + length <= 9) {
+      if (!STRONG_END_ALL.test(prevText) && !SOFT_END_ALL.test(prevText) && prevLength + length <= SOFT_GROUP_TOKENS) {
         prev.end = range.end;
         prev.raw = range.raw;
         prev.boundary = range.boundary;
@@ -374,7 +374,7 @@ function mergeShortWithNext(ranges: Range[], tokens: ScoreToken[]): Range[] {
       length <= 2 &&
       !STRONG_END_ALL.test(tokens[range.end].text) &&
       !SOFT_END_ALL.test(tokens[range.end].text) &&
-      range.end - range.start + 1 + (next.end - next.start + 1) <= 9
+      range.end - range.start + 1 + (next.end - next.start + 1) <= SOFT_GROUP_TOKENS
     ) {
       out.push({
         ...range,
@@ -408,7 +408,7 @@ function splitOversized(
     let start = range.start;
     while (range.end - start + 1 > MAX_GROUP_TOKENS) {
       if (range.end - start + 1 <= SOFT_GROUP_TOKENS) {
-        warnings.push("kept a 9-word group to avoid a mid-phrase cut");
+        warnings.push(`kept a ${SOFT_GROUP_TOKENS}-word group to avoid a mid-phrase cut`);
         break;
       }
       if (RELATIVE.has(bareWord(tokens[start].text))) break;
@@ -540,7 +540,7 @@ function shouldMerge(prev: Range, next: Range, tokens: ScoreToken[]): boolean {
   const strandedAdjective =
     isBare(prevText) && ATTRIBUTIVE_ADJECTIVES.has(tail) && isContentWord(tokens[next.start].text);
   const broken = forced || verbCut || strandedAdjective;
-  if (prevLen + nextLen > (broken ? 18 : MAX_GROUP_TOKENS)) return false;
+  if (prevLen + nextLen > (broken ? 20 : MAX_GROUP_TOKENS)) return false;
   if (STRONG_END_ALL.test(prevText)) return false;
   const soft = SOFT_END_ALL.test(prevText);
   if (soft) return false;

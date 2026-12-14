@@ -59,7 +59,7 @@ export const PRESETS: Record<PresetId, Preset> = {
       contrast: "medium",
     },
     prompt:
-      "PRESET — NATURAL FLOW. Target General American conversational speech. Reduce function words fully (articles, auxiliaries, prepositions, pronouns, conjunctions). Mark up to two salient links per group, including flapping, coalescence, and elision when they are genuinely natural. Thought groups should feel like spontaneous speech: 5–10 words, with micro pauses at commas and real breaths at clause ends. Use a lively tone range: falls for settled information, rises for continuation and floor-holding, fall–rise for implication. Do not make every group fall.",
+      "PRESET — NATURAL FLOW. Target General American conversational speech. Reduce function words fully (articles, auxiliaries, prepositions, pronouns, conjunctions). Mark up to two salient links per group, including flapping, coalescence, and elision when they are genuinely natural. Thought groups should feel like spontaneous speech: one breath of 4–12 words, a clause that fits one breath kept whole, with micro pauses at commas and real breaths at clause ends. Use a lively tone range: falls for settled information, rises for continuation and floor-holding, fall–rise for implication. Do not make every group fall.",
   },
   clear: {
     id: "clear",
@@ -88,7 +88,7 @@ export const PRESETS: Record<PresetId, Preset> = {
       contrast: "medium",
     },
     prompt:
-      "PRESET — CLEAR & GLOBAL. Prioritize intelligibility over native-like reduction (Munro & Derwing). Keep function words light but not destroyed; reduce only the safest weak forms (a, an, the, of, to, and, for, can, are). Use at most one link per group, only where it removes a stumble. Keep thought groups short: 3–8 words, with a real breath at every clause boundary and a micro pause at commas. Stress content words firmly and default to the final content word; move the nucleus earlier only for an explicit contrast, givenness, or correction, and mark the contrast. A wh-word takes the nucleus when the rest of its clause repeats given material (after \"Somebody booked the room.\": \"WHO booked it?\"), and a word or final adverbial repeated from the previous sentence is deaccented (after \"The review ends at noon.\": \"send the SUMMARY before noon\"). Use mostly falls and level tones; use a rise only for genuine yes/no questions or explicit continuation, and let a wh-question fall. Slightly slower implied pace.",
+      "PRESET — CLEAR & GLOBAL. Prioritize intelligibility over native-like reduction (Munro & Derwing). Keep function words light but not destroyed; reduce only the safest weak forms (a, an, the, of, to, and, for, can, are). Use at most one link per group, only where it removes a stumble. Keep thought groups to one breath: 4–10 words, with a real breath at every clause boundary and a micro pause at commas. Stress content words firmly and default to the final content word; move the nucleus earlier only for an explicit contrast, givenness, or correction, and mark the contrast. A wh-word takes the nucleus when the rest of its clause repeats given material (after \"Somebody booked the room.\": \"WHO booked it?\"), and a word or final adverbial repeated from the previous sentence is deaccented (after \"The review ends at noon.\": \"send the SUMMARY before noon\"). Use mostly falls and level tones; use a rise only for genuine yes/no questions or explicit continuation, and let a wh-question fall. Slightly slower implied pace.",
   },
   executive: {
     id: "executive",

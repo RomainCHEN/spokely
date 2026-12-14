@@ -6,14 +6,14 @@ import { fallbackGroups } from "../../src/lib/score/fallback";
 import { tokenizeScript } from "../../src/lib/score/tokenize";
 import type { Score } from "../../src/lib/score/types";
 
-/** A realistic long sheet: 8 source paragraphs, 4 sentences each, 72 groups. */
+/** A realistic long sheet: 12 source paragraphs, 4 sentences each, 48 sentence lines. */
 const SENTENCES = [
   "Most of us can write the words before we stand up to speak.",
   "The hard part is the delivery when the room goes quiet.",
   "We are not here to erase your accent or your history.",
   "We are here to shape the line and keep the thought whole.",
 ];
-const LONG_SCRIPT = Array.from({ length: 8 }, () => SENTENCES.join(" ")).join("\n\n");
+const LONG_SCRIPT = Array.from({ length: 12 }, () => SENTENCES.join(" ")).join("\n\n");
 
 function paragraphOf(script: string, index: number) {
   const tokens = tokenizeScript(script).chunks.flatMap((chunk) => chunk.tokens);
@@ -21,7 +21,7 @@ function paragraphOf(script: string, index: number) {
 }
 
 const LONG_SCORE = buildScore(
-  Array.from({ length: 8 }, (_, index) => paragraphOf(SENTENCES.join(" "), index)),
+  Array.from({ length: 12 }, (_, index) => paragraphOf(SENTENCES.join(" "), index)),
   "clear",
   "us",
 );
@@ -101,7 +101,7 @@ function pdfPageCount(pdf: Buffer): number {
 
 test("print contract: long scores paginate on a clean full-width sheet with no screen chrome", async ({ page }) => {
   await scored(page, LONG_SCORE, LONG_SCRIPT);
-  await expect(page.locator(".score-line")).toHaveCount(72);
+  await expect(page.locator(".score-line")).toHaveCount(48);
 
   // A4's printable width at 96 dpi with the 14 mm side margins in globals.css.
   await page.setViewportSize({ width: 688, height: 1123 });
@@ -166,7 +166,7 @@ test("print contract: long scores paginate on a clean full-width sheet with no s
   const pdf = await page.pdf({ format: "A4", printBackground: true, preferCSSPageSize: true });
   expect(pdf.byteLength).toBeGreaterThan(10_000);
   const pages = pdfPageCount(pdf);
-  // 72 groups at 12 pt / 1.65 on A4: the old layout squeezed the score into
+  // 48 sentence lines at 12 pt / 1.65 on A4: the old layout squeezed the score into
   // the sidebar column; a full-width sheet needs three pages.
   expect(pages).toBeGreaterThanOrEqual(3);
   expect(pages).toBeLessThanOrEqual(5);
