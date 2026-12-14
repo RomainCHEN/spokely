@@ -24,7 +24,7 @@ export function VoiceMenu({ value, onChange }: { value: TtsVoice; onChange: (voi
       }}
     >
       <summary
-        className={buttonClass("secondary", "sm", "h-12 cursor-pointer list-none gap-2 whitespace-nowrap sm:h-11")}
+        className={buttonClass("secondary", "sm", "h-11 cursor-pointer list-none gap-2 whitespace-nowrap")}
         aria-label={`${c.voiceModel}: ${c.voices[value]}`}
         title={c.voiceHint}
       >

@@ -1085,9 +1085,9 @@ export function StudioClient() {
                   {shownScore ? c.scoreTitle : c.emptyTitle}
                 </h2>
               </div>
-              <div className="no-print flex flex-wrap items-center justify-end gap-1.5 sm:gap-2">
+              <div className="score-actions no-print flex flex-wrap items-center justify-end gap-2">
                 {phase === "scoring" ? (
-                  <span className="hidden h-9 items-center gap-2 rounded-full border border-rule bg-paper px-4 text-[11px] text-muted sm:inline-flex">
+                  <span className="hidden h-11 items-center gap-2 rounded-full border border-rule bg-paper px-4 text-[11px] text-muted sm:inline-flex">
                     <Loader2 size={13} className="animate-spin" />
                     {c.scoring} {partial.size}/{meta.total || "…"}
                     <button type="button" onClick={stop} className="underline decoration-rule underline-offset-2 hover:text-ink">
@@ -1104,7 +1104,7 @@ export function StudioClient() {
                       className={buttonClass(
                         step === "listen" ? "primary" : "secondary",
                         "sm",
-                        "h-12 shrink-0 gap-2 whitespace-nowrap sm:h-11",
+                        "h-11 shrink-0 gap-2 whitespace-nowrap",
                       )}
                       aria-label={
                         playingGroup === "full"
@@ -1143,7 +1143,7 @@ export function StudioClient() {
                     <button
                       type="button"
                       onClick={() => setSpeed((current) => nextPlaybackSpeed(current))}
-                      className={buttonClass("secondary", "sm", "h-11 shrink-0 gap-1.5 whitespace-nowrap tabular-nums")}
+                      className={buttonClass("secondary", "sm", "h-11 shrink-0 gap-2 whitespace-nowrap tabular-nums")}
                       aria-label={`${t.score.playbackSpeed}: ${formatPlaybackSpeed(speed)}`}
                       title={t.score.playbackSpeed}
                     >
@@ -1153,7 +1153,7 @@ export function StudioClient() {
                     <button
                       type="button"
                       onClick={() => setRehearsal(true)}
-                      className={buttonClass(step === "rehearse" ? "primary" : "secondary", "sm", "h-12 gap-2 sm:h-11")}
+                      className={buttonClass(step === "rehearse" ? "primary" : "secondary", "sm", "h-11 gap-2")}
                     >
                       <MonitorPlay size={14} /> {c.rehearse}
                     </button>
@@ -1205,7 +1205,7 @@ export function StudioClient() {
               </div>
 
               {shownScore ? (
-                <div className="score-toolbar no-print grid gap-3 rounded-t-2xl border-b border-rule bg-paper/40 px-4 py-3 sm:flex sm:flex-wrap sm:items-center sm:justify-between">
+                <div className="score-toolbar no-print grid gap-2 rounded-t-2xl border-b border-rule bg-paper/40 px-4 py-3 sm:flex sm:flex-wrap sm:items-center sm:justify-between">
                   <div className="flex items-center gap-3">
                     <div className="view-switch flex h-11 items-center rounded-full border border-rule bg-paper-raise p-[3px]">
                       {(["score", "plain"] as const).map((mode) => (
