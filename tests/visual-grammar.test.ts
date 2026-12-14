@@ -461,7 +461,7 @@ describe("legend and onboarding describe what is drawn", () => {
 
   it("onboarding names the marks in English", () => {
     for (const text of [COPY.en.studio.onboardingBody, COPY.en.studio.onboardingBodyCompact]) {
-      for (const pattern of [/nucleus/i, /contour/i, /anchor/i, /weak/i, /arcs?/i, /‿/, /pause/i, /\?/]) {
+      for (const pattern of [/nucleus/i, /contour/i, /anchor/i, /weak/i, /arcs?/i, /‿/, /bar/i, /breath/i, /One line per sentence/, /\?/]) {
         expect(text).toMatch(pattern);
       }
       expect(text).not.toMatch(/gr[ae]y/i);
@@ -471,7 +471,7 @@ describe("legend and onboarding describe what is drawn", () => {
   it("onboarding names the marks in Chinese, with 标注 and without the retired nouns", () => {
     expect(COPY.zh.studio.onboardingTitle).toContain("标注");
     for (const text of [COPY.zh.studio.onboardingBody, COPY.zh.studio.onboardingBodyCompact]) {
-      for (const pattern of [/调核/, /语调线/, /次峰/, /读轻/, /连读/, /‿/, /停顿/, /小问号/]) {
+      for (const pattern of [/调核/, /语调线/, /次峰/, /读轻/, /连读/, /‿/, /竖线/, /换气/, /一句话一行/, /小问号/]) {
         expect(text).toMatch(pattern);
       }
       expect(text).not.toMatch(/灰色|谱面|韵律谱/);

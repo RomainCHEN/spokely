@@ -100,9 +100,18 @@ export function Legend({ compact = false, entries }: { compact?: boolean; entrie
       ) : null}
       {shown("pause") ? (
         <Cell label={t.legend.pause}>
-          <svg width="30" height="24" viewBox="0 0 30 24" fill="none" className="text-ink-soft">
-            <path d="M2 2 H24 M2 6 H28 M2 13 H20 M2 22 H26" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
-          </svg>
+          {/* The same faint bar the score draws between two thought groups. */}
+          <span>
+            <span className="score-token" data-stress="1">
+              word
+            </span>
+            <span className="score-gap" data-pause="micro" aria-hidden="true">
+              <i />
+            </span>
+            <span className="score-token" data-stress="1">
+              word
+            </span>
+          </span>
         </Cell>
       ) : null}
       {shown("uncertain") ? (
