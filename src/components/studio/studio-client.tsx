@@ -882,15 +882,15 @@ export function StudioClient() {
                 maxLength={14000}
                 spellCheck
                 placeholder={c.placeholder}
-                className="mt-3 min-h-[210px] w-full resize-y rounded-lg border border-transparent bg-transparent px-0 py-1 text-[15px] leading-[1.7] text-ink placeholder:text-muted focus:border-transparent focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent focus-visible:outline-offset-2"
+                className="mt-3 min-h-[210px] w-full resize-y rounded-xl border border-transparent bg-transparent px-0 py-1 text-[15px] leading-[1.7] text-ink placeholder:text-muted focus:border-transparent focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent focus-visible:outline-offset-2"
               />
               {showShortHint ? (
-                <p className="mt-1 rounded-md bg-paper px-2 py-1.5 text-[11px] leading-relaxed text-muted">
+                <p className="mt-1 rounded-xl bg-paper px-3 py-2 text-[11px] leading-relaxed text-muted">
                   {scriptLooksChinese ? c.englishHint : c.tooShort}
                 </p>
               ) : null}
               {tooLong ? (
-                <p className="mt-1 rounded-md bg-accent-soft/50 px-2 py-1.5 text-[11px] text-accent-ink">
+                <p className="mt-1 rounded-xl bg-accent-soft/50 px-3 py-2 text-[11px] text-accent-ink">
                   {c.tooLong}
                 </p>
               ) : null}
@@ -915,19 +915,19 @@ export function StudioClient() {
                 <button
                   type="button"
                   onClick={() => void handleScore(true)}
-                  className="mt-2 flex min-h-9 w-full items-center justify-center gap-1.5 text-[11px] font-medium text-muted transition hover:text-accent-ink"
+                  className="mt-2 flex h-9 w-full items-center justify-center gap-2 rounded-full text-[11px] font-medium text-muted transition hover:text-accent-ink"
                 >
                   <Shuffle size={11} /> {c.anotherReading}
                 </button>
               ) : (
-                <p className="mt-2.5 text-center text-[11px] leading-relaxed text-muted">
+                <p className="mt-2 text-center text-[11px] leading-relaxed text-muted">
                   {c.latency}{" "}
                   <Link href="/privacy" className="underline decoration-rule underline-offset-2 hover:text-ink">
                     {c.privacyLink}
                   </Link>
                 </p>
               )}
-              <div className="mt-3 flex flex-wrap items-center gap-1.5 border-t border-rule/70 pt-3">
+              <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-rule/70 pt-3">
                 {SAMPLES.map((sample) => (
                   <button
                     key={sample.id}
@@ -935,7 +935,7 @@ export function StudioClient() {
                     title={lang === "zh" ? sample.hintZh : sample.hint}
                     disabled={phase === "scoring"}
                     onClick={() => replaceScript(sample.script)}
-                    className="min-h-9 rounded-full border border-rule px-2.5 py-1 text-[11px] text-ink-soft transition hover:border-ink hover:bg-paper disabled:opacity-40"
+                    className="inline-flex h-9 items-center rounded-full border border-rule px-3 text-[11px] text-ink-soft transition hover:border-ink hover:bg-paper disabled:opacity-40"
                   >
                     {lang === "zh" ? sample.labelZh : sample.label}
                   </button>
@@ -956,7 +956,7 @@ export function StudioClient() {
               </div>
 
               <details className="group mt-3 border-t border-rule/70 pt-3">
-                <summary className="flex min-h-10 cursor-pointer list-none items-center justify-between gap-3 text-[11px] font-medium text-muted transition hover:text-ink">
+                <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 rounded-xl text-[11px] font-medium text-muted transition hover:text-ink">
                   <span>{c.finePrint}</span>
                   <span className="flex items-center gap-2 font-mono text-[9px] uppercase tracking-[0.08em]">
                     {accent === "us" ? c.us : c.uk}{deep ? ` · ${c.deepRead}` : ""}
@@ -966,7 +966,7 @@ export function StudioClient() {
                 <div className="mt-3 space-y-3">
                   <div className="flex items-center justify-between gap-3">
                     <p className="text-[12px] font-medium text-ink">{c.accentModel}</p>
-                    <div className="flex rounded-full border border-rule p-0.5">
+                    <div className="flex h-11 items-center rounded-full border border-rule p-[3px]">
                       {ACCENTS.map((value) => (
                         <button
                           key={value}
@@ -975,8 +975,8 @@ export function StudioClient() {
                           disabled={phase === "scoring"}
                           aria-pressed={accent === value}
                           className={cn(
-                            "h-6 rounded-full px-2.5 font-mono text-[9px] uppercase tracking-wider transition",
-                            accent === value ? "bg-ink text-paper" : "text-muted hover:text-ink",
+                            "h-9 rounded-full px-3 font-mono text-[11px] uppercase leading-none tracking-[0.08em] transition-colors",
+                            accent === value ? "bg-ink/90 text-paper" : "text-muted hover:text-ink",
                           )}
                         >
                           {value === "us" ? c.us : c.uk}
@@ -1037,7 +1037,7 @@ export function StudioClient() {
               <button
                 type="button"
                 onClick={reset}
-                className="inline-flex min-h-9 items-center gap-1.5 px-1 text-[11px] text-muted transition hover:text-accent-ink"
+                className="inline-flex h-9 items-center gap-2 rounded-full px-1 text-[11px] text-muted transition hover:text-accent-ink"
               >
                 <Trash2 size={12} /> {c.clearSession}
               </button>
