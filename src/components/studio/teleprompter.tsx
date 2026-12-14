@@ -481,7 +481,7 @@ export function Teleprompter({
       aria-modal="true"
       aria-label={tp.rehearsal}
     >
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/10 px-3 py-2.5 sm:px-5">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/10 px-3 py-2 sm:px-6">
         <div className="hidden items-center gap-3 sm:flex">
           <span className="font-mono text-[10px] uppercase tracking-[0.18em] text-white/65">{tp.rehearsal}</span>
           <span className="hidden text-[11px] text-white/55 sm:inline">{tp.keyboard}</span>
@@ -542,7 +542,7 @@ export function Teleprompter({
             >
               <Plus size={15} />
             </button>
-            <label className="flex items-center gap-1 pl-1 font-mono text-[11px] text-white/55">
+            <label className="flex items-center gap-2 pl-1 font-mono text-[11px] leading-none text-white/55">
               <input
                 type="text"
                 inputMode="numeric"
@@ -651,7 +651,7 @@ export function Teleprompter({
             ref={startRef}
             type="button"
             onClick={toggle}
-            className="hidden h-9 items-center gap-2 rounded-full bg-paper px-4 text-[12px] font-medium text-ink transition hover:bg-accent hover:text-white sm:inline-flex"
+            className="hidden h-9 items-center gap-2 rounded-full bg-paper px-4 text-[12px] font-medium leading-none text-ink transition hover:bg-accent hover:text-white sm:inline-flex"
           >
             {playing ? <Pause size={14} /> : <Play size={14} />}
             {playing ? tp.pause : tp.start}
@@ -740,7 +740,7 @@ export function Teleprompter({
               <button
                 type="button"
                 onClick={onDismissNotice}
-                className="tp-button -my-1.5 -mr-2 h-8 min-w-8 shrink-0"
+                className="tp-button -my-2 -mr-2 shrink-0"
                 aria-label={t.studio.dismiss}
               >
                 <X size={14} />
