@@ -23,11 +23,7 @@ export function LayerToggles({
     { key: "pauses", label: t.legend.pause, glyph: "··", title: t.studio.layerTips.pauses },
   ];
   return (
-    <div
-      role="group"
-      className="flex w-full min-w-0 flex-wrap items-center gap-1 pb-1"
-      aria-label={t.studio.layerGroup}
-    >
+    <div role="group" className="flex w-full min-w-0 flex-wrap items-center gap-2" aria-label={t.studio.layerGroup}>
       {layers.map((layer) => {
         const active = value[layer.key];
         return (
@@ -39,14 +35,15 @@ export function LayerToggles({
             disabled={disabled}
             onClick={() => onChange({ ...value, [layer.key]: !active })}
             className={cn(
-              "inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full border px-2.5 font-mono text-[10px] uppercase tracking-[0.08em] transition",
+              // Both states keep the same 1 px border, so toggling never changes the width.
+              "layer-toggle inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full border px-3 font-mono text-[11px] uppercase leading-none tracking-[0.08em] transition-colors",
               active
-                ? "border-ink/20 bg-ink text-paper"
+                ? "border-transparent bg-ink/90 text-paper"
                 : "border-rule bg-transparent text-muted hover:border-muted hover:text-ink",
               disabled && "cursor-not-allowed opacity-40",
             )}
           >
-            <span className="text-[11px] leading-none" aria-hidden="true">
+            <span className="inline-flex w-[1.1em] shrink-0 justify-center" aria-hidden="true">
               {layer.glyph}
             </span>
             {layer.label}

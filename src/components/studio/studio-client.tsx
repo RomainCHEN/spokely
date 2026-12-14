@@ -30,6 +30,7 @@ import { studioStep } from "@/lib/studio-steps";
 import Link from "next/link";
 import { PresetBasis, PresetPicker } from "@/components/studio/preset-picker";
 import { LayerToggles } from "@/components/studio/layer-toggles";
+import { CollapsePanel } from "@/components/studio/collapse-panel";
 import { ExportMenu } from "@/components/studio/export-menu";
 import { VoiceMenu } from "@/components/studio/voice-menu";
 import { Teleprompter } from "@/components/studio/teleprompter";
@@ -1204,9 +1205,9 @@ export function StudioClient() {
               </div>
 
               {shownScore ? (
-                <div className="no-print grid gap-3 rounded-t-2xl border-b border-rule bg-paper/40 px-4 py-3 sm:flex sm:flex-wrap sm:items-center sm:justify-between">
+                <div className="score-toolbar no-print grid gap-3 rounded-t-2xl border-b border-rule bg-paper/40 px-4 py-3 sm:flex sm:flex-wrap sm:items-center sm:justify-between">
                   <div className="flex items-center gap-3">
-                    <div className="flex rounded-full border border-rule bg-paper-raise p-0.5">
+                    <div className="view-switch flex h-11 items-center rounded-full border border-rule bg-paper-raise p-[3px]">
                       {(["score", "plain"] as const).map((mode) => (
                         <button
                           key={mode}
@@ -1214,8 +1215,8 @@ export function StudioClient() {
                           onClick={() => setView(mode)}
                           aria-pressed={view === mode}
                           className={cn(
-                            "h-8 rounded-full px-3 font-mono text-[9px] uppercase tracking-[0.1em] transition",
-                            view === mode ? "bg-ink text-paper" : "text-muted hover:text-ink",
+                            "h-9 rounded-full px-3 font-mono text-[11px] uppercase leading-none tracking-[0.08em] transition-colors",
+                            view === mode ? "bg-ink/90 text-paper" : "text-muted hover:text-ink",
                           )}
                         >
                           {mode === "score" ? c.scoreTab : c.plainTab}
@@ -1232,7 +1233,7 @@ export function StudioClient() {
                       <button
                         type="button"
                         onClick={() => setLayers({ ...layers, weak: true, links: true })}
-                        className="hidden h-7 items-center gap-1 rounded-full border border-accent/30 bg-accent-soft/40 px-2.5 font-mono text-[9px] uppercase tracking-[0.08em] text-accent-ink transition hover:border-accent sm:inline-flex"
+                        className="hidden h-11 items-center gap-1 rounded-full border border-accent/30 bg-accent-soft/40 px-3.5 font-mono text-[11px] uppercase leading-none tracking-[0.08em] text-accent-ink transition hover:border-accent sm:inline-flex"
                       >
                         {c.addFlow}
                       </button>
@@ -1263,9 +1264,13 @@ export function StudioClient() {
                 </div>
               ) : null}
               {shownScore ? (
-                <div id="layer-panel" hidden={!layersOpen} className="no-print border-b border-rule bg-paper/40 px-4 pb-3">
-                  <LayerToggles value={layers} onChange={setLayers} disabled={view === "plain"} />
-                </div>
+                <CollapsePanel id="layer-panel" open={layersOpen} className="no-print border-b border-rule bg-paper/40">
+                  {/* Same side padding as the toolbar above, so the first switch
+                      lines up with the Score/Plain frame. */}
+                  <div className="px-4 py-3">
+                    <LayerToggles value={layers} onChange={setLayers} disabled={view === "plain"} />
+                  </div>
+                </CollapsePanel>
               ) : null}
 
               <div className="print-sheet-body px-5 py-6 sm:px-8 sm:py-8 lg:px-10 lg:py-10">
