@@ -865,7 +865,7 @@ export function StudioClient() {
         <StepBar current={step} />
 
         <div className="studio-layout grid gap-6 lg:grid-cols-[370px_minmax(0,1fr)] xl:grid-cols-[405px_minmax(0,1fr)]">
-          <aside className="no-print space-y-4 lg:sticky lg:top-[88px] lg:max-h-[calc(100dvh-7rem)] lg:self-start lg:overflow-y-auto lg:overscroll-contain lg:pb-3 lg:[scrollbar-gutter:stable]">
+          <aside className="no-print space-y-4 lg:sticky lg:top-[88px] lg:max-h-[calc(100dvh-7rem)] lg:self-start lg:overflow-y-auto lg:overscroll-contain lg:pb-4 lg:[scrollbar-gutter:stable]">
             <section className="rounded-2xl border border-rule bg-paper-raise p-4 shadow-paper">
               <div className="flex items-center justify-between">
                 <label htmlFor="script" className="font-mono text-[10px] uppercase tracking-[0.16em] text-ink">
@@ -1205,7 +1205,7 @@ export function StudioClient() {
               </div>
 
               {shownScore ? (
-                <div className="score-toolbar no-print grid gap-2 rounded-t-2xl border-b border-rule bg-paper/40 px-4 py-3 sm:flex sm:flex-wrap sm:items-center sm:justify-between">
+                <div className="score-toolbar no-print grid gap-2 rounded-t-2xl border-b border-rule bg-paper/40 px-4 py-3 sm:flex sm:px-8 sm:flex-wrap sm:items-center sm:justify-between">
                   <div className="flex items-center gap-3">
                     <div className="view-switch flex h-11 items-center rounded-full border border-rule bg-paper-raise p-[3px]">
                       {(["score", "plain"] as const).map((mode) => (
@@ -1267,7 +1267,7 @@ export function StudioClient() {
                 <CollapsePanel id="layer-panel" open={layersOpen} className="no-print border-b border-rule bg-paper/40">
                   {/* Same side padding as the toolbar above, so the first switch
                       lines up with the Score/Plain frame. */}
-                  <div className="px-4 py-3">
+                  <div className="px-4 py-3 sm:px-8">
                     <LayerToggles value={layers} onChange={setLayers} disabled={view === "plain"} />
                   </div>
                 </CollapsePanel>
