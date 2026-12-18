@@ -1,11 +1,11 @@
-import { callDeepSeek } from "@/lib/ai/deepseek";
-import { UsageTally, type UsageSummary } from "@/lib/ai/usage";
+import { callDeepSeek, strictToolsEnabled, type DeepSeekOptions } from "@/lib/ai/deepseek";
+import { UsageTally, type CallKind, type UsageSummary } from "@/lib/ai/usage";
 import { fallbackGroups } from "./fallback";
 import { normalizePlan } from "./normalize";
 import { buildStats, mergeParagraphs } from "./assemble";
 import { buildReviewSystemPrompt, buildReviewUserPrompt, buildSystemPrompt, buildUserPrompt } from "./prompt";
 import { getPreset } from "./presets";
-import { parseRawPlan, PlanParseError, type RawGroup } from "./schema";
+import { parsePlanResponse, PLAN_TOOL, PlanParseError, type RawGroup, type RawPlan } from "./schema";
 import { isWeakable } from "./lexicon";
 import type { ScriptChunk } from "./tokenize";
 import { tokenizeScript } from "./tokenize";
@@ -88,6 +88,21 @@ function draftFromGroups(groups: ParagraphScore["groups"]): RawGroup[] {
   });
 }
 
+/**
+ * One plan request. With DEEPSEEK_STRICT_TOOLS=1 the model answers through the
+ * strict `submit_plan` function; otherwise as a `json_object`. Both results
+ * pass the same zod validation before normalize and audit see them.
+ */
+async function requestPlan(
+  options: Omit<DeepSeekOptions, "tool">,
+  kind: CallKind,
+  tally: UsageTally,
+): Promise<{ plan: RawPlan }> {
+  const result = await callDeepSeek({ ...options, tool: strictToolsEnabled() ? PLAN_TOOL : undefined });
+  tally.record(kind, result.usage);
+  return { plan: parsePlanResponse(result) };
+}
+
 async function annotateChunk(
   chunk: ScriptChunk,
   preset: string,
@@ -128,17 +143,21 @@ async function annotateChunk(
   const primaryTimeoutMs = Math.max(4_000, Math.min(deep ? 45_000 : 20_000, remainingAtStart - 3_000));
   const primaryAttempts = remainingAtStart < 15_000 ? 1 : undefined;
   try {
-    const result = await callDeepSeek({
-      system,
-      user,
-      signal,
-      deep,
-      temperature: variation ? 0.72 : 0.1,
-      timeoutMs: primaryTimeoutMs,
-      attempts: primaryAttempts,
-    });
-    tally.record("annotate", result.usage);
-    const raw = parseRawPlan(result.content);
+    const result = await requestPlan(
+      {
+        system,
+        user,
+        signal,
+        deep,
+        reasoningEffort: deep ? "low" : undefined,
+        temperature: variation ? 0.72 : 0.1,
+        timeoutMs: primaryTimeoutMs,
+        attempts: primaryAttempts,
+      },
+      "annotate",
+      tally,
+    );
+    const raw = result.plan;
     const normalized = normalizePlan(raw.groups, chunk.tokens, normalizeOptions);
     let groups = normalized.groups;
     let issues = auditGroups(groups);
@@ -148,16 +167,19 @@ async function annotateChunk(
       try {
         const reviewRemaining = deadline - Date.now();
         const reviewTimeoutMs = Math.max(3_000, Math.min(13_000, reviewRemaining - 4_000));
-        const reviewed = await callDeepSeek({
-          system: buildReviewSystemPrompt(),
-          user: buildReviewUserPrompt(chunk, context, { groups: draftFromGroups(groups) }, issues),
-          signal,
-          temperature: pass === 0 ? 0.15 : 0.1,
-          timeoutMs: reviewTimeoutMs,
-          attempts: 1,
-        });
-        tally.record("review", reviewed.usage);
-        const reviewedRaw = parseRawPlan(reviewed.content);
+        const reviewed = await requestPlan(
+          {
+            system: buildReviewSystemPrompt(),
+            user: buildReviewUserPrompt(chunk, context, { groups: draftFromGroups(groups) }, issues),
+            signal,
+            temperature: pass === 0 ? 0.15 : 0.1,
+            timeoutMs: reviewTimeoutMs,
+            attempts: 1,
+          },
+          "review",
+          tally,
+        );
+        const reviewedRaw = reviewed.plan;
         const reviewedPlan = normalizePlan(reviewedRaw.groups, chunk.tokens, normalizeOptions);
         const remaining = auditGroups(reviewedPlan.groups);
         if (remaining.length < issues.length) {
@@ -193,16 +215,19 @@ async function annotateChunk(
       try {
         const retryRemaining = deadline - Date.now();
         const retryTimeoutMs = Math.max(3_000, Math.min(15_000, retryRemaining - 3_000));
-        const retry = await callDeepSeek({
-          system,
-          user: `${user}\n\nReturn only the JSON object. Do not wrap it in prose or markdown.`,
-          signal,
-          temperature: 0.2,
-          timeoutMs: retryTimeoutMs,
-          attempts: 1,
-        });
-        tally.record("annotate-retry", retry.usage);
-        const raw = parseRawPlan(retry.content);
+        const retry = await requestPlan(
+          {
+            system,
+            user: `${user}\n\nReturn only the JSON object. Do not wrap it in prose or markdown.`,
+            signal,
+            temperature: 0.2,
+            timeoutMs: retryTimeoutMs,
+            attempts: 1,
+          },
+          "annotate-retry",
+          tally,
+        );
+        const raw = retry.plan;
         const normalized = normalizePlan(raw.groups, chunk.tokens, normalizeOptions);
         return {
           index: chunk.index,
