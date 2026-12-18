@@ -30,8 +30,16 @@ export type AnnotationEvent =
       stats: ScoreStats;
       fallbacks: number;
       elapsedMs: number;
-      /** Provider calls and prompt-cache tokens by call kind. The route logs it and strips it before streaming. */
-      usage?: UsageSummary;
+      /**
+       * Server-only run details. The route logs them and strips them before
+       * the event reaches the client.
+       */
+      server?: {
+        /** Provider calls and prompt-cache tokens by call kind. */
+        usage: UsageSummary;
+        /** Whether the whole-script context brief was available to every chunk. */
+        contextBrief: boolean;
+      };
     }
   | { type: "error"; message: string; code?: string };
 
@@ -330,6 +338,6 @@ export async function* annotateScript(options: AnnotateOptions): AsyncGenerator<
     stats: buildStats(mergeParagraphs(paragraphsOut)),
     fallbacks,
     elapsedMs: Date.now() - started,
-    usage: tally.summary(),
+    server: { usage: tally.summary(), contextBrief: brief !== null },
   };
 }
