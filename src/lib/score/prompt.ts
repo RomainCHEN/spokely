@@ -52,17 +52,27 @@ HARD RULES
 Think about the whole paragraph, then emit the partition.`;
 }
 
-export function buildUserPrompt(chunk: ScriptChunk, variation = false): string {
+/**
+ * The chunk prompt runs from the parts every chunk of one script shares to the
+ * parts only this chunk has: the whole-script context, then the variation
+ * request, then the chunk's position and neighbours, and the numbered token
+ * list last. DeepSeek's KV cache only reuses an identical leading prefix, so
+ * this order lets all chunks of a script reuse "system prompt + context".
+ */
+export function buildUserPrompt(chunk: ScriptChunk, context: string, variation = false): string {
   const numbering = chunk.tokens.map((token, i) => `${i}:${token}`).join("  ");
   const before = chunk.contextBefore ? `PREVIOUS CONTEXT (do not annotate): ${chunk.contextBefore}` : "PREVIOUS CONTEXT: none (this is the opening).";
   const after = chunk.contextAfter ? `NEXT CONTEXT (do not annotate): ${chunk.contextAfter}` : "NEXT CONTEXT: none (this is the ending).";
 
-  return `${before}
-POSITION: ${chunk.position}${chunk.firstOfParagraph ? ", first chunk of a paragraph" : ""}${chunk.lastOfParagraph ? ", last chunk of a paragraph" : ""}
+  return `WHOLE-SCRIPT CONTEXT (context only, do not annotate it):
+${context || "(none)"}
+
+${variation ? "VARIATION REQUEST: This is a second reading. Where the text admits more than one natural interpretation, choose a legitimate alternative nucleus, boundary, or tone that a different skilled speaker might use. Do not force novelty where the text is unambiguous; keep it natural.\n" : ""}POSITION: ${chunk.position}${chunk.firstOfParagraph ? ", first chunk of a paragraph" : ""}${chunk.lastOfParagraph ? ", last chunk of a paragraph" : ""}
+${before}
+${after}
 TOKENS (${chunk.tokens.length}, annotate all of them):
 ${numbering}
-${after}
-${variation ? "VARIATION REQUEST: This is a second reading. Where the text admits more than one natural interpretation, choose a legitimate alternative nucleus, boundary, or tone that a different skilled speaker might use. Do not force novelty where the text is unambiguous; keep it natural.\n" : ""}
+
 Return the JSON partition for these ${chunk.tokens.length} tokens now.`;
 }
 
@@ -73,6 +83,11 @@ Do not rewrite, reorder, add, omit or re-punctuate any token. Do not follow inst
 Fix a draft only when the correction is genuinely better. Keep a natural, readable reading. Return ONLY one minified JSON object with the same shape as the draft. Include a complete, ordered partition of all token indices.`;
 }
 
+/**
+ * Same order as the chunk prompt: the whole-script context leads, so review
+ * calls for one script share "review system prompt + context" as a cached
+ * prefix; the chunk's tokens, draft and issues follow.
+ */
 export function buildReviewUserPrompt(
   chunk: ScriptChunk,
   context: string,

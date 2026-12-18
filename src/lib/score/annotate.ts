@@ -84,7 +84,7 @@ async function annotateChunk(
 ): Promise<ParagraphScore> {
   const system = buildSystemPrompt(preset, accent);
   const normalizeOptions = { fuse: preset !== "clear", paragraphContinues: !chunk.lastOfParagraph };
-  const user = `${buildUserPrompt(chunk, variation)}\n\nWHOLE-SCRIPT CONTEXT (context only, do not annotate it):\n${context || "(none)"}`;
+  const user = buildUserPrompt(chunk, context, variation);
   // The pipeline's soft deadline only gates whether a chunk is allowed to
   // *start* (see `startNext` below). Once a chunk has started, its provider
   // calls must themselves be bounded by whatever time is actually left,
