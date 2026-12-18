@@ -6,6 +6,7 @@ import { ACCENTS } from "@/lib/score/types";
 import { tokenizeScript } from "@/lib/score/tokenize";
 import { checkRateLimit, clientIp } from "@/lib/rate-limit";
 import { isCrossSiteBrowserRequest } from "@/lib/origin-guard";
+import { formatUsage } from "@/lib/ai/usage";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
@@ -83,6 +84,12 @@ export async function POST(request: NextRequest) {
           variation,
           signal: abort.signal,
         })) {
+          if (event.type === "done") {
+            const { usage, ...visible } = event;
+            if (usage) console.info(`[annotate] ${formatUsage(usage)}`);
+            send(visible);
+            continue;
+          }
           send(event);
         }
       } catch (error) {

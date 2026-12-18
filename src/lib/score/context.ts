@@ -1,4 +1,5 @@
 import { callDeepSeek } from "@/lib/ai/deepseek";
+import type { UsageTally } from "@/lib/ai/usage";
 
 export interface ContextBrief {
   genre: string;
@@ -95,6 +96,7 @@ export async function buildScriptContext(
   preset: string,
   accent: string,
   signal?: AbortSignal,
+  tally?: UsageTally,
 ): Promise<ContextBrief | null> {
   const key = `${preset}|${accent}|${script}`;
   const cached = cache.get(key);
@@ -108,6 +110,7 @@ export async function buildScriptContext(
       timeoutMs: 15_000,
       attempts: 1,
     });
+    tally?.record("context", result.usage);
     const parsed = parseBrief(result.content);
     if (!parsed) return null;
     if (cache.size >= MAX_CACHE) {

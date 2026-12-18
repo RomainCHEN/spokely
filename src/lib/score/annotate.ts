@@ -1,4 +1,5 @@
 import { callDeepSeek } from "@/lib/ai/deepseek";
+import { UsageTally, type UsageSummary } from "@/lib/ai/usage";
 import { fallbackGroups } from "./fallback";
 import { normalizePlan } from "./normalize";
 import { buildStats, mergeParagraphs } from "./assemble";
@@ -24,7 +25,14 @@ export type AnnotationEvent =
       warning?: string;
       total: number;
     }
-  | { type: "done"; stats: ScoreStats; fallbacks: number; elapsedMs: number }
+  | {
+      type: "done";
+      stats: ScoreStats;
+      fallbacks: number;
+      elapsedMs: number;
+      /** Provider calls and prompt-cache tokens by call kind. The route logs it and strips it before streaming. */
+      usage?: UsageSummary;
+    }
   | { type: "error"; message: string; code?: string };
 
 export interface AnnotateOptions {
@@ -80,6 +88,7 @@ async function annotateChunk(
   variation: boolean,
   context: string,
   deadline: number,
+  tally: UsageTally,
   signal?: AbortSignal,
 ): Promise<ParagraphScore> {
   const system = buildSystemPrompt(preset, accent);
@@ -120,6 +129,7 @@ async function annotateChunk(
       timeoutMs: primaryTimeoutMs,
       attempts: primaryAttempts,
     });
+    tally.record("annotate", result.usage);
     const raw = parseRawPlan(result.content);
     const normalized = normalizePlan(raw.groups, chunk.tokens, normalizeOptions);
     let groups = normalized.groups;
@@ -138,6 +148,7 @@ async function annotateChunk(
           timeoutMs: reviewTimeoutMs,
           attempts: 1,
         });
+        tally.record("review", reviewed.usage);
         const reviewedRaw = parseRawPlan(reviewed.content);
         const reviewedPlan = normalizePlan(reviewedRaw.groups, chunk.tokens, normalizeOptions);
         const remaining = auditGroups(reviewedPlan.groups);
@@ -182,6 +193,7 @@ async function annotateChunk(
           timeoutMs: retryTimeoutMs,
           attempts: 1,
         });
+        tally.record("annotate-retry", retry.usage);
         const raw = parseRawPlan(retry.content);
         const normalized = normalizePlan(raw.groups, chunk.tokens, normalizeOptions);
         return {
@@ -233,11 +245,12 @@ export async function* annotateScript(options: AnnotateOptions): AsyncGenerator<
   };
 
   const deadline = started + (options.deep ? 50_000 : 45_000);
+  const tally = new UsageTally();
   // One whole-script read before chunking: keeps terminology, speaker stance
   // and paragraph movement consistent across independently annotated chunks.
   const brief = options.signal?.aborted
     ? null
-    : await buildScriptContext(options.script, preset.id, options.accent, options.signal);
+    : await buildScriptContext(options.script, preset.id, options.accent, options.signal, tally);
   const context = formatContext(brief);
   const concurrency = Math.max(1, Math.min(options.concurrency ?? 3, 4));
   const buffer = new Map<number, ParagraphScore>();
@@ -260,7 +273,7 @@ export async function* annotateScript(options: AnnotateOptions): AsyncGenerator<
             source: "fallback" as const,
             warning: "Deadline reached; offline rhythm rules used.",
           })
-        : annotateChunk(chunk, preset.id, options.accent, options.deep ?? false, options.variation ?? false, context, deadline, options.signal))
+        : annotateChunk(chunk, preset.id, options.accent, options.deep ?? false, options.variation ?? false, context, deadline, tally, options.signal))
         .then((paragraph) => {
           buffer.set(paragraph.index, paragraph);
           if (paragraph.source === "fallback") fallbacks += 1;
@@ -317,5 +330,6 @@ export async function* annotateScript(options: AnnotateOptions): AsyncGenerator<
     stats: buildStats(mergeParagraphs(paragraphsOut)),
     fallbacks,
     elapsedMs: Date.now() - started,
+    usage: tally.summary(),
   };
 }

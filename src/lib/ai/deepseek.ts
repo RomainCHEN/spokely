@@ -15,6 +15,9 @@ export interface DeepSeekResult {
     prompt_tokens?: number;
     completion_tokens?: number;
     reasoning_tokens?: number;
+    /** Prompt tokens served from DeepSeek's prefix KV cache. */
+    prompt_cache_hit_tokens?: number;
+    prompt_cache_miss_tokens?: number;
   };
   latencyMs: number;
 }
