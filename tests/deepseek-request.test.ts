@@ -95,13 +95,15 @@ describe("readDeepSeekResponse", () => {
 });
 
 describe("strictToolsEnabled", () => {
-  it("is off unless DEEPSEEK_STRICT_TOOLS=1", () => {
+  it("is on by default and off only with DEEPSEEK_STRICT_TOOLS=0", () => {
+    vi.stubEnv("DEEPSEEK_STRICT_TOOLS", undefined);
+    expect(strictToolsEnabled()).toBe(true);
     vi.stubEnv("DEEPSEEK_STRICT_TOOLS", "");
-    expect(strictToolsEnabled()).toBe(false);
-    vi.stubEnv("DEEPSEEK_STRICT_TOOLS", "true");
-    expect(strictToolsEnabled()).toBe(false);
+    expect(strictToolsEnabled()).toBe(true);
     vi.stubEnv("DEEPSEEK_STRICT_TOOLS", "1");
     expect(strictToolsEnabled()).toBe(true);
+    vi.stubEnv("DEEPSEEK_STRICT_TOOLS", "0");
+    expect(strictToolsEnabled()).toBe(false);
   });
 });
 
