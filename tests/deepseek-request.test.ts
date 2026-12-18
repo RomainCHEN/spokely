@@ -104,3 +104,25 @@ describe("strictToolsEnabled", () => {
     expect(strictToolsEnabled()).toBe(true);
   });
 });
+
+describe("where thinking mode is used", () => {
+  it("the whole-script context call thinks at high effort in deep mode only", async () => {
+    const { contextCallOptions } = await import("@/lib/score/context");
+    const deep = buildDeepSeekRequest(contextCallOptions("Hello there.", "clear", "us", true), config).body;
+    expect(deep.thinking).toEqual({ type: "enabled" });
+    expect(deep.reasoning_effort).toBe("high");
+    expect(deep).not.toHaveProperty("temperature");
+    expect(deep.max_tokens).toBe(16000);
+
+    const fast = buildDeepSeekRequest(contextCallOptions("Hello there.", "clear", "us", false), config).body;
+    expect(fast.thinking).toEqual({ type: "disabled" });
+    expect(fast).not.toHaveProperty("reasoning_effort");
+    expect(fast.temperature).toBe(0.2);
+    expect(fast.max_tokens).toBe(6000);
+  });
+
+  it("drops temperature even if a caller passes one with thinking on", () => {
+    const { body } = buildDeepSeekRequest({ ...base, temperature: 0.9, reasoningEffort: "high" }, config);
+    expect(body).not.toHaveProperty("temperature");
+  });
+});

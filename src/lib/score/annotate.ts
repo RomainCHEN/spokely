@@ -149,8 +149,8 @@ async function annotateChunk(
         user,
         signal,
         deep,
-        reasoningEffort: deep ? "low" : undefined,
-        temperature: variation ? 0.72 : 0.1,
+        // Thinking mode ignores temperature, so deep chunks send only the effort.
+        ...(deep ? { reasoningEffort: "low" as const } : { temperature: variation ? 0.72 : 0.1 }),
         timeoutMs: primaryTimeoutMs,
         attempts: primaryAttempts,
       },
@@ -283,7 +283,7 @@ export async function* annotateScript(options: AnnotateOptions): AsyncGenerator<
   // and paragraph movement consistent across independently annotated chunks.
   const brief = options.signal?.aborted
     ? null
-    : await buildScriptContext(options.script, preset.id, options.accent, options.signal, tally);
+    : await buildScriptContext(options.script, preset.id, options.accent, options.signal, tally, options.deep ?? false);
   const context = formatContext(brief);
   const concurrency = Math.max(1, Math.min(options.concurrency ?? 3, 4));
   const buffer = new Map<number, ParagraphScore>();
