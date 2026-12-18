@@ -106,15 +106,19 @@ describe("strictToolsEnabled", () => {
 });
 
 describe("where thinking mode is used", () => {
-  it("the whole-script context call thinks at high effort in deep mode only", async () => {
+  it("the whole-script context call thinks at low effort in deep mode only, with the 15 s timeout", async () => {
     const { contextCallOptions } = await import("@/lib/score/context");
-    const deep = buildDeepSeekRequest(contextCallOptions("Hello there.", "clear", "us", true), config).body;
+    const deepOptions = contextCallOptions("Hello there.", "clear", "us", true);
+    expect(deepOptions.timeoutMs).toBe(15_000);
+    const deep = buildDeepSeekRequest(deepOptions, config).body;
     expect(deep.thinking).toEqual({ type: "enabled" });
-    expect(deep.reasoning_effort).toBe("high");
+    expect(deep.reasoning_effort).toBe("low");
     expect(deep).not.toHaveProperty("temperature");
     expect(deep.max_tokens).toBe(16000);
 
-    const fast = buildDeepSeekRequest(contextCallOptions("Hello there.", "clear", "us", false), config).body;
+    const fastOptions = contextCallOptions("Hello there.", "clear", "us", false);
+    expect(fastOptions.timeoutMs).toBe(15_000);
+    const fast = buildDeepSeekRequest(fastOptions, config).body;
     expect(fast.thinking).toEqual({ type: "disabled" });
     expect(fast).not.toHaveProperty("reasoning_effort");
     expect(fast.temperature).toBe(0.2);
