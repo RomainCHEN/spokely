@@ -1,6 +1,6 @@
 import { endsSentence } from "./speech-units";
 import { splitSentences } from "./tokenize";
-import type { ParagraphScore, ScoreGroup } from "./types";
+import type { ParagraphScore, Score, ScoreGroup } from "./types";
 
 /** One printed line of the score: the thought groups of one sentence or one `;`/`:` clause. */
 export interface SentenceLine {
@@ -55,4 +55,28 @@ export function sentenceLines(paragraph: ParagraphScore): SentenceLine[] {
     offset += 1;
   });
   return lines;
+}
+
+/** Identity of a sentence line: the paragraph and its first group, e.g. `2-0`. */
+export function sentenceLineKey(line: SentenceLine): string {
+  return `${line.paragraphIndex}-${line.startGroup}`;
+}
+
+/**
+ * The sentence lines that thought-group ids (`${paragraph}-${group}`) of
+ * `score` fall on, as keys without repeats, in score order of first mention.
+ */
+export function sentenceLineKeysOf(score: Score, groupIds: readonly string[]): string[] {
+  const keys = new Set<string>();
+  for (const id of groupIds) {
+    const [paragraphIndex, groupIndex] = id.split("-").map(Number);
+    const paragraph = score.paragraphs.find((candidate) => candidate.index === paragraphIndex);
+    if (!paragraph) throw new Error(`group id ${id} names no paragraph of the score`);
+    const line = sentenceLines(paragraph).find(
+      (candidate) => groupIndex >= candidate.startGroup && groupIndex <= candidate.endGroup,
+    );
+    if (!line) throw new Error(`group id ${id} lies on no sentence line`);
+    keys.add(sentenceLineKey(line));
+  }
+  return [...keys];
 }

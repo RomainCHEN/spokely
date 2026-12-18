@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { DEMO_SCORE } from "@/lib/demo";
-import { sentenceLines } from "@/lib/score/sentence-lines";
-import type { ParagraphScore, ScoreGroup } from "@/lib/score/types";
+import { sentenceLineKeysOf, sentenceLines } from "@/lib/score/sentence-lines";
+import type { ParagraphScore, Score, ScoreGroup } from "@/lib/score/types";
 
 function group(text: string): ScoreGroup {
   const words = text.split(" ");
@@ -124,5 +124,32 @@ describe("sentenceLines", () => {
     expect(lines.at(-1)?.endGroup).toBe(body.groups.length - 1);
     expect(lines.length).toBeGreaterThanOrEqual(2);
     lines.slice(1).forEach((line, index) => expect(line.startGroup).toBe(lines[index].endGroup + 1));
+  });
+});
+
+describe("sentenceLineKeysOf", () => {
+  const score = {
+    version: 1,
+    paragraphs: [
+      paragraph(0, ["So today,", "I'll show you", "how it works.", "It takes ten minutes,", "and anyone can learn it."]),
+      paragraph(1, ["Second paragraph here."]),
+    ],
+  } as unknown as Score;
+
+  it("counts a sentence line once when all three of its thought groups are skipped", () => {
+    expect(sentenceLineKeysOf(score, ["0-0", "0-1", "0-2"])).toEqual(["0-0"]);
+  });
+
+  it("counts two lines when the skipped groups belong to two sentence lines", () => {
+    expect(sentenceLineKeysOf(score, ["0-2", "0-3"])).toEqual(["0-0", "0-3"]);
+  });
+
+  it("keeps lines of different paragraphs apart", () => {
+    expect(sentenceLineKeysOf(score, ["0-4", "1-0"])).toEqual(["0-3", "1-0"]);
+  });
+
+  it("throws for a group id outside the score", () => {
+    expect(() => sentenceLineKeysOf(score, ["5-0"])).toThrow();
+    expect(() => sentenceLineKeysOf(score, ["0-9"])).toThrow();
   });
 });

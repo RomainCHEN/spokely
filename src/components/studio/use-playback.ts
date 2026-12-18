@@ -21,6 +21,7 @@ import {
   unavailableIn,
   type UnavailableLines,
 } from "@/lib/score/playback-state";
+import { sentenceLineKeysOf } from "@/lib/score/sentence-lines";
 import type { PresetId } from "@/lib/score/presets";
 import type { TtsProsody } from "@/lib/score/tts-prosody";
 import type { ParagraphScore, Score } from "@/lib/score/types";
@@ -259,6 +260,8 @@ export function usePlayback({ score, preset, voice, speed, fullLineProsody }: Pl
       let fallbackRequests = 0;
       const fallbackPieces = new Set<PlaybackChunk>();
       const playScore = score;
+      // The sentence lines a skipped clip's group ids fall on, for the count in the notice.
+      const lineKeysOf = (groupIds: string[]) => (playScore ? sentenceLineKeysOf(playScore, groupIds) : []);
 
       // Marks or clears score lines whose audio was withheld. A mark stays
       // until that line's audio is verified again or the score changes.
@@ -602,7 +605,7 @@ export function usePlayback({ score, preset, voice, speed, fullLineProsody }: Pl
               // skipped for a refusal or for the spent budget.
               stopFollowing();
               markLines(lineIds, true);
-              skips = tallySkipped(skips, { index, lines: lineIds.length, paragraph: chunk?.paragraphIndex, refused: false });
+              skips = tallySkipped(skips, { index, lineKeys: lineKeysOf(lineIds), paragraph: chunk?.paragraphIndex, refused: false });
               playFrom(index + 1);
               return;
             }
@@ -625,7 +628,7 @@ export function usePlayback({ score, preset, voice, speed, fullLineProsody }: Pl
               markLines(lineIds, true);
               // One skip per paragraph, however many clips or pieces of it
               // were withheld; see `tallySkipped`.
-              skips = tallySkipped(skips, { index, lines: lineIds.length, paragraph: chunk.paragraphIndex, refused: true });
+              skips = tallySkipped(skips, { index, lineKeys: lineKeysOf(lineIds), paragraph: chunk.paragraphIndex, refused: true });
               if (!tooManySkips(skips)) {
                 playFrom(index + 1);
                 return;

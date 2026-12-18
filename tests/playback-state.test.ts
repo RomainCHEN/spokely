@@ -257,57 +257,72 @@ const COPY = {
   skippedAll: "Nothing played.",
 };
 
+/** `count` distinct sentence line keys under `tag`, standing in for what a skipped clip reads. */
+const keys = (tag: string, count = 1) => Array.from({ length: count }, (_, i) => `${tag}-${i}`);
+
 describe("counting skipped clips", () => {
   it("counts a paragraph once, however many of its pieces are refused", () => {
     let tally = NO_SKIPS;
-    tally = tallySkipped(tally, { index: 0, lines: 2, paragraph: 0, refused: true });
-    tally = tallySkipped(tally, { index: 1, lines: 3, paragraph: 0, refused: true });
-    tally = tallySkipped(tally, { index: 2, lines: 1, paragraph: 0, refused: true });
+    tally = tallySkipped(tally, { index: 0, lineKeys: keys("0", 2), paragraph: 0, refused: true });
+    tally = tallySkipped(tally, { index: 1, lineKeys: keys("1", 3), paragraph: 0, refused: true });
+    tally = tallySkipped(tally, { index: 2, lineKeys: keys("2", 1), paragraph: 0, refused: true });
     expect(tally.inARow).toBe(1);
-    expect(tally.lines).toBe(6);
+    expect(tally.lineKeys.size).toBe(6);
     expect(tooManySkips(tally)).toBe(false);
+  });
+
+  it("counts a sentence line once when several clips or pieces of it are skipped", () => {
+    let tally = NO_SKIPS;
+    tally = tallySkipped(tally, { index: 0, lineKeys: ["0-0"], paragraph: 0, refused: true });
+    tally = tallySkipped(tally, { index: 1, lineKeys: ["0-0"], paragraph: 0, refused: true });
+    tally = tallySkipped(tally, { index: 2, lineKeys: ["0-0", "0-3"], paragraph: 0, refused: false });
+    expect(tally.lineKeys.size).toBe(2);
   });
 
   it("stops after three paragraphs in a row are refused", () => {
     let tally = NO_SKIPS;
-    for (const paragraph of [0, 1]) tally = tallySkipped(tally, { index: paragraph, lines: 1, paragraph, refused: true });
+    for (const paragraph of [0, 1])
+      tally = tallySkipped(tally, { index: paragraph, lineKeys: keys(`${paragraph}`), paragraph, refused: true });
     expect(tooManySkips(tally)).toBe(false);
-    tally = tallySkipped(tally, { index: 2, lines: 1, paragraph: 2, refused: true });
+    tally = tallySkipped(tally, { index: 2, lineKeys: keys("2"), paragraph: 2, refused: true });
     expect(MAX_CONSECUTIVE_SKIPS).toBe(3);
     expect(tooManySkips(tally)).toBe(true);
   });
 
   it("counts every refused clip outside a paragraph", () => {
     let tally = NO_SKIPS;
-    for (const index of [0, 1, 2]) tally = tallySkipped(tally, { index, lines: 1, refused: true });
+    for (const index of [0, 1, 2]) tally = tallySkipped(tally, { index, lineKeys: keys(`${index}`), refused: true });
     expect(tally.inARow).toBe(3);
     expect(tooManySkips(tally)).toBe(true);
   });
 
   it("starts the count again once a clip plays", () => {
     let tally = NO_SKIPS;
-    tally = tallySkipped(tally, { index: 0, lines: 1, paragraph: 0, refused: true });
-    tally = tallySkipped(tally, { index: 1, lines: 1, paragraph: 1, refused: true });
+    tally = tallySkipped(tally, { index: 0, lineKeys: keys("0"), paragraph: 0, refused: true });
+    tally = tallySkipped(tally, { index: 1, lineKeys: keys("1"), paragraph: 1, refused: true });
     tally = tallyPlayed(tally);
-    expect(tally).toMatchObject({ inARow: 0, runStart: null, playedAny: true, lines: 2 });
+    expect(tally).toMatchObject({ inARow: 0, runStart: null, playedAny: true });
+    expect(tally.lineKeys.size).toBe(2);
     expect(tally.counted.size).toBe(0);
     // A paragraph counted before the clip played counts again.
-    tally = tallySkipped(tally, { index: 3, lines: 1, paragraph: 1, refused: true });
+    tally = tallySkipped(tally, { index: 3, lineKeys: keys("3"), paragraph: 1, refused: true });
     expect(tally.inARow).toBe(1);
   });
 
   it("does not count a piece the read could no longer afford to request", () => {
     let tally = NO_SKIPS;
-    for (const index of [0, 1, 2, 3]) tally = tallySkipped(tally, { index, lines: 2, paragraph: index, refused: false });
-    expect(tally).toMatchObject({ inARow: 0, lines: 8, runStart: 0 });
+    for (const index of [0, 1, 2, 3])
+      tally = tallySkipped(tally, { index, lineKeys: keys(`${index}`, 2), paragraph: index, refused: false });
+    expect(tally).toMatchObject({ inARow: 0, runStart: 0 });
+    expect(tally.lineKeys.size).toBe(8);
     expect(tooManySkips(tally)).toBe(false);
   });
 
   it("keeps the first clip of a run of skips for Try again", () => {
     let tally = tallyPlayed(NO_SKIPS);
-    tally = tallySkipped(tally, { index: 4, lines: 1, paragraph: 2, refused: false });
-    tally = tallySkipped(tally, { index: 5, lines: 1, paragraph: 3, refused: true });
-    tally = tallySkipped(tally, { index: 6, lines: 1, paragraph: 4, refused: true });
+    tally = tallySkipped(tally, { index: 4, lineKeys: keys("4"), paragraph: 2, refused: false });
+    tally = tallySkipped(tally, { index: 5, lineKeys: keys("5"), paragraph: 3, refused: true });
+    tally = tallySkipped(tally, { index: 6, lineKeys: keys("6"), paragraph: 4, refused: true });
     expect(tally.runStart).toBe(4);
     expect(tallyPlayed(tally).runStart).toBeNull();
   });
@@ -319,14 +334,14 @@ describe("the notice at the end of a read", () => {
   });
 
   it("sums up skipped lines when something played", () => {
-    const one = tallySkipped(tallyPlayed(NO_SKIPS), { index: 1, lines: 1, paragraph: 1, refused: true });
+    const one = tallySkipped(tallyPlayed(NO_SKIPS), { index: 1, lineKeys: keys("1"), paragraph: 1, refused: true });
     expect(finishNotice(one, COPY)).toEqual({ message: "Finished. 1 line skipped.", retryable: false });
-    const four = tallySkipped(one, { index: 2, lines: 3, paragraph: 2, refused: true });
+    const four = tallySkipped(one, { index: 2, lineKeys: keys("2", 3), paragraph: 2, refused: true });
     expect(finishNotice(four, COPY)).toEqual({ message: "Finished. 4 lines skipped.", retryable: false });
   });
 
   it("says nothing played, with Try again, when every clip was skipped", () => {
-    const tally = tallySkipped(NO_SKIPS, { index: 0, lines: 4, paragraph: 0, refused: true });
+    const tally = tallySkipped(NO_SKIPS, { index: 0, lineKeys: keys("0", 4), paragraph: 0, refused: true });
     expect(finishNotice(tally, COPY)).toEqual({ message: "Nothing played.", retryable: true });
   });
 });

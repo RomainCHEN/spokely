@@ -1325,8 +1325,10 @@ test("skips withheld clips at the start and the end of a continuous read", async
   await page.waitForFunction(() => document.querySelectorAll(".score-line").length > 3);
   await page.getByRole("button", { name: /Read the full script/i }).click();
 
-  // The first and last chunks each read two score lines, so 4 lines are marked.
-  await expect(page.getByText("Finished. 4 lines couldn't be confirmed, so they were skipped. They're marked ! in the score.")).toBeVisible({ timeout: 15_000 });
+  // The first chunk reads groups 0-0 and 0-1, the last chunk groups 3-0 and
+  // 3-1. The notice counts sentence lines, not groups: 0-0 and 0-1 are one
+  // sentence line, 3-0 (closed by its semicolon) and 3-1 are two, so 3 lines.
+  await expect(page.getByText("Finished. 3 lines couldn't be confirmed, so they were skipped. They're marked ! in the score.")).toBeVisible({ timeout: 15_000 });
   expect(await page.evaluate(() => new Set((window as unknown as { __played: string[] }).__played).size)).toBe(chunks.length - 2);
   const marked = await page
     .locator(".score-line")
@@ -1535,9 +1537,10 @@ test("a withheld sentence group is re-read as its sentences, and only the lines 
   // Four sentence groups, then their eight sentences. Five sentences play;
   // three run to several thought groups that share a micro pause or none, so
   // one breath group already reads them and they are skipped as they are:
-  // 3 + 2 + 2 thought groups, each marked.
+  // 3 + 2 + 2 thought groups, each marked. The notice counts sentence lines:
+  // those 7 groups lie on 3 sentences, so 3 lines (the marked lines below).
   await expect(
-    page.getByText("Finished. 7 lines couldn't be confirmed, so they were skipped. They're marked ! in the score."),
+    page.getByText("Finished. 3 lines couldn't be confirmed, so they were skipped. They're marked ! in the score."),
   ).toBeVisible({ timeout: 30_000 });
   expect(requested).toHaveLength(12);
   expect(await page.evaluate(() => new Set((window as unknown as { __played: string[] }).__played).size)).toBe(5);
@@ -1573,9 +1576,12 @@ test("a paragraph that loses every piece does not stop the rest of the read", as
   await page.getByRole("button", { name: /Read the full script/i }).click();
 
   // One bad paragraph counts once toward the skip limit, so the read reaches
-  // the next paragraph and plays it.
+  // the next paragraph and plays it. The notice counts sentence lines: the
+  // 13 groups of LONG_PARAGRAPH lie on its 8 sentences (Hi, I'm Lin / I work /
+  // Most of my work / When I started / My manager / That advice / What do you
+  // think / I'd love to hear), so 8 lines, while 13 groups are marked.
   await expect(
-    page.getByText("Finished. 13 lines couldn't be confirmed, so they were skipped. They're marked ! in the score."),
+    page.getByText("Finished. 8 lines couldn't be confirmed, so they were skipped. They're marked ! in the score."),
   ).toBeVisible({ timeout: 30_000 });
   expect(requested).toContain("The hard part is the delivery. Then we rehearse it aloud.");
   expect(await page.evaluate(() => new Set((window as unknown as { __played: string[] }).__played).size)).toBe(1);
