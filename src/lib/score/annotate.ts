@@ -89,9 +89,9 @@ function draftFromGroups(groups: ParagraphScore["groups"]): RawGroup[] {
 }
 
 /**
- * One plan request. By default the model answers through the strict
- * `submit_plan` function; with DEEPSEEK_STRICT_TOOLS=0 it answers as a
- * `json_object` instead. Both results pass the same zod validation before
+ * One plan request. By default the model answers as a `json_object`; with
+ * DEEPSEEK_STRICT_TOOLS=1 it answers through the strict `submit_plan`
+ * function instead. Both results pass the same zod validation before
  * normalize and audit see them.
  */
 async function requestPlan(

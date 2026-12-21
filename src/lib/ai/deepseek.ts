@@ -61,14 +61,13 @@ function apiConfig(): ApiConfig {
 }
 
 /**
- * Plans come back through DeepSeek's strict function calling (beta) by
- * default, which removes malformed-JSON responses at the source. Set
- * DEEPSEEK_STRICT_TOOLS=0 to switch every plan request back to the plain
- * `json_object` response on the standard endpoint, for example if the beta
- * API changes.
+ * Strict tool calls are opt-in (DEEPSEEK_STRICT_TOOLS=1); the default is
+ * json_object. With the flag set, every plan request goes through DeepSeek's
+ * strict function calling on the beta endpoint; otherwise plans come back as
+ * a plain `json_object` response on the standard endpoint.
  */
 export function strictToolsEnabled(): boolean {
-  return process.env.DEEPSEEK_STRICT_TOOLS !== "0";
+  return process.env.DEEPSEEK_STRICT_TOOLS === "1";
 }
 
 /** Strict tools live on the beta base URL. */
