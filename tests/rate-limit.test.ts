@@ -5,6 +5,45 @@ afterEach(() => {
   vi.resetModules();
 });
 
+describe("annotation limits in two steps", () => {
+  it("checkRequestRate caps requests per IP per hour without touching the word budget", async () => {
+    vi.stubEnv("RATE_LIMIT_REQUESTS_PER_HOUR", "2");
+    vi.stubEnv("DAILY_WORD_BUDGET", "10");
+    const { chargeWords, checkRequestRate } = await import("@/lib/rate-limit");
+
+    // Two cached replays: rate-limited, never charged.
+    expect(checkRequestRate("ip").ok).toBe(true);
+    expect(checkRequestRate("ip").ok).toBe(true);
+    const third = checkRequestRate("ip");
+    expect(third.ok).toBe(false);
+    expect(third.reason).toBe("rate");
+    expect(third.retryAfter).toBeGreaterThan(0);
+    expect(checkRequestRate("other-ip").ok).toBe(true);
+    // The whole budget is still there for a request that calls DeepSeek.
+    expect(chargeWords("other-ip", 10).ok).toBe(true);
+  });
+
+  it("chargeWords spends the shared daily budget and the per-IP word cap", async () => {
+    vi.stubEnv("RATE_LIMIT_REQUESTS_PER_HOUR", "1");
+    vi.stubEnv("DAILY_WORD_BUDGET", "100");
+    vi.stubEnv("RATE_LIMIT_WORDS_PER_DAY", "60");
+    const { chargeWords } = await import("@/lib/rate-limit");
+
+    expect(chargeWords("ip-a", 50).ok).toBe(true);
+    const capped = chargeWords("ip-a", 20);
+    expect(capped.ok).toBe(false);
+    expect(capped.reason).toBe("words");
+    expect(chargeWords("ip-b", 50).ok).toBe(true);
+    const spent = chargeWords("ip-c", 1);
+    expect(spent.ok).toBe(false);
+    expect(spent.reason).toBe("budget");
+    // Charging words is not a request: the hourly request cap of 1 is untouched.
+    const { checkRequestRate } = await import("@/lib/rate-limit");
+    expect(checkRequestRate("ip-a").ok).toBe(true);
+    expect(checkRequestRate("ip-a").ok).toBe(false);
+  });
+});
+
 describe("checkTtsRate", () => {
   it("enforces a global daily budget across IPs", async () => {
     vi.stubEnv("DAILY_TTS_BUDGET", "2");
