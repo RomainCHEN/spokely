@@ -80,15 +80,28 @@ describe("estimateLineStarts", () => {
     expect(starts[1]).toBeCloseTo(1.75 + BIAS, 5);
   });
 
-  it("snaps both punctuated breaks and puts the unpunctuated one between them", () => {
-    const two = [group("Hello and welcome, everyone."), group("Today we talk about speech rhythm,"), group("and how to read it aloud"), group("with a steady voice.")];
+  it("snaps the breaks that end a sentence line, `;` and `:` included, and puts the others between them", () => {
+    const two = [
+      group("Hello and welcome, everyone."),
+      group("Today we talk about speech rhythm;"),
+      group("and how to read it aloud"),
+      group("with a steady voice."),
+    ];
     const silences = [{ start: 1.8, end: 2.4 }, { start: 5.0, end: 5.3 }];
     const starts = estimateLineStarts(two, silences, 8);
     expect(starts[1]).toBeCloseTo(2.4 + BIAS, 5);
     expect(starts[2]).toBeCloseTo(5.3 + BIAS, 5);
-    // The break after "aloud" has no punctuation: it falls between its snapped neighbours.
+    // The break after "aloud" ends no line: it falls between its snapped neighbours.
     expect(starts[3]).toBeGreaterThan(starts[2]);
     expect(starts[3]).toBeLessThan(8);
+  });
+
+  it("does not snap a break inside a sentence line, even after a comma", () => {
+    // "rhythm," ends a group but not a sentence line, so the 0.4 s silence after it is no anchor.
+    const inside = [group("Hello and welcome, everyone."), group("Today we talk about speech rhythm,"), group("and how to read it aloud.")];
+    const starts = estimateLineStarts(inside, [{ start: 1.8, end: 2.4 }, { start: 4.4, end: 4.8 }], 8);
+    expect(starts[1]).toBeCloseTo(2.4 + BIAS, 5);
+    expect(Math.abs(starts[2] - (4.8 + BIAS))).toBeGreaterThan(0.05);
   });
 
   it("leaves a silence inside a line unmatched when a sentence break has its own", () => {
@@ -209,5 +222,32 @@ describe("real clips", () => {
       }
       expect(correct / total, clip.id).toBeGreaterThanOrEqual(0.9);
     }
+  });
+});
+
+describe("sentence-line starts of a real clip", () => {
+  // Paragraph 1 of the film script, read by the demo voice: four sentence
+  // lines, one thought group each. The silences are what `analyzeSpeech`
+  // measures on the clip; the starts come from CTC forced alignment of the
+  // known text. "The hard part is the delivery." is expected at 2.06 s on the
+  // speech clock. A 0.2 s silence inside the first sentence sits at 2.17 s and
+  // the real 0.6 s pause at 2.79 s, 0.73 s further. With a first search window
+  // of 1.5 s the short silence costs 0.11/1.5 + 0.5 * (1 - 0.2/0.6) = 0.40 and
+  // the pause 0.73/1.5 = 0.49, so the short one won and the highlight left the
+  // first sentence at 2.44 s, 1.33 s before the voice.
+  const [maya] = JSON.parse(readFileSync(path.join(import.meta.dirname, "fixtures/line-timing-maya.json"), "utf8")) as FixtureClip[];
+
+  it("starts every sentence line within 0.3 s of the voice", () => {
+    const starts = estimateLineStarts(asGroups(maya), maya.silences, maya.duration);
+    expect(maya.truth).toEqual([0.35, 3.77, 7.43, 10.55]);
+    maya.truth.slice(1).forEach((truth, index) => expect(Math.abs(starts[index + 1] - truth)).toBeLessThanOrEqual(0.3));
+  });
+
+  it("does not move the highlight to the second sentence while the first is still being read", () => {
+    const starts = estimateLineStarts(asGroups(maya), maya.silences, maya.duration);
+    // The voice reads "...write the words." until 3.08 s and is silent until 3.69 s.
+    expect(lineIndexAt(starts, 2.46)).toBe(0);
+    expect(lineIndexAt(starts, 3.5)).toBe(0);
+    expect(lineIndexAt(starts, 3.9)).toBe(1);
   });
 });

@@ -195,8 +195,8 @@ export const MAX_CONSECUTIVE_SKIPS = 3;
 
 /** What one read has skipped so far. */
 export interface SkipTally {
-  /** Score lines skipped, to match the "!" marks a user sees. */
-  lines: number;
+  /** Sentence lines skipped (`sentenceLineKey`), to match the "!" marks a user sees; a line counts once. */
+  lineKeys: ReadonlySet<string>;
   /** Paragraphs in a row that lost a clip since the last clip played. */
   inARow: number;
   /** Paragraphs already counted in `inARow`. */
@@ -208,7 +208,7 @@ export interface SkipTally {
 }
 
 export const NO_SKIPS: SkipTally = {
-  lines: 0,
+  lineKeys: new Set(),
   inARow: 0,
   counted: new Set(),
   runStart: null,
@@ -221,7 +221,8 @@ export function tallyPlayed(tally: SkipTally): SkipTally {
 }
 
 /**
- * Clip `index`, which reads `lines` score lines, was skipped. A clip the
+ * Clip `index`, which reads the sentence lines `lineKeys`, was skipped. A
+ * sentence line skipped again, by another clip or piece, counts once. A clip the
  * server refused counts toward `inARow` once per paragraph, however many
  * clips or pieces of that paragraph were refused; a piece skipped because
  * the read had spent its fallback requests does not count, since nothing
@@ -229,9 +230,13 @@ export function tallyPlayed(tally: SkipTally): SkipTally {
  */
 export function tallySkipped(
   tally: SkipTally,
-  skip: { index: number; lines: number; paragraph?: number; refused: boolean },
+  skip: { index: number; lineKeys: readonly string[]; paragraph?: number; refused: boolean },
 ): SkipTally {
-  const next = { ...tally, lines: tally.lines + skip.lines, runStart: tally.runStart ?? skip.index };
+  const next = {
+    ...tally,
+    lineKeys: new Set([...tally.lineKeys, ...skip.lineKeys]),
+    runStart: tally.runStart ?? skip.index,
+  };
   if (!skip.refused || (skip.paragraph !== undefined && tally.counted.has(skip.paragraph))) return next;
   return {
     ...next,
@@ -255,10 +260,11 @@ export function finishNotice(
   tally: SkipTally,
   copy: { skippedOne: string; skippedMany: string; skippedAll: string },
 ): { message: string; retryable: boolean } | undefined {
-  if (tally.lines === 0) return undefined;
+  const lines = tally.lineKeys.size;
+  if (lines === 0) return undefined;
   if (!tally.playedAny) return { message: copy.skippedAll, retryable: true };
   return {
-    message: tally.lines === 1 ? copy.skippedOne : copy.skippedMany.replace("{count}", String(tally.lines)),
+    message: lines === 1 ? copy.skippedOne : copy.skippedMany.replace("{count}", String(lines)),
     retryable: false,
   };
 }
