@@ -1,7 +1,8 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { annotateScript, type AnnotationEvent } from "@/lib/score/annotate";
 
-vi.mock("@/lib/ai/deepseek", () => ({
+vi.mock("@/lib/ai/deepseek", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/ai/deepseek")>()),
   callDeepSeek: vi.fn(async () => ({ content: "not json at all", latencyMs: 1 })),
 }));
 

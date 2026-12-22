@@ -4,12 +4,18 @@ import { annotateScript, type AnnotationEvent } from "@/lib/score/annotate";
 import { isPresetId } from "@/lib/score/presets";
 import { ACCENTS } from "@/lib/score/types";
 import { tokenizeScript } from "@/lib/score/tokenize";
-import { checkRateLimit, clientIp } from "@/lib/rate-limit";
+import { chargeWords, checkRequestRate, clientIp, type RateLimitResult } from "@/lib/rate-limit";
 import { isCrossSiteBrowserRequest } from "@/lib/origin-guard";
+import { formatUsage } from "@/lib/ai/usage";
+import { isCacheableRun, ResultCache, resultCacheKey } from "@/lib/score/result-cache";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
 export const dynamic = "force-dynamic";
+
+// Finished results, keyed by script, preset, accent, depth and annotation
+// version. Per instance and best effort: see `ResultCache`.
+const resultCache = new ResultCache();
 
 const BodySchema = z.object({
   script: z.string().min(1).max(14_000),
@@ -23,6 +29,14 @@ const MAX_WORDS = 1000;
 
 function jsonError(message: string, status: number, extra: Record<string, unknown> = {}) {
   return Response.json({ error: message, ...extra }, { status });
+}
+
+function limitError(limit: RateLimitResult) {
+  const message =
+    limit.reason === "budget"
+      ? "The shared daily demo budget is used up. Please come back tomorrow."
+      : "You have reached the beta limit. Take a breath and try again later.";
+  return jsonError(message, 429, { retryAfter: limit.retryAfter, reason: limit.reason });
 }
 
 export async function POST(request: NextRequest) {
@@ -55,13 +69,14 @@ export async function POST(request: NextRequest) {
   }
 
   const ip = clientIp(request.headers);
-  const limit = checkRateLimit(ip, tokenized.words);
-  if (!limit.ok) {
-    const message =
-      limit.reason === "budget"
-        ? "The shared daily demo budget is used up. Please come back tomorrow."
-        : "You have reached the beta limit. Take a breath and try again later.";
-    return jsonError(message, 429, { retryAfter: limit.retryAfter, reason: limit.reason });
+  const rate = checkRequestRate(ip);
+  if (!rate.ok) return limitError(rate);
+
+  const cacheKey = resultCacheKey({ script, preset, accent, deep, variation });
+  const cached = cacheKey ? resultCache.get(cacheKey) : undefined;
+  if (!cached) {
+    const charge = chargeWords(ip, tokenized.words);
+    if (!charge.ok) return limitError(charge);
   }
 
   const abort = new AbortController();
@@ -75,6 +90,16 @@ export async function POST(request: NextRequest) {
         controller.enqueue(encoder.encode(`${JSON.stringify(event)}\n`));
       };
       try {
+        if (cached) {
+          console.info(`[annotate] result cache hit, calls=0`);
+          for (const event of cached) {
+            if (abort.signal.aborted) return;
+            send(event);
+          }
+          return;
+        }
+        const raw: AnnotationEvent[] = [];
+        const visible: AnnotationEvent[] = [];
         for await (const event of annotateScript({
           script,
           preset,
@@ -83,8 +108,17 @@ export async function POST(request: NextRequest) {
           variation,
           signal: abort.signal,
         })) {
-          send(event);
+          raw.push(event);
+          let out = event;
+          if (event.type === "done") {
+            const { server, ...rest } = event;
+            if (server) console.info(`[annotate] ${formatUsage(server.usage)}`);
+            out = rest;
+          }
+          visible.push(out);
+          send(out);
         }
+        if (cacheKey && !abort.signal.aborted && isCacheableRun(raw)) resultCache.set(cacheKey, visible);
       } catch (error) {
         if (!abort.signal.aborted) {
           console.error("[annotate]", error);

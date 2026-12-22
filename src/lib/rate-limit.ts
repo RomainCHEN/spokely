@@ -47,15 +47,7 @@ export interface RateLimitResult {
   retryAfter?: number;
 }
 
-export function checkRateLimit(ip: string, words: number): RateLimitResult {
-  const now = Date.now();
-  resetDailyCounters(now);
-
-  const budget = numberFromEnv("DAILY_WORD_BUDGET", 60_000);
-  if (globalWordCount + words > budget) {
-    return { ok: false, reason: "budget", retryAfter: Math.ceil((globalDayReset - now) / 1000) };
-  }
-
+function bucketFor(ip: string, now: number): Bucket {
   let bucket = buckets.get(ip);
   if (!bucket || now >= bucket.dayReset) {
     bucket = { requests: 0, words: 0, hourReset: now + HOUR, dayReset: nextUtcMidnight() };
@@ -65,29 +57,62 @@ export function checkRateLimit(ip: string, words: number): RateLimitResult {
     bucket.requests = 0;
     bucket.hourReset = now + HOUR;
   }
+  return bucket;
+}
 
+function pruneBuckets(now: number): void {
+  if (buckets.size <= MAX_BUCKETS) return;
+  for (const [key, value] of buckets) {
+    if (now >= value.dayReset) buckets.delete(key);
+  }
+  while (buckets.size > MAX_BUCKETS) {
+    const oldest = buckets.keys().next().value;
+    if (!oldest) break;
+    buckets.delete(oldest);
+  }
+}
+
+/**
+ * Step one of an annotation request: the per-IP hourly request cap. It runs
+ * for every request, including ones answered from the result cache, and
+ * counts the request when it passes.
+ */
+export function checkRequestRate(ip: string): RateLimitResult {
+  const now = Date.now();
+  resetDailyCounters(now);
+  const bucket = bucketFor(ip, now);
   const maxRequests = numberFromEnv("RATE_LIMIT_REQUESTS_PER_HOUR", 40);
-  const maxWords = numberFromEnv("RATE_LIMIT_WORDS_PER_DAY", 20_000);
   if (bucket.requests >= maxRequests) {
     return { ok: false, reason: "rate", retryAfter: Math.ceil((bucket.hourReset - now) / 1000) };
   }
+  bucket.requests += 1;
+  pruneBuckets(now);
+  return { ok: true };
+}
+
+/**
+ * Step two, only once the request will call DeepSeek: charge its words to the
+ * per-IP daily word cap and the shared daily word budget. Both exist to bound
+ * provider cost, so a result served from cache is never charged.
+ */
+export function chargeWords(ip: string, words: number): RateLimitResult {
+  const now = Date.now();
+  resetDailyCounters(now);
+
+  const budget = numberFromEnv("DAILY_WORD_BUDGET", 60_000);
+  if (globalWordCount + words > budget) {
+    return { ok: false, reason: "budget", retryAfter: Math.ceil((globalDayReset - now) / 1000) };
+  }
+
+  const bucket = bucketFor(ip, now);
+  const maxWords = numberFromEnv("RATE_LIMIT_WORDS_PER_DAY", 20_000);
   if (bucket.words + words > maxWords) {
     return { ok: false, reason: "words", retryAfter: Math.ceil((bucket.dayReset - now) / 1000) };
   }
 
-  bucket.requests += 1;
   bucket.words += words;
   globalWordCount += words;
-  if (buckets.size > MAX_BUCKETS) {
-    for (const [key, value] of buckets) {
-      if (now >= value.dayReset) buckets.delete(key);
-    }
-    while (buckets.size > MAX_BUCKETS) {
-      const oldest = buckets.keys().next().value;
-      if (!oldest) break;
-      buckets.delete(oldest);
-    }
-  }
+  pruneBuckets(now);
   return { ok: true };
 }
 
@@ -97,7 +122,7 @@ export function clientIp(headers: Headers): string {
   // be forged by a client there. Off Vercel, `x-real-ip`/`x-forwarded-for`
   // are client-controllable unless the reverse proxy strips them before
   // adding its own -- see the README's "Self-hosting behind your own
-  // reverse proxy" note. The shared daily word budget in `checkRateLimit`
+  // reverse proxy" note. The shared daily word budget in `chargeWords`
   // does not depend on IP and still holds even if a client spoofs this.
   // Prefer headers set by the platform over a client-supplied XFF.
   const vercel = headers.get("x-vercel-forwarded-for");

@@ -56,7 +56,7 @@ export const DEFAULT_LINE_TIMING: LineTimingParams = {
   gapSentence: 0.6,
   gapClause: 0.3,
   gapNone: 0.04,
-  windows: [1.5, 0.8, 0.5],
+  windows: [3, 1.5, 0.8, 0.5],
   onsetBias: -0.03,
   skipSentence: 1,
   skipClause: 0.3,
@@ -93,6 +93,13 @@ function closing(group: ScoreGroup): Closing {
   if (endsSentence(group)) return "sentence";
   const last = group.tokens[group.tokens.length - 1]?.text ?? "";
   return endsClause(last) ? "clause" : "none";
+}
+
+const LINE_CLAUSE_END = /[;:]["'”’)\]]*$/u;
+
+/** The group closes a sentence line (see `sentenceLines`): it ends a sentence, or ends with `;` or `:`. */
+function closesLine(group: ScoreGroup, kind: Closing): boolean {
+  return kind === "sentence" || LINE_CLAUSE_END.test(group.tokens[group.tokens.length - 1]?.text ?? "");
 }
 
 function gapAfter(kind: Closing, params: LineTimingParams): number {
@@ -197,9 +204,9 @@ export function estimateLineStarts(
     return out;
   };
 
-  // Breaks the voice can pause at: the group before them ends in punctuation.
+  // Breaks the page shows: the group before them closes a sentence line.
   const breaks: number[] = [];
-  for (let k = 1; k < count; k += 1) if (kinds[k - 1] !== "none") breaks.push(k);
+  for (let k = 1; k < count; k += 1) if (closesLine(groups[k - 1], kinds[k - 1])) breaks.push(k);
 
   let anchors = new Map<number, { clock: number; run: number }>();
   let expected = place(new Map());

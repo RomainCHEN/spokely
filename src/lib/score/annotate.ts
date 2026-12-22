@@ -1,10 +1,11 @@
-import { callDeepSeek } from "@/lib/ai/deepseek";
+import { callDeepSeek, strictToolsEnabled, type DeepSeekOptions } from "@/lib/ai/deepseek";
+import { UsageTally, type CallKind, type UsageSummary } from "@/lib/ai/usage";
 import { fallbackGroups } from "./fallback";
 import { normalizePlan } from "./normalize";
 import { buildStats, mergeParagraphs } from "./assemble";
 import { buildReviewSystemPrompt, buildReviewUserPrompt, buildSystemPrompt, buildUserPrompt } from "./prompt";
 import { getPreset } from "./presets";
-import { parseRawPlan, PlanParseError, type RawGroup } from "./schema";
+import { parsePlanResponse, PLAN_TOOL, PlanParseError, type RawGroup, type RawPlan } from "./schema";
 import { isWeakable } from "./lexicon";
 import type { ScriptChunk } from "./tokenize";
 import { tokenizeScript } from "./tokenize";
@@ -24,7 +25,22 @@ export type AnnotationEvent =
       warning?: string;
       total: number;
     }
-  | { type: "done"; stats: ScoreStats; fallbacks: number; elapsedMs: number }
+  | {
+      type: "done";
+      stats: ScoreStats;
+      fallbacks: number;
+      elapsedMs: number;
+      /**
+       * Server-only run details. The route logs them and strips them before
+       * the event reaches the client.
+       */
+      server?: {
+        /** Provider calls and prompt-cache tokens by call kind. */
+        usage: UsageSummary;
+        /** Whether the whole-script context brief was available to every chunk. */
+        contextBrief: boolean;
+      };
+    }
   | { type: "error"; message: string; code?: string };
 
 export interface AnnotateOptions {
@@ -72,6 +88,22 @@ function draftFromGroups(groups: ParagraphScore["groups"]): RawGroup[] {
   });
 }
 
+/**
+ * One plan request. By default the model answers as a `json_object`; with
+ * DEEPSEEK_STRICT_TOOLS=1 it answers through the strict `submit_plan`
+ * function instead. Both results pass the same zod validation before
+ * normalize and audit see them.
+ */
+async function requestPlan(
+  options: Omit<DeepSeekOptions, "tool">,
+  kind: CallKind,
+  tally: UsageTally,
+): Promise<{ plan: RawPlan }> {
+  const result = await callDeepSeek({ ...options, tool: strictToolsEnabled() ? PLAN_TOOL : undefined });
+  tally.record(kind, result.usage);
+  return { plan: parsePlanResponse(result) };
+}
+
 async function annotateChunk(
   chunk: ScriptChunk,
   preset: string,
@@ -80,11 +112,12 @@ async function annotateChunk(
   variation: boolean,
   context: string,
   deadline: number,
+  tally: UsageTally,
   signal?: AbortSignal,
 ): Promise<ParagraphScore> {
   const system = buildSystemPrompt(preset, accent);
   const normalizeOptions = { fuse: preset !== "clear", paragraphContinues: !chunk.lastOfParagraph };
-  const user = `${buildUserPrompt(chunk, variation)}\n\nWHOLE-SCRIPT CONTEXT (context only, do not annotate it):\n${context || "(none)"}`;
+  const user = buildUserPrompt(chunk, context, variation);
   // The pipeline's soft deadline only gates whether a chunk is allowed to
   // *start* (see `startNext` below). Once a chunk has started, its provider
   // calls must themselves be bounded by whatever time is actually left,
@@ -111,16 +144,21 @@ async function annotateChunk(
   const primaryTimeoutMs = Math.max(4_000, Math.min(deep ? 45_000 : 20_000, remainingAtStart - 3_000));
   const primaryAttempts = remainingAtStart < 15_000 ? 1 : undefined;
   try {
-    const result = await callDeepSeek({
-      system,
-      user,
-      signal,
-      deep,
-      temperature: variation ? 0.72 : 0.1,
-      timeoutMs: primaryTimeoutMs,
-      attempts: primaryAttempts,
-    });
-    const raw = parseRawPlan(result.content);
+    const result = await requestPlan(
+      {
+        system,
+        user,
+        signal,
+        deep,
+        // Thinking mode ignores temperature, so deep chunks send only the effort.
+        ...(deep ? { reasoningEffort: "low" as const } : { temperature: variation ? 0.72 : 0.1 }),
+        timeoutMs: primaryTimeoutMs,
+        attempts: primaryAttempts,
+      },
+      "annotate",
+      tally,
+    );
+    const raw = result.plan;
     const normalized = normalizePlan(raw.groups, chunk.tokens, normalizeOptions);
     let groups = normalized.groups;
     let issues = auditGroups(groups);
@@ -130,15 +168,19 @@ async function annotateChunk(
       try {
         const reviewRemaining = deadline - Date.now();
         const reviewTimeoutMs = Math.max(3_000, Math.min(13_000, reviewRemaining - 4_000));
-        const reviewed = await callDeepSeek({
-          system: buildReviewSystemPrompt(),
-          user: buildReviewUserPrompt(chunk, context, { groups: draftFromGroups(groups) }, issues),
-          signal,
-          temperature: pass === 0 ? 0.15 : 0.1,
-          timeoutMs: reviewTimeoutMs,
-          attempts: 1,
-        });
-        const reviewedRaw = parseRawPlan(reviewed.content);
+        const reviewed = await requestPlan(
+          {
+            system: buildReviewSystemPrompt(),
+            user: buildReviewUserPrompt(chunk, context, { groups: draftFromGroups(groups) }, issues),
+            signal,
+            temperature: pass === 0 ? 0.15 : 0.1,
+            timeoutMs: reviewTimeoutMs,
+            attempts: 1,
+          },
+          "review",
+          tally,
+        );
+        const reviewedRaw = reviewed.plan;
         const reviewedPlan = normalizePlan(reviewedRaw.groups, chunk.tokens, normalizeOptions);
         const remaining = auditGroups(reviewedPlan.groups);
         if (remaining.length < issues.length) {
@@ -174,15 +216,19 @@ async function annotateChunk(
       try {
         const retryRemaining = deadline - Date.now();
         const retryTimeoutMs = Math.max(3_000, Math.min(15_000, retryRemaining - 3_000));
-        const retry = await callDeepSeek({
-          system,
-          user: `${user}\n\nReturn only the JSON object. Do not wrap it in prose or markdown.`,
-          signal,
-          temperature: 0.2,
-          timeoutMs: retryTimeoutMs,
-          attempts: 1,
-        });
-        const raw = parseRawPlan(retry.content);
+        const retry = await requestPlan(
+          {
+            system,
+            user: `${user}\n\nReturn only the JSON object. Do not wrap it in prose or markdown.`,
+            signal,
+            temperature: 0.2,
+            timeoutMs: retryTimeoutMs,
+            attempts: 1,
+          },
+          "annotate-retry",
+          tally,
+        );
+        const raw = retry.plan;
         const normalized = normalizePlan(raw.groups, chunk.tokens, normalizeOptions);
         return {
           index: chunk.index,
@@ -233,11 +279,12 @@ export async function* annotateScript(options: AnnotateOptions): AsyncGenerator<
   };
 
   const deadline = started + (options.deep ? 50_000 : 45_000);
+  const tally = new UsageTally();
   // One whole-script read before chunking: keeps terminology, speaker stance
   // and paragraph movement consistent across independently annotated chunks.
   const brief = options.signal?.aborted
     ? null
-    : await buildScriptContext(options.script, preset.id, options.accent, options.signal);
+    : await buildScriptContext(options.script, preset.id, options.accent, options.signal, tally, options.deep ?? false);
   const context = formatContext(brief);
   const concurrency = Math.max(1, Math.min(options.concurrency ?? 3, 4));
   const buffer = new Map<number, ParagraphScore>();
@@ -260,7 +307,7 @@ export async function* annotateScript(options: AnnotateOptions): AsyncGenerator<
             source: "fallback" as const,
             warning: "Deadline reached; offline rhythm rules used.",
           })
-        : annotateChunk(chunk, preset.id, options.accent, options.deep ?? false, options.variation ?? false, context, deadline, options.signal))
+        : annotateChunk(chunk, preset.id, options.accent, options.deep ?? false, options.variation ?? false, context, deadline, tally, options.signal))
         .then((paragraph) => {
           buffer.set(paragraph.index, paragraph);
           if (paragraph.source === "fallback") fallbacks += 1;
@@ -317,5 +364,6 @@ export async function* annotateScript(options: AnnotateOptions): AsyncGenerator<
     stats: buildStats(mergeParagraphs(paragraphsOut)),
     fallbacks,
     elapsedMs: Date.now() - started,
+    server: { usage: tally.summary(), contextBrief: brief !== null },
   };
 }
